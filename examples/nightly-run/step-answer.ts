@@ -9,8 +9,8 @@ export type ChildAnswer = {
   readonly outcome: string;
   readonly causeCode: string;
   readonly message: string;
-  readonly uncited: readonly RecordCount[] | null;
   readonly findings: readonly ChildFinding[];
+  readonly envelope: unknown;
 };
 
 export type StepOutcome =
@@ -45,15 +45,20 @@ const answerSchema = z.object({
     causeCode: z.string(),
     data: z
       .object({
-        uncited: z
-          .array(z.object({ record: z.string(), count: z.number() }))
-          .nullable()
-          .optional()
-          .catch(undefined),
         findings: z.array(findingSchema).optional(),
         draft: z.object({ findings: z.array(findingSchema) }).optional(),
       })
       .nullable(),
+  }),
+});
+
+const uncitedAnswerSchema = z.object({
+  result: z.object({
+    data: z.object({
+      uncited: z
+        .array(z.object({ record: z.string(), count: z.number() }))
+        .nullable(),
+    }),
   }),
 });
 
@@ -74,7 +79,7 @@ function childAnswerOf(stdout: string): ChildAnswer | null {
     outcome: result.outcome,
     causeCode: result.causeCode,
     message,
-    uncited: result.data?.uncited ?? null,
+    envelope: raw,
     findings: findings.map((finding) => ({
       kind: finding.kind,
       detail: finding.detail ?? finding.kind,
@@ -132,4 +137,16 @@ export function outcomeOfEnd(end: ChildEnd): {
       return unhandled;
     }
   }
+}
+
+export function uncitedReadOf(end: ChildEnd): {
+  readonly outcome: StepOutcome;
+  readonly records: readonly RecordCount[];
+} {
+  const { outcome, answer } = outcomeOfEnd(end);
+  if (answer?.outcome !== "success") return { outcome, records: [] };
+  const parsed = uncitedAnswerSchema.safeParse(answer.envelope);
+  return parsed.success
+    ? { outcome, records: parsed.data.result.data.uncited ?? [] }
+    : { outcome: { kind: "no-answer" }, records: [] };
 }

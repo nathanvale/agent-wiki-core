@@ -6,7 +6,6 @@ import type {
 } from "../../examples/nightly-run/nightly-order.ts";
 import { runNightlyOrder } from "../../examples/nightly-run/nightly-run.ts";
 import { root, runProcess, startProcess } from "../support/fixture-process.ts";
-import { fullOutputBytes } from "./full-output-cli.ts";
 
 const nightlySteps: readonly NightlyStep[] = [
   "self-test",
@@ -21,19 +20,56 @@ const nightlySteps: readonly NightlyStep[] = [
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const fullOutputCliPath = join(root, "tests/fixtures/full-output-cli.ts");
 
-const stopWrapperScript = [
-  'pids="$1"; bun="$2"; cli="$3"; shift 3',
-  'if [ "$1 $2" = "brief refresh" ]; then',
+const cliWrapperScript = [
+  'pids="$1"; bun="$2"; cli="$3"; full="$4"; mode="$5"; shift 5',
+  'echo "$$" >> "$pids/children"',
+  'case "$mode" in',
+  '  full-stdout) exec "$bun" --no-env-file run "$full" stdout "$@" ;;',
+  '  full-stderr) exec "$bun" --no-env-file run "$full" stderr "$@" ;;',
+  "esac",
+  'if [ "$mode $1 $2" = "stop-wrapper brief refresh" ]; then',
   "  trap 'echo stopping > \"$pids/stopping\"' TERM",
   '  echo "$$" > "$pids/wrapper.tmp" && mv "$pids/wrapper.tmp" "$pids/wrapper"',
   "  (trap '' TERM; exec sleep 600) &",
   "  grandchild=$!",
   '  echo "$grandchild" > "$pids/grandchild.tmp" && mv "$pids/grandchild.tmp" "$pids/grandchild"',
   '  while kill -0 "$grandchild" 2>/dev/null; do wait "$grandchild"; done',
-  "else",
-  '  exec "$bun" --no-env-file run "$cli" "$@"',
+  "  exit 0",
   "fi",
+  'case "$mode $1 $2" in',
+  '  "slow-refresh brief refresh") exec sleep 600 ;;',
+  '  "killed-refresh brief refresh") kill -KILL "$$" ;;',
+  '  "exit-130-refresh brief refresh") exit 130 ;;',
+  '  "lingering-refresh brief refresh")',
+  "    (exec sleep 600 </dev/null >/dev/null 2>&1) &",
+  '    echo "$!" > "$pids/lingering.tmp" && mv "$pids/lingering.tmp" "$pids/lingering" ;;',
+  '  "malformed-uncited rhythm status")',
+  '    for argument; do last="$argument"; done',
+  '    if [ "$last" = "--json" ]; then',
+  '      echo \'{"message":"Rhythm status.","result":{"outcome":"success","causeCode":"OK","data":{"uncited":[{"recordId":"person_ada","items":2}]}}}\'',
+  "      exit 0",
+  "    fi ;;",
+  '  "escape-push ingestion-batch push")',
+  "    set -m",
+  "    sleep 30 &",
+  '    echo "$!" > "$pids/escaped.tmp" && mv "$pids/escaped.tmp" "$pids/escaped"',
+  "    set +m ;;",
+  "esac",
+  'exec "$bun" --no-env-file run "$cli" "$@"',
 ].join("\n");
+
+const cliModes = [
+  "consumer",
+  "stop-wrapper",
+  "full-stdout",
+  "full-stderr",
+  "slow-refresh",
+  "killed-refresh",
+  "exit-130-refresh",
+  "lingering-refresh",
+  "escape-push",
+  "malformed-uncited",
+] as const;
 
 const logColumns = [
   "id",
@@ -126,34 +162,24 @@ function stepOf(value: string | undefined): NightlyStep | undefined {
   return step;
 }
 
-function fullOutputCommand(
-  stream: keyof typeof fullOutputBytes,
-): readonly string[] {
-  return [process.execPath, "--no-env-file", "run", fullOutputCliPath, stream];
-}
-
 function cliCommandOf(mode: string, pidFolder: string): readonly string[] {
-  switch (mode) {
-    case "consumer":
-      return [process.execPath, "--no-env-file", "run", consumerCliPath];
-    case "stop-wrapper":
-      return [
-        "/bin/sh",
-        "-c",
-        stopWrapperScript,
-        "nightly-cli",
-        pidFolder,
-        process.execPath,
-        consumerCliPath,
-      ];
-    case "full-stdout":
-    case "full-stderr":
-      return fullOutputCommand(mode === "full-stdout" ? "stdout" : "stderr");
-    default:
-      throw new Error(
-        `Unknown --cli mode "${mode}". Repair: use consumer, stop-wrapper, full-stdout or full-stderr.`,
-      );
+  const known = cliModes.find((name) => name === mode);
+  if (known === undefined) {
+    throw new Error(
+      `Unknown --cli mode "${mode}". Repair: use one of ${cliModes.join(", ")}.`,
+    );
   }
+  return [
+    "/bin/sh",
+    "-c",
+    cliWrapperScript,
+    "nightly-cli",
+    pidFolder,
+    process.execPath,
+    consumerCliPath,
+    fullOutputCliPath,
+    known,
+  ];
 }
 
 async function hangingDraft(

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fullOutputBytes } from "./fixtures/full-output-cli.ts";
 import {
   type FixtureProcessRun,
   minimalEnvironment,
@@ -11,15 +12,17 @@ import {
 import {
   type NightlyRunFixture,
   chatBatchFile,
+  childrenLeft,
   logTextOf,
   nightlyBatchFiles,
   nightlyChildrenPerRun,
   nightlyEndState,
   nightlyRunFixture,
+  runFoldersLeft,
   runNightlyFixture,
   fileAppears,
 } from "./support/nightly-run.ts";
-import { trackGroup } from "./support/process-groups.ts";
+import { signalGroup, trackGroup } from "./support/process-groups.ts";
 import { processGone } from "./support/process-probe.ts";
 
 const stopGraceMilliseconds = 10_000;
@@ -28,7 +31,14 @@ function exitCodeText(run: FixtureProcessRun): number | string {
   return run.kind === "exited" ? run.exitCode : run.kind;
 }
 
-function startStoppableRun(fixture: NightlyRunFixture) {
+function startNightlyRun(
+  fixture: NightlyRunFixture,
+  options: {
+    readonly cli: string;
+    readonly batchFiles: readonly string[];
+    readonly argv?: readonly string[];
+  },
+) {
   return startProcess({
     command: [
       process.execPath,
@@ -37,15 +47,23 @@ function startStoppableRun(fixture: NightlyRunFixture) {
       join(root, "tests/fixtures/nightly-run-fixture.ts"),
       "--wiki",
       fixture.wiki,
-      ...nightlyBatchFiles(fixture.folder).flatMap((file) => ["--batch", file]),
+      ...options.batchFiles.flatMap((file) => ["--batch", file]),
       "--cli",
-      "stop-wrapper",
+      options.cli,
       "--pid-folder",
       fixture.folder,
+      ...(options.argv ?? []),
     ],
-    label: "Nightly run with a stop-ignoring brief refresh",
+    label: `Nightly run with the ${options.cli} CLI`,
     env: minimalEnvironment(fixture.environment),
     timeoutMilliseconds: testTimeoutForCommands(nightlyChildrenPerRun),
+  });
+}
+
+function startStoppableRun(fixture: NightlyRunFixture) {
+  return startNightlyRun(fixture, {
+    cli: "stop-wrapper",
+    batchFiles: nightlyBatchFiles(fixture.folder),
   });
 }
 
@@ -67,7 +85,7 @@ async function unbrokenEndState() {
 
 describe("stopping the nightly order example", () => {
   test(
-    "one SIGTERM stops the current child's whole group within the grace and ends the run with exit 143, the grandchild gone; a following full run ends as an unbroken run would",
+    "one SIGTERM stops the current child's whole group within the grace and ends the run with exit 143, the grandchild and the run folder gone; a following full run ends as an unbroken run would",
     async () => {
       const fixture = nightlyRunFixture();
       const running = startStoppableRun(fixture);
@@ -84,6 +102,8 @@ describe("stopping the nightly order example", () => {
       expect(ended.stdout).toBe("");
       expect(elapsed).toBeLessThan(stopGraceMilliseconds + 1_000);
       expect(await processGone(pidOf(fixture, "grandchild"))).toBe(true);
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
+      expect(runFoldersLeft(fixture)).toEqual([]);
       const resumed = await runNightlyFixture(fixture, {
         batchFiles: nightlyBatchFiles(fixture.folder),
       });
@@ -114,6 +134,7 @@ describe("stopping the nightly order example", () => {
         signalCode: "SIGTERM",
       });
       expect(elapsed).toBeLessThan(1_000);
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
       expect(await processGone(pidOf(fixture, "grandchild"))).toBe(true);
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
@@ -157,6 +178,8 @@ describe("stopping the nightly order example", () => {
   test.each(["full-stdout", "full-stderr"] as const)(
     "a CLI that fills %s reads as no answer on every step, one problem line each, and the run ends well within one step deadline",
     async (cli) => {
+      expect(fullOutputBytes.stdout).toBeGreaterThan(4 * 1024 * 1024);
+      expect(fullOutputBytes.stderr).toBeGreaterThan(64 * 1024);
       const fixture = nightlyRunFixture();
       const stepDeadline = 8_000;
       const started = performance.now();
@@ -178,6 +201,159 @@ describe("stopping the nightly order example", () => {
         "check gave no readable answer (note check).",
       ]);
       expect(elapsed).toBeLessThan(stepDeadline);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+  test(
+    "SIGINT stops the current child's whole group and ends the run with exit 130, the grandchild gone",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const running = startStoppableRun(fixture);
+      await fileAppears(join(fixture.folder, "grandchild"), 30_000);
+      trackGroup(pidOf(fixture, "wrapper"));
+      running.signal("SIGINT");
+      const ended = await running.ending();
+      expect(ended, `${ended.stderr}${ended.stdout}`).toMatchObject({
+        kind: "exited",
+        exitCode: 130,
+      });
+      expect(await processGone(pidOf(fixture, "grandchild"))).toBe(true);
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun) + stopGraceMilliseconds,
+  );
+
+  test(
+    "a CLI step that runs past its step deadline has its group stopped and gives one problem line; the run goes on, prints the morning line and exits 1",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--cli", "slow-refresh", "--step-deadline", "1500"],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines[0]).toStartWith("Problems: ");
+      expect(result.lines.slice(1)).toEqual([
+        "refresh did not end before its deadline (brief refresh).",
+      ]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test.each(["killed-refresh", "exit-130-refresh"] as const)(
+    "a CLI step stopped from outside (%s) reads as stopped, one problem line, and the run goes on to exit 1",
+    async (cli) => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--cli", cli],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines[0]).toStartWith("Problems: ");
+      expect(result.lines.slice(1)).toEqual([
+        "refresh was stopped (brief refresh).",
+      ]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test(
+    "a process a step leaves behind in its group is stopped when the step ends normally, the run exits 0 and its run folder is gone",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: nightlyBatchFiles(fixture.folder),
+        argv: ["--cli", "lingering-refresh"],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(0);
+      expect(await processGone(pidOf(fixture, "lingering"))).toBe(true);
+      expect(runFoldersLeft(fixture)).toEqual([]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test(
+    "a step whose process escapes its group and holds the output open still ends at its step deadline plus the pipe bound, one problem line, exit 1; the escaped process outlives the run and the test stops it",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const stepDeadline = 2_000;
+      const started = performance.now();
+      const running = startNightlyRun(fixture, {
+        cli: "escape-push",
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--step-deadline", String(stepDeadline)],
+      });
+      await fileAppears(join(fixture.folder, "escaped"), 30_000);
+      const escaped = pidOf(fixture, "escaped");
+      trackGroup(escaped);
+      const ended = await running.ending();
+      const elapsed = performance.now() - started;
+      expect(exitCodeText(ended), `${ended.stderr}${ended.stdout}`).toBe(1);
+      const lines = ended.stdout.split("\n").filter((line) => line !== "");
+      expect(lines[0]).toStartWith("Problems: ");
+      expect(lines.slice(1)).toEqual([
+        `push did not end before its deadline (${join(fixture.folder, "chat.json")}).`,
+      ]);
+      expect(elapsed).toBeLessThan(stepDeadline + stopGraceMilliseconds);
+      expect(await processGone(escaped)).toBe(false);
+      signalGroup(escaped, "SIGKILL");
+      expect(await processGone(escaped)).toBe(true);
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test(
+    "SIGTERM during a step whose process escapes its group and holds the output open ends the run with exit 143 within the grace; the test stops the escaped process",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const running = startNightlyRun(fixture, {
+        cli: "escape-push",
+        batchFiles: [chatBatchFile(fixture.folder)],
+      });
+      await fileAppears(join(fixture.folder, "escaped"), 30_000);
+      const escaped = pidOf(fixture, "escaped");
+      trackGroup(escaped);
+      const sent = performance.now();
+      running.signal("SIGTERM");
+      const ended = await running.ending();
+      const elapsed = performance.now() - sent;
+      expect(ended, `${ended.stderr}${ended.stdout}`).toMatchObject({
+        kind: "exited",
+        exitCode: 143,
+      });
+      expect(elapsed).toBeLessThan(stopGraceMilliseconds + 1_000);
+      signalGroup(escaped, "SIGKILL");
+      expect(await processGone(escaped)).toBe(true);
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+  test(
+    "a rhythm status answer whose uncited list has the wrong shape reads as no answer, one problem line, and the run exits 1 instead of appending nothing in silence",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--cli", "malformed-uncited"],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines[0]).toStartWith("Problems: ");
+      expect(result.lines.slice(1)).toEqual([
+        "read-uncited gave no readable answer (rhythm status).",
+      ]);
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );

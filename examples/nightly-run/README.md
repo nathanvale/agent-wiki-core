@@ -18,7 +18,9 @@ approval. `nightly-run.ts` runs it in the order `nightly-order.ts` lists:
 2. Step 1: `ingestion-batch push --unattended` for each batch file. A refused
    batch stops that batch only.
 3. Step 1b: `rhythm status --json`, read after the push so tonight's evidence
-   is logged tonight. Its `data.uncited` lists the records with uncited items.
+   is logged tonight. Its `data.uncited` lists the records with uncited items;
+   an answer whose `uncited` has another shape is no readable answer, not an
+   empty list.
 4. Step 2: for each of those records, `weekly-log plan`, then your drafting
    agent writes a draft file from that plan, then `weekly-log plan --draft
    --unattended` and `weekly-log apply --unattended`.
@@ -91,7 +93,10 @@ hands the agent the plan it needs.
 Replace the default `draftRows`, which drafts nothing, with your drafting
 agent. Every child step has a deadline (10 minutes), and each drafting call
 its own (30 minutes). A step past its deadline has its whole process group
-stopped and becomes one problem line; the run goes on.
+stopped and becomes one problem line; the run goes on. A process that left the
+group and still holds the step's output open does not hold the run: one second
+after the group is stopped the script stops reading that output. Such a
+process outlives the run, so stop it yourself.
 
 A copy needs `zod` as your consumer's own dependency.
 
@@ -110,6 +115,8 @@ or gave no readable answer.
   stopped by one signal. It stops the current child's process group and
   prints nothing further. A second signal stops that group at once and ends
   the script by the signal itself.
+- Exit code 2: the script was started without the arguments it needs; it
+  prints its usage and runs nothing.
 
 Notify the owner when no morning line arrives: a night that never ran sends
 nothing. Watching for it is your job.

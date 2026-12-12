@@ -1,5 +1,12 @@
 import { Database } from "bun:sqlite";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -10,6 +17,7 @@ import {
   testTimeoutForCommands,
 } from "./fixture-process.ts";
 import { newStateHome, storePathIn } from "./ingestion-wiki.ts";
+import { processGone } from "./process-probe.ts";
 import {
   bytesOfFolders,
   rhythmProcessEnvironment,
@@ -38,12 +46,39 @@ export function nightlyRunFixture(
     ...otherPeople,
   ]);
   const stateHome = newStateHome();
+  const folder = testFolder("nightly-run-");
+  const runTemp = join(folder, "tmp");
+  mkdirSync(runTemp);
   return {
     wiki,
     stateHome,
-    folder: testFolder("nightly-run-"),
-    environment: rhythmProcessEnvironment(stateHome),
+    folder,
+    environment: { ...rhythmProcessEnvironment(stateHome), TMPDIR: runTemp },
   };
+}
+
+export function runFoldersLeft(fixture: NightlyRunFixture): readonly string[] {
+  const runTemp = join(fixture.folder, "tmp");
+  return existsSync(runTemp)
+    ? readdirSync(runTemp).filter((name) => name.startsWith("nightly-run-"))
+    : [];
+}
+
+export async function childrenLeft(
+  pidFolder: string,
+): Promise<readonly number[]> {
+  const path = join(pidFolder, "children");
+  const pids = existsSync(path)
+    ? readFileSync(path, "utf8")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map(Number)
+    : [];
+  const left: number[] = [];
+  for (const pid of pids) {
+    if (!(await processGone(pid))) left.push(pid);
+  }
+  return left;
 }
 
 export function notePathOf(wiki: string, name: string): string {
@@ -176,6 +211,13 @@ export async function runNightlyFixture(
   const report = existsSync(reportPath)
     ? reportSchema.parse(JSON.parse(readFileSync(reportPath, "utf8")))
     : null;
+  const left = await childrenLeft(fixture.folder);
+  if (left.length > 0) {
+    throw new Error(
+      `The nightly run left ${String(left.length)} of the processes it started running (pids ${left.join(", ")}). Repair: stop each child's whole group when its step ends, then rerun this test file.`,
+    );
+  }
+  rmSync(join(fixture.folder, "children"), { force: true });
   return {
     run,
     lines: run.stdout.split("\n").filter((line) => line !== ""),

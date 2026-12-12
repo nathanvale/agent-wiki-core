@@ -5,6 +5,7 @@ import {
   type StepOutcome,
   outcomeOfEnd,
   ownerRequiredCause,
+  uncitedReadOf,
 } from "./step-answer.ts";
 
 export type NightlyStep =
@@ -212,13 +213,15 @@ export function nightlyOrderOf(context: NightlyContext): readonly {
     {
       step: "read-uncited",
       run: async () => {
-        const status = await ask(context, "read-uncited", "rhythm status", [
-          "rhythm",
-          "status",
-          ...wiki,
-          "--json",
-        ]);
-        uncited.records = status?.uncited ?? [];
+        const { outcome, records } = uncitedReadOf(
+          await context.child(["rhythm", "status", ...wiki, "--json"]),
+        );
+        context.steps.push({
+          step: "read-uncited",
+          subject: "rhythm status",
+          outcome,
+        });
+        uncited.records = records;
         return goOn;
       },
     },

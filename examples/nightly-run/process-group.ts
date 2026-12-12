@@ -20,6 +20,7 @@ export type CurrentChild = { pid: number | null };
 const stdoutBudgetBytes = 4 * 1024 * 1024;
 const stderrBudgetBytes = 64 * 1024;
 const stopGraceMilliseconds = 10_000;
+const pipeCloseMilliseconds = 1_000;
 
 export async function settledUnlessAborted<T>(
   work: () => Promise<T>,
@@ -88,20 +89,33 @@ async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
 async function drainCapped(
   stream: ReadableStream<Uint8Array>,
   budgetBytes: number,
+  giveUp: AbortSignal,
 ): Promise<CappedText> {
+  const reader = stream.getReader();
+  const onGiveUp = (): void => {
+    reader.cancel().catch(() => undefined);
+  };
+  giveUp.addEventListener("abort", onGiveUp, { once: true });
   const kept: Uint8Array[] = [];
   let size = 0;
   let truncated = false;
-  for await (const chunk of stream) {
-    const room = budgetBytes - size;
-    if (chunk.byteLength <= room) {
-      kept.push(chunk);
-      size += chunk.byteLength;
-    } else {
-      if (room > 0) kept.push(chunk.subarray(0, room));
-      size = budgetBytes;
-      truncated = true;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const room = budgetBytes - size;
+      if (value.byteLength <= room) {
+        kept.push(value);
+        size += value.byteLength;
+      } else {
+        if (room > 0) kept.push(value.subarray(0, room));
+        size = budgetBytes;
+        truncated = true;
+      }
     }
+  } finally {
+    giveUp.removeEventListener("abort", onGiveUp);
+    reader.releaseLock();
   }
   return { text: new TextDecoder().decode(Buffer.concat(kept)), truncated };
 }
@@ -122,6 +136,11 @@ export async function runChild(input: {
     detached: true,
   });
   input.current.pid = child.pid;
+  const giveUp = new AbortController();
+  const drained = Promise.all([
+    drainCapped(child.stdout, stdoutBudgetBytes, giveUp.signal),
+    drainCapped(child.stderr, stderrBudgetBytes, giveUp.signal),
+  ]);
   const stopping: {
     ending: "deadline" | "stop" | null;
     groupStopped: Promise<void>;
@@ -129,7 +148,12 @@ export async function runChild(input: {
   const stopChild = (why: "deadline" | "stop"): void => {
     if (stopping.ending !== null) return;
     stopping.ending = why;
-    stopping.groupStopped = stopGroup(child.pid, child.exited);
+    stopping.groupStopped = stopGroup(child.pid, child.exited).then(
+      async () => {
+        await endsWithin(drained, pipeCloseMilliseconds);
+        giveUp.abort();
+      },
+    );
   };
   const timer = setTimeout(() => {
     stopChild("deadline");
@@ -139,11 +163,7 @@ export async function runChild(input: {
   };
   input.stop.addEventListener("abort", onStop, { once: true });
   try {
-    const [stdout] = await Promise.all([
-      drainCapped(child.stdout, stdoutBudgetBytes),
-      drainCapped(child.stderr, stderrBudgetBytes),
-      child.exited,
-    ]);
+    const [[stdout]] = await Promise.all([drained, child.exited]);
     await stopping.groupStopped;
     signalGroup(child.pid, "SIGKILL");
     const { ending } = stopping;
