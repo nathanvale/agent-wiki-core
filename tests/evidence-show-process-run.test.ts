@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { captureProcessRun, evidenceShowCli } from "./support/evidence-show.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
+import { readRecord } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
   root,
@@ -83,7 +84,6 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
   test(
     "a bun test run of the process runs and the later test prints its summary",
     async () => {
-      const coverageBefore = repositoryCoverageFiles();
       const run = await runBunTestAsync(
         [
           "tests/evidence-show-process-run.test.ts",
@@ -96,8 +96,38 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
       expect(run.stderr).toMatch(/^ *0 fail$/m);
       expect(run.stderr).toContain("Ran 2 tests across 1 file.");
       expect(run.exitCode).toBe(0);
-      expect(repositoryCoverageFiles()).toEqual(coverageBefore);
     },
     testTimeoutForCommands(5),
+  );
+
+  test(
+    "a nested bun test run writes nothing into the repository's .coverage folder, although bunfig.toml turns coverage on there",
+    async () => {
+      const repositoryTest = readRecord(
+        readRecord(
+          Bun.TOML.parse(readFileSync(join(root, "bunfig.toml"), "utf8")),
+          "bunfig.toml",
+        )["test"],
+        "bunfig.toml [test]",
+      );
+      expect(repositoryTest["coverage"]).toBe(true);
+      expect(repositoryTest["coverageDir"]).toBe(".coverage");
+      const coverageBefore = repositoryCoverageFiles();
+
+      const run = await runBunTestAsync(
+        [
+          "tests/evidence-show-process-run.test.ts",
+          "--test-name-pattern",
+          laterTestTitle,
+        ],
+        { timeoutMilliseconds: testTimeoutForCommands(2) },
+      );
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(
+        repositoryCoverageFiles(),
+        "the nested run wrote into .coverage; check that runBunTestAsync passes coverageFreeBunTestConfig() as --config",
+      ).toEqual(coverageBefore);
+    },
+    testTimeoutForCommands(3),
   );
 });

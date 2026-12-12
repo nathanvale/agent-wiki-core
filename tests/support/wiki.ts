@@ -328,13 +328,19 @@ function coverageFreeBunTestConfig(): string {
   const lines = ["[test]", "coverage = false"];
   for (const [key, value] of Object.entries(testTable)) {
     if (key.startsWith("coverage")) continue;
-    const kept =
-      key === "preload"
-        ? readStringArray(value, "bunfig.toml [test].preload").map((path) =>
-            resolve(root, path),
-          )
-        : value;
-    lines.push(`${key} = ${JSON.stringify(kept)}`);
+    if (key === "preload") {
+      const preload = readStringArray(value, "bunfig.toml [test].preload");
+      lines.push(
+        `preload = ${JSON.stringify(preload.map((path) => resolve(root, path)))}`,
+      );
+      continue;
+    }
+    if (!["string", "number", "boolean"].includes(typeof value)) {
+      throw new Error(
+        `bunfig.toml [test].${key} is not a string, number or boolean, so the nested bun test config cannot copy it. Repair: teach coverageFreeBunTestConfig in tests/support/wiki.ts to write ${key}, then run tests/evidence-show-process-run.test.ts again.`,
+      );
+    }
+    lines.push(`${key} = ${JSON.stringify(value)}`);
   }
   const configPath = join(testFolder("nested-bun-test-config-"), "bunfig.toml");
   writeFileSync(configPath, `${lines.join("\n")}\n`);
