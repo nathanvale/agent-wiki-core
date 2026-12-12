@@ -35,7 +35,7 @@ describe("brief refresh surface and mounting", () => {
           (entry: unknown) =>
             readObject(entry, "option", (record) => record)["name"],
         ),
-      ).toEqual(["--wiki", "--record", "--all", "--rescue"]);
+      ).toEqual(["--wiki", "--record", "--all", "--rescue", "--unattended"]);
       expect(input["constraints"]).toEqual([
         { kind: "exclusive", members: ["--record", "--all"] },
       ]);

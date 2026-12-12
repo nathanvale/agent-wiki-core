@@ -152,7 +152,7 @@ const cleanRows = [
 
 describe("weekly-log apply and weekly-log plan --draft in unattended mode", () => {
   test(
-    "each refused row, in its own draft, is refused on DOMAIN_WIKI_WRITE_REFUSED with its finding on line 1 by --unattended and by WIKI_UNATTENDED alone, the log bytes unchanged, and plan --draft --unattended lists the same finding",
+    "each refused row, in its own draft, is refused on DOMAIN_WIKI_WRITE_REFUSED with its finding on line 1 by --unattended and by WIKI_UNATTENDED alone, the log bytes unchanged, and plan --draft lists the same finding by the option and by the variable",
     async () => {
       const seeded = await seededLog();
       const logBefore = readFileSync(seeded.logPath);
@@ -186,15 +186,21 @@ describe("weekly-log apply and weekly-log plan --draft in unattended mode", () =
           });
         }
         expect(readFileSync(seeded.logPath)).toEqual(logBefore);
-        const planned = runRelationshipRoute(seeded.stateHome, [
+        const plannedByOption = runRelationshipRoute(seeded.stateHome, [
           ...planArguments(seeded.wiki),
           draftPath,
           "--unattended",
         ]);
-        expect(draftFindings(dataOf(planned))).toEqual([finding]);
+        expect(draftFindings(dataOf(plannedByOption))).toEqual([finding]);
+        const plannedByVariable = runRelationshipRoute(
+          seeded.stateHome,
+          [...planArguments(seeded.wiki), draftPath],
+          unattendedVariable,
+        );
+        expect(draftFindings(dataOf(plannedByVariable))).toEqual([finding]);
       }
     },
-    testTimeoutForCommands(20),
+    testTimeoutForCommands(26),
   );
 
   test.each([
@@ -276,6 +282,59 @@ describe("weekly-log apply and weekly-log plan --draft in unattended mode", () =
       expect(parseProcessEnvelope(run)["message"]).toBe(
         "The option --unattended needs the option --draft as well.",
       );
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "WIKI_UNATTENDED without --draft changes nothing on weekly-log plan: the same data as without it",
+    async () => {
+      const seeded = await seededLog();
+      const argv = [
+        "weekly-log",
+        "plan",
+        "--wiki",
+        seeded.wiki,
+        "--record",
+        "person_ada",
+      ];
+      const attended = dataOf(runRelationshipRoute(seeded.stateHome, argv));
+      expect(attended).toMatchObject({
+        pendingSuggestions: [{ id: "L2", proposedKind: "trip" }],
+      });
+      expect(
+        dataOf(
+          runRelationshipRoute(seeded.stateHome, argv, unattendedVariable),
+        ),
+      ).toEqual(attended);
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "an unattended finding on line 1 and an audit finding on line 2 are listed in line order",
+    async () => {
+      const seeded = await seededLog();
+      const draftPath = writeDraftFile([
+        draftLine({ kind: "conflict", what: "Argued about the gate." }),
+        makeRow({
+          id: "L4",
+          kind: "trip",
+          what: "Went to the coast.",
+          evidence: "chat:never-pushed",
+        }),
+      ]);
+      const planned = runRelationshipRoute(seeded.stateHome, [
+        ...planArguments(seeded.wiki),
+        draftPath,
+        "--unattended",
+      ]);
+      const findings = draftFindings(dataOf(planned));
+      expect(findings).toMatchObject([
+        { line: 1, kind: "owner-kind-unattended" },
+        { line: 2 },
+        { line: 2, kind: "pushed-evidence-missing" },
+      ]);
     },
     testTimeoutForCommands(2),
   );

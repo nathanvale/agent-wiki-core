@@ -102,7 +102,7 @@ describe("chapter apply in unattended mode", () => {
   );
 
   test(
-    "a draft that changes only one standing fact is refused the same way, and attended it writes only Standing facts",
+    "a draft that changes only one standing fact is refused the same way, and attended its reply names Standing facts as the only heading written",
     async () => {
       const fixture = await setupNotDueSeededWiki();
       const draftPath = writeDraftFile(

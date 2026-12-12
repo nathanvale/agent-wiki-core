@@ -96,6 +96,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
         "--draft",
         "--check-in",
         "--week",
+        "--unattended",
       ]);
       const stations = (
         Array.isArray(entryRecord["stations"]) ? entryRecord["stations"] : []

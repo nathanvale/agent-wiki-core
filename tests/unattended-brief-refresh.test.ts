@@ -224,8 +224,8 @@ describe("brief refresh in unattended mode", () => {
         [...refreshArguments(fixture.wiki, "--all"), "--unattended"],
         scheduledCalendar,
       );
-      expect(resultOf(run)["causeCode"]).toBe("SUCCESS_COMPLETED");
       const data = dataOf(run);
+      expect(resultOf(run)["causeCode"]).toBe("SUCCESS_COMPLETED");
       expect(data).toMatchObject({
         records: [
           {

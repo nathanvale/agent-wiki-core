@@ -257,7 +257,7 @@ describe("spec T ticket 3: weekly-log plan --check-in behavior and constraints",
     expect(realPlain.stdout).toContain("Ada (person_ada, 1 contact item).");
   });
 
-  test("enforces all 3 kernel option constraints, refuses missing mode, and records constraints in recorded-surface.json", async () => {
+  test("enforces the kernel option constraints, refuses missing mode, and records constraints in recorded-surface.json", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki({
       notes: { "wiki/people/Ada.md": personNote("person_ada", "Ada") },
@@ -334,6 +334,7 @@ describe("spec T ticket 3: weekly-log plan --check-in behavior and constraints",
       { kind: "exclusive", members: ["--record", "--check-in"] },
       { kind: "requires", ifPresent: "--week", thenPresent: "--check-in" },
       { kind: "requires", ifPresent: "--draft", thenPresent: "--record" },
+      { kind: "requires", ifPresent: "--unattended", thenPresent: "--draft" },
     ]);
   });
 });
