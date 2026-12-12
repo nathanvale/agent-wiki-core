@@ -52,7 +52,7 @@ test("passes on clean notes with long prose, valid relative links, and records d
   });
   const before = fingerprint(folder);
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.commandIdentity).toBe("agent-wiki-core.note.check");
   expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(envelope.result.data).toMatchObject({
@@ -96,7 +96,7 @@ Notes with a properties-block title and a top-level heading must pass.
     "templates/person.md": personTemplate,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(envelope.result.data).toMatchObject({
     rumdlVersion: "0.3.5",
@@ -118,7 +118,7 @@ See [missing](./does-not-exist.md).
   });
   const before = fingerprint(folder);
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.result.data).toBeNull();
@@ -154,7 +154,7 @@ title: "Mixed List"
   });
   const before = fingerprint(folder);
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LIST_AND_TABLE_FORMAT");
   expect(envelope.message).toContain("[note] wiki/people/mixed-list.md:8");
   expect(envelope.message).toContain("MD004");
@@ -174,7 +174,7 @@ title: "Skipped Heading"
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_HEADING_STRUCTURE");
   expect(envelope.message).toContain("[note] wiki/people/skipped-heading.md:7");
   expect(envelope.message).toContain("MD001");
@@ -195,7 +195,7 @@ plain code
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_CODE_AND_INLINE_SYNTAX");
   expect(envelope.message).toContain("[note] wiki/people/plain-fence.md:7");
   expect(envelope.message).toContain("MD040");
@@ -214,7 +214,7 @@ Line with trailing space.
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_WHITESPACE_AND_ENCODING",
   );
@@ -240,7 +240,7 @@ See [broken](./missing.md).
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain("DOMAIN_NOTES_HEADING_STRUCTURE");
@@ -272,7 +272,7 @@ title: "{{title}}"
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LIST_AND_TABLE_FORMAT");
   expect(envelope.message).toContain("[note] wiki/people/mixed.md:8");
   expect(envelope.message).toContain("[template] templates/person.md:8");
@@ -298,7 +298,7 @@ Filed from [old note](../../../old-vault/people/filed.md).
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(envelope.result.data).toMatchObject({
     findingCount: 0,
@@ -362,7 +362,7 @@ test("refuses through real rumdl when settings enable an unknown rule", () => {
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_CONFIG_PATH: join(folder, "unknown-rule.toml"),
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("MD999");

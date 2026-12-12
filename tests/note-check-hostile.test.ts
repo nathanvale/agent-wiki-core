@@ -49,7 +49,7 @@ describe("hostile entries", () => {
     );
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(envelope.message).toContain("wiki/people/linked.md");
   });
@@ -62,7 +62,7 @@ describe("hostile entries", () => {
     symlinkSync(join(outside, "external"), join(folder, "wiki/linked"));
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(envelope.message).toContain("wiki/linked");
   });
@@ -75,7 +75,7 @@ describe("hostile entries", () => {
     symlinkSync(join(outside, "real-wiki"), join(folder, "wiki"));
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(envelope.message).toContain("wiki/");
     expect(envelope.message).toContain("symbolic link");
@@ -91,7 +91,7 @@ describe("hostile entries", () => {
     symlinkSync(join(outside, "real-templates"), join(folder, "templates"));
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(envelope.message).toContain("templates/");
     expect(envelope.message).toContain("symbolic link");
@@ -106,7 +106,7 @@ describe("hostile entries", () => {
       makeNamedPipe(join(folder, "wiki/pipe.md"));
 
       const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-      expect(exitCode).toBe(3);
+      expect(exitCode, envelope.message).toBe(3);
       expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(envelope.message).toContain("wiki/pipe.md");
     },
@@ -122,7 +122,7 @@ describe("hostile entries", () => {
     writeFileSync(join(folder, "templates/.DS_Store"), noisyNoteContent(1));
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(0);
+    expect(exitCode, envelope.message).toBe(0);
     expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   });
 
@@ -136,7 +136,7 @@ describe("hostile entries", () => {
         });
 
         const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-        expect(exitCode, notePath).toBe(3);
+        expect(exitCode, `${notePath}: ${envelope.message}`).toBe(3);
         expect(envelope.result.causeCode, notePath).toBe(
           "DOMAIN_NOTES_WHITESPACE_AND_ENCODING",
         );
@@ -155,7 +155,7 @@ describe("hostile entries", () => {
       makeNamedPipe(join(folder, "wiki/pipe"));
 
       const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-      expect(exitCode).toBe(0);
+      expect(exitCode, envelope.message).toBe(0);
       expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     },
     pipeSetupAndNoteCheckTimeout,
@@ -169,7 +169,7 @@ describe("too many findings", () => {
       "wiki/people/noisy.md": noisyNoteContent(200_000),
     });
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
     expect(envelope.message).toContain(
       "rumdl check output exceeded the 8000000-byte limit and was cut",
@@ -189,7 +189,7 @@ describe("too many findings", () => {
       "wiki/people/second-noisy.md": noisyNoteContent(200_000),
     });
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
     expect(envelope.message).toContain("wiki/people/first-noisy.md");
     expect(envelope.message).toContain("wiki/people/second-noisy.md");
@@ -205,7 +205,7 @@ describe("too many findings", () => {
     files["wiki/people/noisy-12.md"] = noisyNoteContent(200_000);
     const folder = wikiFixture(files);
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
     expect(envelope.message).toContain("Files reached in cut output:");
     expect(envelope.message).toContain("(and 2 more)");
@@ -226,7 +226,7 @@ exit 2
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: floodingStderrRumdl,
     });
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
     expect(envelope.message).toContain(
       "rumdl check output exceeded the 8000000-byte limit and was cut",

@@ -55,7 +55,7 @@ describe("second-wiki fixture", () => {
     const before = fingerprint(secondWikiRoot);
     const { exitCode, envelope } = runNoteCheck(["--wiki", secondWikiRoot]);
 
-    expect(exitCode).toBe(0);
+    expect(exitCode, envelope.message).toBe(0);
     expect(envelope.result.commandIdentity).toBe("agent-wiki-core.note.check");
     expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(envelope.result.data).toMatchObject({

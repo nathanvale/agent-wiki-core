@@ -88,7 +88,7 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         },
       });
 
-      expect(exitCode).toBe(1);
+      expect(exitCode, `${stderr}${stdout}`).toBe(1);
       expect(readHandleCalled).toBe(false);
       expect(stdout).toBe("");
       expect(stderr.toLowerCase()).toContain("calling code");
@@ -238,7 +238,7 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         },
       });
 
-      expect(exitCode).toBe(1);
+      expect(exitCode, `${stderr}${stdout}`).toBe(1);
       expect(stdout).toBe("");
       expect(stderr).toContain("unreadable");
       expect(stderr).toContain("Repair:");

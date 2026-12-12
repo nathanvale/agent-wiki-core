@@ -48,7 +48,7 @@ test(
       undefined,
       largeWikiMilliseconds,
     );
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
     expect(envelope.message).toContain("[note] wiki/people/zz-broken.md:3");
     expect(envelope.message).toContain("1 Markdown finding in 10001 files");
@@ -90,7 +90,7 @@ exit 0
     WIKI_RUMDL_PATH: paddedRumdl,
   });
   expect(rumdlCheckRuns(logPath)).toBe(2);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain(
     "rumdl check output exceeded the 8000000-byte limit and was cut",

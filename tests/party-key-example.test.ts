@@ -265,7 +265,7 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
       },
     });
 
-    expect(exitCode).toBe(1);
+    expect(exitCode, `${stderr}${stdout}`).toBe(1);
     expect(stdout).toBe("");
     expect(stderr).toContain("unreadable");
     expect(stderr).toContain("Repair:");
@@ -324,7 +324,7 @@ describe("spec H check 9: example party key prompt snippet prints only the party
       },
     });
 
-    expect(exitCode).toBe(0);
+    expect(exitCode, `${stderr}${stdout}`).toBe(0);
     expect(stdout).toBe(`${expectedPhoneKey}\n`);
     expect(stderr).toBe("");
 

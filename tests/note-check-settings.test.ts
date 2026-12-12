@@ -113,7 +113,7 @@ test("refuses through real rumdl when the settings file misspells a key, because
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_CONFIG_PATH: join(folder, "misspelt.toml"),
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("flavour");

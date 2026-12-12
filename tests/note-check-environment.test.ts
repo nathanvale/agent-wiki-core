@@ -86,7 +86,7 @@ test("accepts a whole positive WIKI_NOTES_CHECK_BUDGET_MS and reports it as budg
     WIKI_RUMDL_PATH: passingRumdl(),
     WIKI_NOTES_CHECK_BUDGET_MS: "250",
   });
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(envelope.result.data?.["budgetMilliseconds"]).toBe(250);
 });
@@ -101,7 +101,7 @@ test("refuses WIKI_RUMDL_CONFIG_PATH under a regular file with DOMAIN_PRECONDITI
     WIKI_RUMDL_PATH: passingRumdl(),
     WIKI_RUMDL_CONFIG_PATH: configPath,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toContain(
@@ -119,7 +119,7 @@ test("refuses WIKI_RUMDL_PATH under a regular file with DOMAIN_NOTES_LINTER_MISS
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: rumdlPath,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_MISSING");
   expect(envelope.message).toContain("0.3.5");
