@@ -3,8 +3,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
-import { renderCalloutBlock } from "../src/note-surface/obsidian-callout.ts";
-import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -22,7 +20,7 @@ import {
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
-import { root } from "./support/wiki.ts";
+import { root, runBunEvalAsync } from "./support/wiki.ts";
 
 const calloutFixturePath = join(
   root,
@@ -400,18 +398,32 @@ describe("spec Z check 9 (block markers check 9): chapter, draft, volume, genera
 });
 
 describe("command callout written date (#406)", () => {
-  test("an instant written date with no declared time zone renders its UTC day whatever the machine zone, and the declared zone moves it to the next day", () => {
-    const machineZone = process.env.TZ;
-    process.env.TZ = "Pacific/Kiritimati";
-    try {
-      expectUtcDayUndeclaredAndZoneDayDeclared();
-    } finally {
-      if (machineZone === undefined) {
-        delete process.env.TZ;
-      } else {
-        process.env.TZ = machineZone;
-      }
-    }
+  test("an instant written date with no declared time zone renders its UTC day whatever the machine zone, and the declared zone moves it to the next day", async () => {
+    const machineZone = "Pacific/Kiritimati";
+    const script = [
+      `import { renderCalloutBlock } from ${JSON.stringify(join(root, "src/note-surface/obsidian-callout.ts"))};`,
+      `import { normalizePlainBlock } from ${JSON.stringify(join(root, "src/note-surface/rules.ts"))};`,
+      `const plain = normalizePlainBlock("### Standing facts\\n- Prefers oat flat white.");`,
+      `const appearance = { kind: "command", writtenOn: "2026-11-30T15:15:00Z" };`,
+      `process.stdout.write(JSON.stringify({`,
+      `  machineZone: Intl.DateTimeFormat().resolvedOptions().timeZone,`,
+      `  machineDay: new Date("2026-11-30T15:15:00Z").getDate(),`,
+      `  undeclared: renderCalloutBlock("Standing facts", plain, appearance).split("\\n")[0],`,
+      `  declared: renderCalloutBlock("Standing facts", plain, appearance, "Australia/Melbourne").split("\\n")[0],`,
+      `}));`,
+    ].join("\n");
+    const run = await runBunEvalAsync(script, {
+      extraEnv: { TZ: machineZone },
+    });
+    expect(run.signalCode).toBeNull();
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout)).toEqual({
+      machineZone,
+      machineDay: 1,
+      undeclared: "> [!info] Standing facts · written 30 Nov 2026",
+      declared: "> [!info] Standing facts · written 1 Dec 2026",
+    });
   });
 });
 
@@ -463,25 +475,3 @@ describe("a direct mount with an invalid time zone (#406)", () => {
     expect(prepared.fault.repair).toMatch(/Repair: /);
   });
 });
-
-function expectUtcDayUndeclaredAndZoneDayDeclared(): void {
-  const plain = normalizePlainBlock(
-    "### Standing facts\n- Prefers oat flat white.",
-  );
-  const appearance = {
-    kind: "command",
-    writtenOn: "2026-11-30T15:15:00Z",
-  } as const;
-
-  expect(
-    renderCalloutBlock("Standing facts", plain, appearance).split("\n")[0],
-  ).toBe("> [!info] Standing facts · written 30 Nov 2026");
-  expect(
-    renderCalloutBlock(
-      "Standing facts",
-      plain,
-      appearance,
-      "Australia/Melbourne",
-    ).split("\n")[0],
-  ).toBe("> [!info] Standing facts · written 1 Dec 2026");
-}
