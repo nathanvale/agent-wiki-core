@@ -207,9 +207,9 @@ await published.publication.commit({
       KILL_OPERATION_ID: operationId,
     },
   });
-  if (run.signalCode !== "SIGKILL") {
+  if (run.kind !== "signalled" || run.signalCode !== "SIGKILL") {
     throw new Error(
-      `Expected SIGKILL, got signal=${String(run.signalCode)} exit=${String(run.exitCode)} stderr=${run.stderr}`,
+      `Expected SIGKILL, got ${run.kind === "signalled" ? `signal ${run.signalCode}` : run.kind === "exited" ? `exit ${String(run.exitCode)}` : "a timeout"}; stderr=${run.stderr}. Repair: check that the planted kill still runs before the publish finishes.`,
     );
   }
   return run.signalCode;

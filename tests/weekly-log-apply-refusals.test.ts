@@ -291,7 +291,7 @@ describe("spec P ticket 2 AC 3: audit refusal, unfinished case preservation, and
           FIXTURE_CRASH_AT: "saved-not-confirmed",
         }),
       });
-      expect(crash.signalCode).toBe("SIGKILL");
+      expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
       const beforeReport = stateHandleFor(stateHome).report();
       expect(beforeReport.ok).toBe(true);
       if (!beforeReport.ok) return;
@@ -361,7 +361,7 @@ describe("spec P ticket 2 AC 3: audit refusal, unfinished case preservation, and
           FIXTURE_WIKI_CLOCK: draftAuditClock,
         }),
       });
-      expect(crash.signalCode).toBe("SIGKILL");
+      expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
 
       const stemsOnWiki = await readPlanStems(chapterCli, wiki);
       const closingDay = draftAuditClock.slice(0, 10);

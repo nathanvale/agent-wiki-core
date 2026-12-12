@@ -1,11 +1,34 @@
 import { join } from "node:path";
 import {
+  commandTimeoutMilliseconds,
+  testTimeoutBufferMilliseconds,
+} from "../../scripts/test-timeout.ts";
+import {
   captureByteLimit,
-  readCappedText,
+  captureLimitMessage,
+  collectCappedText,
   readToBarrier,
+  refusePastCaptureLimit,
 } from "./process-output.ts";
 import type { CappedText } from "./process-output.ts";
-import { root, testTimeoutForCommands } from "./wiki.ts";
+
+export const root = join(import.meta.dir, "../..");
+
+export function testTimeoutForCommands(
+  commandCount: number,
+  commandLimitMilliseconds = commandTimeoutMilliseconds,
+): number {
+  return (
+    commandCount * commandLimitMilliseconds + testTimeoutBufferMilliseconds
+  );
+}
+
+type PipeHolder = "child" | "grandchild";
+
+type TimedOut = {
+  readonly holder: PipeHolder;
+  readonly timeoutMilliseconds: number;
+};
 
 export type FixtureProcessRun =
   | {
@@ -20,11 +43,26 @@ export type FixtureProcessRun =
       readonly stdout: string;
       readonly stderr: string;
     }
-  | {
+  | ({
       readonly kind: "timed-out";
       readonly stdout: string;
       readonly stderr: string;
-    };
+    } & TimedOut);
+
+type ProcessCommand = {
+  readonly command: readonly string[];
+  readonly label: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly cwd?: string;
+  readonly timeoutMilliseconds?: number;
+};
+
+type RunningProcess = {
+  readonly untilStderr: (barrier: string) => Promise<string>;
+  readonly send: (text: string) => Promise<void>;
+  readonly ending: () => Promise<FixtureProcessRun>;
+  readonly stop: () => Promise<void>;
+};
 
 type FixtureProcessInput = {
   readonly script: "consumer-cli.ts" | "crash-consumer-cli.ts";
@@ -35,9 +73,15 @@ type FixtureProcessInput = {
 
 type PausedFixtureProcess = {
   readonly release: () => Promise<FixtureProcessRun>;
-  readonly stop: () => void;
+  readonly stop: () => Promise<void>;
 };
 
+const stopGraceMilliseconds = 1_000;
+const pipeCloseMilliseconds = 1_000;
+const longestTimerMilliseconds = 2_147_483_647;
+// Platform: The group has no live process to signal. ESRCH: every member is
+// reaped. EPERM: macOS answers it when every member left is a zombie.
+const groupGoneCodes = new Set<unknown>(["ESRCH", "EPERM"]);
 const forwardedTempNames = ["TMPDIR", "TMP", "TEMP", "STATE_TEST_DIR"] as const;
 
 export function minimalEnvironment(
@@ -53,44 +97,48 @@ export function minimalEnvironment(
   return { ...env, ...extraEnv };
 }
 
-function killGroup(pid: number): void {
+function signalGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {
-    process.kill(-pid, "SIGKILL");
+    process.kill(-pid, signal);
   } catch (error) {
-    if (
-      !(
-        error instanceof Error &&
-        Object.hasOwn(error, "code") &&
-        Reflect.get(error, "code") === "ESRCH"
-      )
-    ) {
-      throw error;
-    }
+    if (!groupGoneCodes.has(Reflect.get(Object(error), "code"))) throw error;
   }
 }
 
-function spawnFixture(input: FixtureProcessInput) {
-  return Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      "run",
-      join(root, "tests/fixtures", input.script),
-      ...input.argv,
-    ],
-    {
-      cwd: root,
-      env: minimalEnvironment(input.env),
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      detached: true,
-    },
-  );
+async function endsWithin(
+  work: Promise<unknown>,
+  milliseconds: number,
+): Promise<boolean> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  const boundReached = new Promise<false>((resolve) => {
+    bound = setTimeout(() => {
+      resolve(false);
+    }, milliseconds);
+  });
+  try {
+    return await Promise.race([work.then(() => true as const), boundReached]);
+  } finally {
+    clearTimeout(bound);
+  }
+}
+
+async function stopGroup(child: {
+  readonly pid: number;
+  readonly exited: Promise<number>;
+}): Promise<void> {
+  signalGroup(child.pid, "SIGTERM");
+  await endsWithin(child.exited, stopGraceMilliseconds);
+  signalGroup(child.pid, "SIGKILL");
+  await child.exited;
+}
+
+function stderrText(stderr: string): string {
+  return stderr.trim() === "" ? "(empty)" : stderr.trim();
 }
 
 export function fixtureProcessRunOf(input: {
-  readonly timedOut: boolean;
+  readonly label: string;
+  readonly timeout: TimedOut | null;
   readonly signalCode: string | null;
   readonly exitCode: number | null;
   readonly stdout: CappedText;
@@ -102,56 +150,88 @@ export function fixtureProcessRunOf(input: {
   ];
   if (streams.length > 0) {
     throw new Error(
-      `Fixture process output passed the ${String(captureByteLimit)}-byte capture limit on ${streams.join(" and ")}. Repair: reduce the command's output, or raise captureByteLimit in tests/support/process-output.ts.`,
+      captureLimitMessage(`${input.label} ${streams.join(" and ")}`),
     );
   }
   const stdout = input.stdout.text;
   const stderr = input.stderr.text;
-  if (input.timedOut) return { kind: "timed-out", stdout, stderr };
+  if (input.timeout !== null) {
+    return { kind: "timed-out", ...input.timeout, stdout, stderr };
+  }
   if (input.signalCode !== null) {
     return { kind: "signalled", signalCode: input.signalCode, stdout, stderr };
   }
-  return { kind: "exited", exitCode: input.exitCode ?? -1, stdout, stderr };
-}
-
-async function settleChild(
-  child: ReturnType<typeof spawnFixture>,
-  stderrBefore: Uint8Array,
-  timedOut: () => boolean,
-): Promise<FixtureProcessRun> {
-  const [stdout, stderr] = await Promise.all([
-    readCappedText(child.stdout, { maxBytes: captureByteLimit }),
-    readCappedText(child.stderr, {
-      maxBytes: captureByteLimit,
-      before: stderrBefore,
-    }),
-  ]);
-  await child.exited;
-  return fixtureProcessRunOf({
-    timedOut: timedOut(),
-    signalCode: child.signalCode === null ? null : String(child.signalCode),
-    exitCode: child.exitCode,
-    stdout,
-    stderr,
-  });
-}
-
-export async function runFixtureCliProcess(
-  input: FixtureProcessInput,
-): Promise<FixtureProcessRun> {
-  const child = spawnFixture(input);
-  await child.stdin.end();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    killGroup(child.pid);
-  }, input.timeoutMilliseconds ?? testTimeoutForCommands(1));
-  try {
-    return await settleChild(child, new Uint8Array(), () => timedOut);
-  } finally {
-    clearTimeout(timer);
-    killGroup(child.pid);
+  if (input.exitCode === null) {
+    throw new Error(
+      `${input.label} ended with neither an exit code nor a signal. Repair: check the pinned Bun's Subprocess exitCode and signalCode, then rerun bun run test tests/fixture-process.test.ts.`,
+    );
   }
+  return { kind: "exited", exitCode: input.exitCode, stdout, stderr };
+}
+
+function timedOutMessage(
+  run: Extract<FixtureProcessRun, { readonly kind: "timed-out" }>,
+  label: string,
+): string {
+  const after = `${label} timed out after ${String(run.timeoutMilliseconds)} ms`;
+  const cause =
+    run.holder === "grandchild"
+      ? `${after}: it had exited, but a grandchild in its process group still held its output pipe open, so the whole group was stopped. Repair: make the command stop the background process it starts, or close that process's output.`
+      : `${after} while still running, so its whole process group was stopped. Repair: find the wait it never left, or raise its timeoutMilliseconds.`;
+  return `${cause} stderr: ${stderrText(run.stderr)}`;
+}
+
+export function exitCodeOf(run: FixtureProcessRun, label: string): number {
+  switch (run.kind) {
+    case "exited":
+      return run.exitCode;
+    case "signalled":
+      throw new Error(
+        `${label} was ended by signal ${run.signalCode}, so it has no exit code, and a crash never passes as a refusal. Repair: read its stderr for what killed it, then rerun the test. stderr: ${stderrText(run.stderr)}`,
+      );
+    case "timed-out":
+      throw new Error(timedOutMessage(run, label));
+    default: {
+      const unhandled: never = run;
+      return unhandled;
+    }
+  }
+}
+
+export function captureProcess(
+  input: ProcessCommand & { readonly stdin?: Uint8Array },
+): FixtureProcessRun {
+  const timeoutMilliseconds =
+    input.timeoutMilliseconds ?? commandTimeoutMilliseconds;
+  const run = Bun.spawnSync([...input.command], {
+    cwd: input.cwd ?? root,
+    env: { ...input.env },
+    stdin: input.stdin ?? "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: Math.min(timeoutMilliseconds, longestTimerMilliseconds),
+    killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
+    detached: true,
+  });
+  signalGroup(run.pid, "SIGKILL");
+  refusePastCaptureLimit(run, input.label);
+  const signalCode =
+    run.signalCode === undefined ? null : String(run.signalCode);
+  return fixtureProcessRunOf({
+    label: input.label,
+    timeout:
+      run.exitedDueToTimeout === true
+        ? {
+            holder: signalCode === null ? "grandchild" : "child",
+            timeoutMilliseconds,
+          }
+        : null,
+    signalCode,
+    exitCode: run.exitCode,
+    stdout: { text: run.stdout.toString(), truncated: false },
+    stderr: { text: run.stderr.toString(), truncated: false },
+  });
 }
 
 export async function readUntilBarrier(
@@ -180,36 +260,168 @@ export async function readUntilBarrier(
   }
 }
 
+export function startProcess(input: ProcessCommand): RunningProcess {
+  const timeoutMilliseconds =
+    input.timeoutMilliseconds ?? commandTimeoutMilliseconds;
+  const child = Bun.spawn([...input.command], {
+    cwd: input.cwd ?? root,
+    env: { ...input.env },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+    detached: true,
+  });
+  const stopRequested = Promise.withResolvers<void>();
+  let stopping: Promise<void> | null = null;
+  const stop = (): Promise<void> => {
+    if (stopping === null) {
+      stopRequested.resolve();
+      stopping = stopGroup(child);
+    }
+    return stopping;
+  };
+  let timeout: TimedOut | null = null;
+  const timer = setTimeout(
+    () => {
+      const childEnded = child.exitCode !== null || child.signalCode !== null;
+      timeout = {
+        holder: childEnded ? "grandchild" : "child",
+        timeoutMilliseconds,
+      };
+      void stop();
+    },
+    Math.min(timeoutMilliseconds, longestTimerMilliseconds),
+  );
+  let stderrBefore: Uint8Array = new Uint8Array();
+  const settle = async (): Promise<FixtureProcessRun> => {
+    const passCap = (): void => {
+      void stop();
+    };
+    const out = collectCappedText(child.stdout, {
+      maxBytes: captureByteLimit,
+      onPastCap: passCap,
+    });
+    const err = collectCappedText(child.stderr, {
+      maxBytes: captureByteLimit,
+      before: stderrBefore,
+      onPastCap: passCap,
+    });
+    try {
+      await Promise.race([
+        Promise.allSettled([out.closed, err.closed, child.exited]),
+        stopRequested.promise,
+      ]);
+      if (stopping === null) {
+        signalGroup(child.pid, "SIGKILL");
+        stopping = Promise.resolve();
+      } else {
+        await stopping;
+        const closed = Promise.all([out.closed, err.closed]);
+        if (!(await endsWithin(closed, pipeCloseMilliseconds))) {
+          out.cancel();
+          err.cancel();
+        }
+      }
+      await Promise.all([out.closed, err.closed, child.exited]);
+      return fixtureProcessRunOf({
+        label: input.label,
+        timeout,
+        signalCode: child.signalCode === null ? null : String(child.signalCode),
+        exitCode: child.exitCode,
+        stdout: out.captured(),
+        stderr: err.captured(),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let settled: Promise<FixtureProcessRun> | null = null;
+  return {
+    untilStderr: async (barrier) => {
+      try {
+        stderrBefore = await readUntilBarrier(child.stderr, barrier);
+        return new TextDecoder().decode(stderrBefore);
+      } catch (error) {
+        clearTimeout(timer);
+        await stop();
+        if (timeout === null) throw error;
+        throw new Error(
+          `${input.label} timed out after ${String(timeout.timeoutMilliseconds)} ms before "${barrier}", so its whole process group was stopped. Repair: find the wait it never left before its pause point, or raise its timeoutMilliseconds.`,
+          { cause: error },
+        );
+      }
+    },
+    send: async (text) => {
+      try {
+        if (text !== "") {
+          await child.stdin.write(text);
+          await child.stdin.flush();
+        }
+        await child.stdin.end();
+      } catch (error) {
+        clearTimeout(timer);
+        await stop();
+        throw new Error(
+          `Could not send input to ${input.label}: ${error instanceof Error ? error.message : String(error)}. Repair: read its stderr for why it ended before reading its input.`,
+          { cause: error },
+        );
+      }
+    },
+    ending: () => {
+      settled ??= settle();
+      return settled;
+    },
+    stop: async () => {
+      clearTimeout(timer);
+      await stop();
+    },
+  };
+}
+
+export async function runProcess(
+  input: ProcessCommand,
+): Promise<FixtureProcessRun> {
+  const running = startProcess(input);
+  await running.send("");
+  return await running.ending();
+}
+
+function fixtureCommand(input: FixtureProcessInput): ProcessCommand {
+  return {
+    command: [
+      process.execPath,
+      "--no-env-file",
+      "run",
+      join(root, "tests/fixtures", input.script),
+      ...input.argv,
+    ],
+    label: `Fixture process ${input.script} ${input.argv.join(" ")}`,
+    env: minimalEnvironment(input.env),
+  };
+}
+
+export async function runFixtureCliProcess(
+  input: FixtureProcessInput,
+): Promise<FixtureProcessRun> {
+  return await runProcess({
+    ...fixtureCommand(input),
+    timeoutMilliseconds: input.timeoutMilliseconds ?? testTimeoutForCommands(1),
+  });
+}
+
 export async function startPausedFixtureProcess(
   input: FixtureProcessInput & { readonly barrier: string },
 ): Promise<PausedFixtureProcess> {
-  const child = spawnFixture(input);
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    killGroup(child.pid);
-  }, input.timeoutMilliseconds ?? testTimeoutForCommands(6));
-  const stop = (): void => {
-    clearTimeout(timer);
-    killGroup(child.pid);
+  const running = startProcess({
+    ...fixtureCommand(input),
+    timeoutMilliseconds: input.timeoutMilliseconds ?? testTimeoutForCommands(6),
+  });
+  await running.untilStderr(input.barrier);
+  return {
+    stop: running.stop,
+    release: async () => {
+      await running.send("go\n");
+      return await running.ending();
+    },
   };
-  try {
-    const prefix = await readUntilBarrier(child.stderr, input.barrier);
-    return {
-      stop,
-      release: async () => {
-        try {
-          await child.stdin.write("go\n");
-          await child.stdin.flush();
-          await child.stdin.end();
-          return await settleChild(child, prefix, () => timedOut);
-        } finally {
-          stop();
-        }
-      },
-    };
-  } catch (error) {
-    stop();
-    throw error;
-  }
 }

@@ -5,6 +5,7 @@ import { mountPointOf } from "./support/agent-guard.ts";
 import { coverageFreeBunTestConfigText } from "./support/bun-test-config.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
 import { gitFixture, runGitCommand } from "./support/git-fixture.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 import { runRumdl } from "./support/note-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
@@ -66,8 +67,10 @@ describe("test support process helpers", () => {
           const scriptRun = runBunScript(probeScript, [String(item.exitCode)], {
             envOverrides: { PROBE_VALUE: item.value },
           });
-          expect(scriptRun.exitedDueToTimeout).toBe(false);
-          expect(scriptRun.exitCode).toBe(item.exitCode);
+          expect(scriptRun).toMatchObject({ kind: "exited" });
+          expect(exitCodeOf(scriptRun, "runBunScript probe")).toBe(
+            item.exitCode,
+          );
           expect(scriptRun.stdout.trim()).toBe(item.value ?? "<unset>");
         }
 
@@ -75,8 +78,8 @@ describe("test support process helpers", () => {
           'process.stdout.write(process.env["EVAL_MARKER"] ?? ""); process.exit(7);',
           { extraEnv: { EVAL_MARKER: "ok-eval" } },
         );
-        expect(evalRun.signalCode).toBeNull();
-        expect(evalRun.exitCode).toBe(7);
+        expect(evalRun).toMatchObject({ kind: "exited" });
+        expect(exitCodeOf(evalRun, "runBunEvalAsync probe")).toBe(7);
         expect(evalRun.stdout).toBe("ok-eval");
 
         const gitRun = runGitCommand(repo, ["status", "--short"], {
@@ -143,14 +146,18 @@ describe("test support process helpers", () => {
     }
   });
 
-  test("runBunScript returns exitedDueToTimeout true when a script exceeds timeoutMilliseconds", () => {
+  test("runBunScript returns a timed-out ending, naming the still-running child, when a script exceeds timeoutMilliseconds", () => {
     const folder = testFolder("bun-script-timeout-");
     try {
       const hangScript = join(folder, "hang.ts");
       writeFileSync(hangScript, "await Bun.sleep(10_000);\n");
 
       const run = runBunScript(hangScript, [], { timeoutMilliseconds: 150 });
-      expect(run.exitedDueToTimeout).toBe(true);
+      expect(run).toMatchObject({
+        kind: "timed-out",
+        holder: "child",
+        timeoutMilliseconds: 150,
+      });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -261,7 +268,7 @@ describe("test support process helpers", () => {
     const killed = await runBunEvalAsync(
       'process.kill(process.pid, "SIGKILL");',
     );
-    expect(killed.signalCode).toBe("SIGKILL");
-    expect(killed.exitCode).toBeNull();
+    expect(killed.kind).toBe("signalled");
+    expect(killed).toMatchObject({ signalCode: "SIGKILL" });
   });
 });

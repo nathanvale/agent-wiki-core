@@ -39,7 +39,7 @@ async function secondPushWhileFirstPaused(
     const second = await secondPush();
     return { second, first: endedProcessOf(await paused.release()) };
   } catch (error) {
-    paused.stop();
+    await paused.stop();
     throw error;
   }
 }
@@ -207,7 +207,7 @@ describe("forced HELD and busy results under contention", () => {
             }),
           );
         } catch (error) {
-          holder.stop();
+          await holder.stop();
           throw error;
         }
       })();

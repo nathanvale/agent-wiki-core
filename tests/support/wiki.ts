@@ -7,30 +7,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { commandTimeoutMilliseconds } from "../../scripts/test-timeout.ts";
 import {
-  commandTimeoutMilliseconds,
-  testTimeoutBufferMilliseconds,
-} from "../../scripts/test-timeout.ts";
-import {
-  captureByteLimit,
-  readCapturedText,
-  refusePastCaptureLimit,
-} from "./process-output.ts";
+  captureProcess,
+  exitCodeOf,
+  root,
+  runProcess,
+  testTimeoutForCommands,
+} from "./fixture-process.ts";
+import type { FixtureProcessRun } from "./fixture-process.ts";
 import { readNullableRecord, readNullableString, readString } from "./json.ts";
 import { coverageFreeBunTestConfigText } from "./bun-test-config.ts";
 import { testFolder } from "./test-folder.ts";
 
-export { commandTimeoutMilliseconds };
-export const root = join(import.meta.dir, "../..");
-
-export function testTimeoutForCommands(
-  commandCount: number,
-  commandLimitMilliseconds = commandTimeoutMilliseconds,
-): number {
-  return (
-    commandCount * commandLimitMilliseconds + testTimeoutBufferMilliseconds
-  );
-}
+export { commandTimeoutMilliseconds, root, testTimeoutForCommands };
 
 export function readResultFields(
   record: Record<string, unknown>,
@@ -84,32 +74,24 @@ export function spawnCliPlain(
   readonly stderr: string;
 } {
   const stateHome = wikiFixture({});
-  const timeoutMilliseconds =
-    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
   const command = [process.execPath, cliPath, ...args];
-  const run = Bun.spawnSync(command, {
+  const label = `Command ${command.join(" ")}`;
+  const run = captureProcess({
+    command,
+    label,
     cwd: options.workingDirectory ?? root,
     env: {
       ...process.env,
       XDG_STATE_HOME: stateHome,
       ...options.extraEnv,
     },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMilliseconds,
-    killSignal: "SIGKILL",
-    maxBuffer: captureByteLimit,
+    timeoutMilliseconds:
+      options.timeoutMilliseconds ?? commandTimeoutMilliseconds,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
-    );
-  }
-  refusePastCaptureLimit(run, `Command ${command.join(" ")}`);
   return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 
@@ -179,35 +161,18 @@ export function runBunScript(
   scriptPath: string,
   args: readonly string[] = [],
   options: RunBunScriptOptions = {},
-): {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitedDueToTimeout: boolean;
-} {
-  const timeoutMilliseconds =
-    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const run = Bun.spawnSync([process.execPath, "run", scriptPath, ...args], {
-    cwd: root,
+): FixtureProcessRun {
+  return captureProcess({
+    command: [process.execPath, "run", scriptPath, ...args],
+    label: `Script ${scriptPath}`,
     env: mergedEnvironment(options.envOverrides),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMilliseconds,
-    killSignal: "SIGKILL",
-    maxBuffer: captureByteLimit,
+    timeoutMilliseconds:
+      options.timeoutMilliseconds ?? commandTimeoutMilliseconds,
   });
-  refusePastCaptureLimit(run, `Script ${scriptPath}`);
-  return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
-    exitedDueToTimeout: run.exitedDueToTimeout === true,
-  };
 }
 
 export type ProcessRun = {
   readonly exitCode: number;
-  readonly signalCode?: string | null;
   readonly stdout: string;
   readonly stderr: string;
 };
@@ -217,31 +182,16 @@ export async function runBoundedScriptAsync(
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<ProcessRun> {
-  const child = Bun.spawn(
-    [process.execPath, "run", join(root, scriptRelativePath), ...argv],
-    {
-      cwd: root,
-      env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    readCapturedText(child.stdout, { label: `${scriptRelativePath} stdout` }),
-    readCapturedText(child.stderr, { label: `${scriptRelativePath} stderr` }),
-  ]);
-  if (child.signalCode === "SIGKILL")
-    throw new Error(
-      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}; stderr: ${stderr}`,
-    );
+  const label = `Script ${scriptRelativePath} ${argv.join(" ")}`;
+  const run = await runProcess({
+    command: [process.execPath, "run", join(root, scriptRelativePath), ...argv],
+    label,
+    env,
+  });
   return {
-    exitCode,
-    signalCode: child.signalCode === null ? null : String(child.signalCode),
-    stdout,
-    stderr,
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 
@@ -256,65 +206,23 @@ async function runBunProcessAsync(
   command: readonly string[],
   label: string,
   options: RunBunEvalOptions = {},
-): Promise<{
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  const timeoutMilliseconds =
-    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const child = Bun.spawn([...command], {
+): Promise<FixtureProcessRun> {
+  const run = await runProcess({
+    command,
+    label,
     cwd: options.cwd ?? root,
     env: { ...(options.environment ?? process.env), ...options.extraEnv },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+    timeoutMilliseconds:
+      options.timeoutMilliseconds ?? commandTimeoutMilliseconds,
   });
-  let exitedDueToTimeout = false;
-  const timeoutHandle = setTimeout(
-    () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      exitedDueToTimeout = true;
-      child.kill("SIGKILL");
-    },
-    Math.min(timeoutMilliseconds, 2_147_483_647),
-  );
-  try {
-    const [stdout, stderr] = await Promise.all([
-      readCapturedText(child.stdout, { label: `${label} stdout` }),
-      readCapturedText(child.stderr, { label: `${label} stderr` }),
-      child.exited,
-    ]);
-    if (exitedDueToTimeout) {
-      throw new Error(
-        `${label} timed out after ${String(timeoutMilliseconds)} ms`,
-      );
-    }
-    return {
-      exitCode: child.exitCode,
-      signalCode: child.signalCode,
-      stdout,
-      stderr,
-    };
-  } finally {
-    clearTimeout(timeoutHandle);
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGKILL");
-      await child.exited;
-    }
-  }
+  if (run.kind === "timed-out") exitCodeOf(run, label);
+  return run;
 }
 
 export async function runBunEvalAsync(
   script: string,
   options: RunBunEvalOptions = {},
-): Promise<{
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
+): Promise<FixtureProcessRun> {
   return await runBunProcessAsync(
     [process.execPath, "-e", script],
     "Bun eval",
@@ -337,12 +245,7 @@ function coverageFreeBunTestConfig(): string {
 export async function runBunTestAsync(
   args: readonly string[],
   options: RunBunEvalOptions = {},
-): Promise<{
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
+): Promise<FixtureProcessRun> {
   return await runBunProcessAsync(
     [
       process.execPath,
@@ -359,12 +262,7 @@ export async function runBunScriptAsync(
   scriptPath: string,
   args: readonly string[] = [],
   options: RunBunEvalOptions = {},
-): Promise<{
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
+): Promise<FixtureProcessRun> {
   return await runBunProcessAsync(
     [process.execPath, "run", scriptPath, ...args],
     `Bun script (${scriptPath})`,
@@ -376,20 +274,16 @@ export function makeNamedPipe(
   pipePath: string,
   timeoutMilliseconds = commandTimeoutMilliseconds,
 ): void {
-  const created = Bun.spawnSync(["mkfifo", pipePath], {
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMilliseconds,
-    killSignal: "SIGKILL",
+  const label = `mkfifo ${pipePath}`;
+  const created = captureProcess({
+    command: ["mkfifo", pipePath],
+    label,
+    env: process.env,
+    timeoutMilliseconds,
   });
-  if (created.exitedDueToTimeout) {
+  if (exitCodeOf(created, label) !== 0) {
     throw new Error(
-      `mkfifo timed out after ${String(timeoutMilliseconds)} ms for ${pipePath}`,
-    );
-  }
-  if (created.exitCode !== 0) {
-    throw new Error(
-      `mkfifo failed for ${pipePath}: ${created.stderr.toString()}`,
+      `mkfifo failed for ${pipePath}: ${created.stderr}. Repair: check that the folder exists and is writable.`,
     );
   }
 }

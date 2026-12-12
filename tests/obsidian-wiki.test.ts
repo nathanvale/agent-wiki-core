@@ -5,6 +5,7 @@ import {
   expectedObsidianFilesOracle,
   expectedSavedViewFilesOracle,
 } from "./support/example-oracles.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import { git, gitTimeoutMilliseconds } from "./support/git-fixture.ts";
 import { runNoteCheck } from "./support/note-check.ts";
@@ -105,8 +106,9 @@ describe("obsidian fixture wiki", () => {
         { timeoutMilliseconds: scriptBuildTimeoutMilliseconds },
       );
 
-      expect(run.exitedDueToTimeout).toBe(false);
-      expect(run.exitCode).toBe(0);
+      expect(run).toMatchObject({ kind: "exited" });
+
+      expect(exitCodeOf(run, "obsidian wiki script")).toBe(0);
       expect(git(folder, "rev-list", "--count", "HEAD")).toBe("1");
       expect(git(folder, "status", "--porcelain")).toBe("");
 

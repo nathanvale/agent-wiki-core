@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
+import { captureProcess, exitCodeOf } from "./fixture-process.ts";
 import { testFolder } from "./test-folder.ts";
 import { commandTimeoutMilliseconds, root, writeWikiFiles } from "./wiki.ts";
 
@@ -56,26 +56,19 @@ export function runHookCommand(
     readonly env?: Readonly<Record<string, string | undefined>>;
   } = {},
 ): HookRun {
-  const run = Bun.spawnSync([...command], {
+  const label = "Claude PreToolUse hook";
+  const run = captureProcess({
+    command,
+    label,
     cwd: options.cwd ?? root,
     env: options.env ?? process.env,
     stdin: new TextEncoder().encode(stdinPayload),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-    maxBuffer: captureByteLimit,
+    timeoutMilliseconds: commandTimeoutMilliseconds,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `Claude PreToolUse hook timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  refusePastCaptureLimit(run, "Claude PreToolUse hook");
   return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 
@@ -92,25 +85,20 @@ export function runClaudeHook(
 }
 
 export function mountPointOf(folder: string): string {
-  const run = Bun.spawnSync(["df", "-P", folder], {
-    cwd: root,
-    env: { ...process.env },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
+  const label = `df -P ${folder}`;
+  const run = captureProcess({
+    command: ["df", "-P", folder],
+    label,
+    env: process.env,
+    timeoutMilliseconds: commandTimeoutMilliseconds,
   });
-  if (run.exitedDueToTimeout) {
+  const exitCode = exitCodeOf(run, label);
+  if (exitCode !== 0) {
     throw new Error(
-      `df -P ${folder} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+      `${label} failed (exit=${String(exitCode)}): ${run.stderr}. Repair: check that the folder exists.`,
     );
   }
-  if (run.exitCode !== 0) {
-    throw new Error(
-      `df -P ${folder} failed (exit=${String(run.exitCode)}): ${run.stderr.toString()}`,
-    );
-  }
-  const lastLine = run.stdout.toString().trim().split("\n").at(-1) ?? "";
+  const lastLine = run.stdout.trim().split("\n").at(-1) ?? "";
   return lastLine.split(/\s+/).slice(5).join(" ");
 }
 

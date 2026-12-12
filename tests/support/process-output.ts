@@ -31,27 +31,73 @@ function capUtf8Text(
   };
 }
 
-export async function readCappedText(
+type CappedCollector = {
+  readonly closed: Promise<void>;
+  readonly cancel: () => void;
+  readonly captured: () => CappedText;
+};
+
+export function collectCappedText(
   stream: ReadableStream<Uint8Array>,
-  options: { readonly maxBytes: number; readonly before?: Uint8Array },
-): Promise<CappedText> {
+  options: {
+    readonly maxBytes: number;
+    readonly before?: Uint8Array;
+    readonly onPastCap?: () => void;
+  },
+): CappedCollector {
   const kept: Uint8Array[] =
     options.before === undefined ? [] : [options.before];
   let keptBytes = options.before?.byteLength ?? 0;
   let overflow = false;
-  for await (const chunk of stream) {
-    if (keptBytes > options.maxBytes) {
-      overflow = true;
-      continue;
+  let cancelled = false;
+  const reader = stream.getReader();
+  const passCap = (): void => {
+    if (overflow) return;
+    overflow = true;
+    options.onPastCap?.();
+  };
+  const closed = (async (): Promise<void> => {
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) return;
+        if (keptBytes > options.maxBytes) {
+          passCap();
+          continue;
+        }
+        kept.push(next.value);
+        keptBytes += next.value.byteLength;
+        if (keptBytes > options.maxBytes) passCap();
+      }
+    } catch (error) {
+      if (!cancelled) throw error;
+    } finally {
+      reader.releaseLock();
     }
-    kept.push(chunk);
-    keptBytes += chunk.byteLength;
-  }
-  const capped = capUtf8Text(kept, options.maxBytes);
-  return { text: capped.text, truncated: capped.truncated || overflow };
+  })();
+  return {
+    closed,
+    cancel: () => {
+      cancelled = true;
+      void reader.cancel().catch(() => undefined);
+    },
+    captured: () => {
+      const capped = capUtf8Text(kept, options.maxBytes);
+      return { text: capped.text, truncated: capped.truncated || overflow };
+    },
+  };
 }
 
-function captureLimitMessage(label: string): string {
+export async function readCappedText(
+  stream: ReadableStream<Uint8Array>,
+  options: { readonly maxBytes: number; readonly before?: Uint8Array },
+): Promise<CappedText> {
+  const collector = collectCappedText(stream, options);
+  await collector.closed;
+  return collector.captured();
+}
+
+export function captureLimitMessage(label: string): string {
   return `${label} passed the ${String(captureByteLimit)}-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`;
 }
 

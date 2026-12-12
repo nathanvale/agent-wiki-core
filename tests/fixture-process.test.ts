@@ -21,7 +21,8 @@ describe("settling a fixture process whose output passed the capture limit", () 
   test("a clean exit with whole output is an exited run", () => {
     expect(
       fixtureProcessRunOf({
-        timedOut: false,
+        label: "Probe",
+        timeout: null,
         signalCode: null,
         exitCode: 0,
         stdout: whole,
@@ -39,14 +40,15 @@ describe("settling a fixture process whose output passed the capture limit", () 
     ({ stdout, stderr, streams }) => {
       expect(() =>
         fixtureProcessRunOf({
-          timedOut: false,
+          label: "Probe",
+          timeout: null,
           signalCode: null,
           exitCode: 0,
           stdout,
           stderr,
         }),
       ).toThrow(
-        `Fixture process output passed the 1000000-byte capture limit on ${streams}. Repair: reduce the command's output, or raise captureByteLimit in tests/support/process-output.ts.`,
+        `Probe ${streams} passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
       );
     },
   );
@@ -320,6 +322,8 @@ describe("a fixture process whose output cannot be read names how it ended", () 
     expect(() =>
       endedProcessOf({
         kind: "timed-out",
+        holder: "child",
+        timeoutMilliseconds: 150,
         stdout: "",
         stderr: "still waiting",
       }),

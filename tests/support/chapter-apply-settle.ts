@@ -7,8 +7,8 @@ import { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
-import { readCappedText, readToBarrier } from "./process-output.ts";
-import type { CappedText } from "./process-output.ts";
+import { exitCodeOf, startProcess } from "./fixture-process.ts";
+import type { FixtureProcessRun } from "./fixture-process.ts";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
@@ -31,7 +31,7 @@ import { readObject, readString } from "./json.ts";
 import { readFamilyCheckFindings } from "./seal-check.ts";
 import { root, spawnCliPlain, testTimeoutForCommands } from "./wiki.ts";
 
-const maxCapturedBytes = 256 * 1024;
+const pausedChapterApplyLabel = "Paused chapter apply";
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 
 export function stateHandleFor(stateHome: string) {
@@ -301,30 +301,14 @@ type PausedChapterApplyOutcome = {
   readonly message: string;
 };
 
-export function parsePausedChildOutput(input: {
-  readonly exitCode: number;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: CappedText;
-  readonly stderr: CappedText;
-}): PausedChapterApplyOutcome {
-  if (input.signalCode !== null) {
-    throw new Error(
-      `Paused chapter apply terminated by signal ${String(input.signalCode)}: ${input.stderr.text}`,
-    );
-  }
-  if (input.stdout.truncated || input.stderr.truncated) {
-    const streams = [
-      ...(input.stdout.truncated ? ["stdout"] : []),
-      ...(input.stderr.truncated ? ["stderr"] : []),
-    ];
-    throw new Error(
-      `Paused chapter apply exceeded ${String(maxCapturedBytes)}-byte capture cap on ${streams.join(" and ")}. Repair: reduce command output or raise maxCapturedBytes in tests/support/chapter-apply-settle.ts.`,
-    );
-  }
+export function parsePausedChildOutput(
+  run: FixtureProcessRun,
+): PausedChapterApplyOutcome {
+  const exitCode = exitCodeOf(run, pausedChapterApplyLabel);
   const envelope = parseProcessEnvelope({
-    exitCode: input.exitCode,
-    stdout: input.stdout.text,
-    stderr: input.stderr.text,
+    exitCode,
+    stdout: run.stdout,
+    stderr: run.stderr,
   });
   const result = readObject(
     envelope["result"],
@@ -332,7 +316,7 @@ export function parsePausedChildOutput(input: {
     (value) => value,
   );
   return {
-    exitCode: input.exitCode,
+    exitCode,
     causeCode: readString(result["causeCode"], "causeCode"),
     transactionState: readString(
       result["transactionState"],
@@ -353,108 +337,37 @@ export async function startPausedChapterApply(
   draftPath: string,
   clock = draftAuditClock,
 ): Promise<PausedChapterApplyRun> {
-  const child = Bun.spawn(
-    [
+  const running = startProcess({
+    command: [
       process.execPath,
       "run",
       join(root, "tests/fixtures/crash-consumer-cli.ts"),
       ...chapterApplyArgs(wiki, draftPath),
     ],
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        XDG_STATE_HOME: stateHome,
-        HOME: stateHome,
-        FIXTURE_CRASH_AT: "never",
-        FIXTURE_PAUSE_AT: "before-rename",
-        ...relationshipProcessEnv(clock),
-      },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: testTimeoutForCommands(6),
-      killSignal: "SIGKILL",
+    label: pausedChapterApplyLabel,
+    env: {
+      ...process.env,
+      XDG_STATE_HOME: stateHome,
+      HOME: stateHome,
+      FIXTURE_CRASH_AT: "never",
+      FIXTURE_PAUSE_AT: "before-rename",
+      ...relationshipProcessEnv(clock),
     },
-  );
-
-  let settled = false;
-
-  const stop = async (): Promise<void> => {
-    if (settled) return;
-    settled = true;
-    child.kill("SIGKILL");
-    await child.exited;
-  };
-
-  let stderrBefore: Uint8Array;
-  try {
-    const read = await readToBarrier(child.stderr, {
-      barrier: "paused before rename",
-      maxBytes: maxCapturedBytes,
-    });
-    switch (read.kind) {
-      case "reached":
-        stderrBefore = read.bytes;
-        break;
-      case "ended": {
-        const stdout = await readCappedText(child.stdout, {
-          maxBytes: maxCapturedBytes,
-        });
-        await child.exited;
-        throw new Error(
-          `Paused chapter apply ended before barrier (signal=${String(child.signalCode)}, exit=${String(child.exitCode)}): stderr=${read.text} stdout=${stdout.text}. Repair: check that tests/fixtures/crash-consumer-cli.ts still writes "paused before rename" for FIXTURE_PAUSE_AT=before-rename, and read the stderr above for the command's own refusal.`,
-        );
-      }
-      case "over-limit":
-        throw new Error(
-          `Paused chapter apply passed the ${String(maxCapturedBytes)}-byte stderr cap before "paused before rename". Repair: reduce what chapter apply writes to stderr before its pause point, or raise maxCapturedBytes in tests/support/chapter-apply-settle.ts.`,
-        );
-      default: {
-        const unhandled: never = read;
-        throw new Error(
-          `Paused chapter apply got a barrier read of an unknown kind (${JSON.stringify(unhandled)}). Repair: add a case for it to the switch in tests/support/chapter-apply-settle.ts, then rerun bun run test tests/chapter-apply-settle.test.ts.`,
-        );
-      }
-    }
-  } catch (error) {
-    await stop();
-    throw error;
-  }
-
+    timeoutMilliseconds: testTimeoutForCommands(6),
+  });
+  await running.untilStderr("paused before rename");
+  let released = false;
   return {
     release: async () => {
-      if (settled) {
+      if (released) {
         throw new Error(
-          "Paused chapter apply was already released or stopped.",
+          "Paused chapter apply was already released. Repair: release each paused run once.",
         );
       }
-      settled = true;
-      try {
-        await child.stdin.write("go\n");
-        await child.stdin.flush();
-        await child.stdin.end();
-        const [exitCode, stdoutCap, stderrCap] = await Promise.all([
-          child.exited,
-          readCappedText(child.stdout, { maxBytes: maxCapturedBytes }),
-          readCappedText(child.stderr, {
-            maxBytes: maxCapturedBytes,
-            before: stderrBefore,
-          }),
-        ]);
-        return parsePausedChildOutput({
-          exitCode,
-          signalCode: child.signalCode,
-          stdout: stdoutCap,
-          stderr: stderrCap,
-        });
-      } finally {
-        if (child.exitCode === null && child.signalCode === null) {
-          child.kill("SIGKILL");
-          await child.exited;
-        }
-      }
+      released = true;
+      await running.send("go\n");
+      return parsePausedChildOutput(await running.ending());
     },
-    stop,
+    stop: running.stop,
   };
 }

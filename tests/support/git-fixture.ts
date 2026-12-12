@@ -1,3 +1,4 @@
+import { captureProcess, exitCodeOf } from "./fixture-process.ts";
 import { testFolder } from "./test-folder.ts";
 
 export const gitTimeoutMilliseconds = 4_000;
@@ -93,22 +94,18 @@ export function runGitCommand(
   args: readonly string[],
   options: GitCommandOptions = {},
 ): GitCommandResult {
-  const result = Bun.spawnSync(["git", ...args], {
+  const label = `git ${args.join(" ")}`;
+  const result = captureProcess({
+    command: ["git", ...args],
+    label,
     cwd: root,
     env: gitCommandEnv(options),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: gitTimeoutMilliseconds,
-    killSignal: "SIGKILL",
+    timeoutMilliseconds: gitTimeoutMilliseconds,
   });
-  if (result.exitedDueToTimeout)
-    throw new Error(
-      `git ${args.join(" ")} did not exit within ${gitTimeoutMilliseconds} ms.`,
-    );
   return {
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    exitCode: result.exitCode,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    exitCode: exitCodeOf(result, label),
   };
 }
 

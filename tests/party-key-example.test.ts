@@ -19,6 +19,7 @@ import { readPeopleList } from "../src/shared/item-store/people-list.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { makeNamedPipe, runBunEvalAsync } from "./support/wiki.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const examplePeopleListPath = join(
@@ -287,8 +288,9 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
       const script = `import { readPartyKeySecretFromFile } from ${JSON.stringify(readerModulePath)}; process.stdout.write(JSON.stringify(readPartyKeySecretFromFile(${JSON.stringify(pipePath)})));`;
       const run = await runBunEvalAsync(script);
 
-      expect(run.signalCode).toBeNull();
-      expect(run.exitCode).toBe(0);
+      expect(run).toMatchObject({ kind: "exited" });
+
+      expect(exitCodeOf(run, "party key eval")).toBe(0);
       expect(run.stderr).toBe("");
       const parsed: unknown = JSON.parse(run.stdout);
       expect(parsed).toEqual({ ok: false, reason: "unreadable" });

@@ -21,6 +21,7 @@ import {
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 import { root, runBunEvalAsync } from "./support/wiki.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 
 const calloutFixturePath = join(
   root,
@@ -415,8 +416,8 @@ describe("command callout written date (#406)", () => {
     const run = await runBunEvalAsync(script, {
       extraEnv: { TZ: machineZone },
     });
-    expect(run.signalCode).toBeNull();
-    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run).toMatchObject({ kind: "exited" });
+    expect(exitCodeOf(run, "callout eval"), run.stderr).toBe(0);
     expect(run.stderr).toBe("");
     const rendered: unknown = JSON.parse(run.stdout);
     expect(rendered).toEqual({

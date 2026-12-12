@@ -7,7 +7,7 @@ import {
   readObject,
   readString,
 } from "./json.ts";
-import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
+import { captureProcess, exitCodeOf } from "./fixture-process.ts";
 import {
   commandTimeoutMilliseconds,
   readResultFields,
@@ -110,25 +110,17 @@ export function runRumdl(args: readonly string[]): {
   readonly stdout: string;
   readonly stderr: string;
 } {
-  const run = Bun.spawnSync([join(root, "node_modules/.bin/rumdl"), ...args], {
-    cwd: root,
-    env: { ...process.env },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-    maxBuffer: captureByteLimit,
+  const label = `rumdl ${args.join(" ")}`;
+  const run = captureProcess({
+    command: [join(root, "node_modules/.bin/rumdl"), ...args],
+    label,
+    env: process.env,
+    timeoutMilliseconds: commandTimeoutMilliseconds,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `rumdl ${args.join(" ")} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  refusePastCaptureLimit(run, `rumdl ${args.join(" ")}`);
   return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 
