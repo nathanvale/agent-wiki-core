@@ -13,7 +13,11 @@ function isMarkerSet(name: string): boolean {
   return value !== undefined && value.trim() !== "";
 }
 
-function runGit(cwd: string, args: readonly string[]): string {
+type GitRun =
+  | { readonly kind: "ran"; readonly stdout: string }
+  | { readonly kind: "refused"; readonly message: string };
+
+function runGit(cwd: string, args: readonly string[]): GitRun {
   const result = Bun.spawnSync(["git", ...args], {
     cwd,
     stdout: "pipe",
@@ -29,13 +33,19 @@ function runGit(cwd: string, args: readonly string[]): string {
     cause = `exited with code ${String(result.exitCode)}`;
   }
   if (cause !== null) {
-    writeSync(
-      2,
-      `Refused by agent guard: git ${args.join(" ")} ${cause}. Repair: inspect git in this repository and retry the commit.\n`,
-    );
-    process.exit(1);
+    return {
+      kind: "refused",
+      message: `Refused by agent guard: git ${args.join(" ")} ${cause}. Repair: inspect git in this repository and retry the commit.`,
+    };
   }
-  return result.stdout.toString();
+  return { kind: "ran", stdout: result.stdout.toString() };
+}
+
+function wikiRootRun(): GitRun {
+  const given = process.argv[2];
+  if (given !== undefined) return { kind: "ran", stdout: given };
+  const top = runGit(process.cwd(), ["rev-parse", "--show-toplevel"]);
+  return top.kind === "ran" ? { kind: "ran", stdout: top.stdout.trim() } : top;
 }
 
 function refusesUnderRecordedLayout(stagedPaths: readonly string[]): boolean {
@@ -50,38 +60,45 @@ function refusesUnderRecordedLayout(stagedPaths: readonly string[]): boolean {
   }
 }
 
-function main(): void {
+function refusal(): string | null {
   if (isMarkerSet(wikiCommandMarker)) {
-    return;
+    return null;
   }
   if (!agentHarnessMarkers.some(isMarkerSet)) {
-    return;
+    return null;
   }
 
-  const wikiRoot =
-    process.argv[2] ??
-    runGit(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
-  const staged = runGit(wikiRoot, [
+  const root = wikiRootRun();
+  if (root.kind === "refused") return root.message;
+  const wikiRoot = root.stdout;
+  const listed = runGit(wikiRoot, [
     "diff",
     "--cached",
     "--name-only",
     "--no-renames",
     "-z",
-  ])
-    .split("\0")
-    .filter((entry) => entry !== "");
+  ]);
+  if (listed.kind === "refused") return listed.message;
+  const staged = listed.stdout.split("\0").filter((entry) => entry !== "");
 
-  for (const stagedPath of staged) {
-    if (editDecision(wikiRoot, stagedPath).kind === "refused") {
-      writeSync(2, `${agentGuardRefusalMessage}\n`);
-      process.exit(1);
-    }
+  if (
+    staged.some(
+      (stagedPath) => editDecision(wikiRoot, stagedPath).kind === "refused",
+    )
+  ) {
+    return agentGuardRefusalMessage;
   }
 
   if (staged.length > 0 && refusesUnderRecordedLayout(staged)) {
-    writeSync(2, `${agentGuardRefusalMessage}\n`);
-    process.exit(1);
+    return agentGuardRefusalMessage;
   }
+  return null;
 }
 
-if (import.meta.main) main();
+if (import.meta.main) {
+  const refused = refusal();
+  if (refused !== null) {
+    writeSync(2, `${refused}\n`);
+    process.exitCode = 1;
+  }
+}
