@@ -5,7 +5,6 @@ import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type { NoteSurface } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { readCappedText } from "./support/process-output.ts";
 import {
   overwriteNoteFile,
   runChapterApplyInProcess,
@@ -338,90 +337,41 @@ describe("section commit checkpoint refusal on memory note surface", () => {
   );
 });
 
-describe("paused child output truncation guard", () => {
-  test("fails loudly when stdout or stderr is truncated instead of silently parsing", async () => {
-    const validEnvelopeJson = JSON.stringify({
-      message: "ok",
-      result: {
-        causeCode: "SUCCESS_COMPLETED",
-        transactionState: "committed",
-      },
-    });
-    const clean = parsePausedChildOutput({
-      exitCode: 0,
-      signalCode: null,
-      stdout: { text: validEnvelopeJson, truncated: false },
-      stderr: { text: "", truncated: false },
-    });
-    expect(clean).toEqual({
+describe("reading a paused chapter apply's ending", () => {
+  const validEnvelopeJson = JSON.stringify({
+    message: "ok",
+    result: {
+      causeCode: "SUCCESS_COMPLETED",
+      transactionState: "committed",
+    },
+  });
+
+  test("an exited run reads its exit code, cause code, transaction state and message", () => {
+    expect(
+      parsePausedChildOutput({
+        kind: "exited",
+        exitCode: 0,
+        stdout: validEnvelopeJson,
+        stderr: "",
+      }),
+    ).toEqual({
       exitCode: 0,
       causeCode: "SUCCESS_COMPLETED",
       transactionState: "committed",
       message: "ok",
     });
+  });
 
-    const truncatedCases = [
-      {
-        stdoutTruncated: true,
-        stderrTruncated: false,
-        mustInclude: "stdout",
-        mustExclude: "stderr",
-      },
-      {
-        stdoutTruncated: false,
-        stderrTruncated: true,
-        mustInclude: "stderr",
-        mustExclude: "stdout",
-      },
-      {
-        stdoutTruncated: true,
-        stderrTruncated: true,
-        mustInclude: "stdout and stderr",
-        mustExclude: null,
-      },
-    ] as const;
-
-    for (const item of truncatedCases) {
-      let thrown: unknown = null;
-      try {
-        parsePausedChildOutput({
-          exitCode: 0,
-          signalCode: null,
-          stdout: { text: validEnvelopeJson, truncated: item.stdoutTruncated },
-          stderr: {
-            text: "paused before rename\n",
-            truncated: item.stderrTruncated,
-          },
-        });
-      } catch (error) {
-        thrown = error;
-      }
-      expect(thrown).toBeInstanceOf(Error);
-      const message = thrown instanceof Error ? thrown.message : "";
-      expect(message).toContain(item.mustInclude);
-      expect(message).toContain("Repair:");
-      if (item.mustExclude !== null) {
-        expect(message).not.toContain(item.mustExclude);
-      }
-    }
-
-    const overCapStream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(`${validEnvelopeJson}…`));
-        controller.close();
-      },
-    });
-    const capturedOverCap = await readCappedText(overCapStream, {
-      maxBytes: Buffer.byteLength(validEnvelopeJson, "utf8"),
-    });
-    expect(capturedOverCap.truncated).toBe(true);
+  test("a run ended by a signal is refused naming the signal, even with a whole envelope on stdout", () => {
     expect(() =>
       parsePausedChildOutput({
-        exitCode: 0,
-        signalCode: null,
-        stdout: capturedOverCap,
-        stderr: { text: "", truncated: false },
+        kind: "signalled",
+        signalCode: "SIGKILL",
+        stdout: validEnvelopeJson,
+        stderr: "paused before rename\n",
       }),
-    ).toThrow(/stdout/);
+    ).toThrow(
+      "Paused chapter apply was ended by signal SIGKILL, so it has no exit code, and a crash never passes as a refusal.",
+    );
   });
 });

@@ -150,7 +150,7 @@ describe("spec P ticket 2 AC 7: real-process concurrency and wiki lock isolation
         await pushAprilChatBatch(independentStoreCli, wiki);
 
         const finished = await paused.release();
-        expect(finished.exitCode).toBe(0);
+        expect(finished).toMatchObject({ kind: "exited", exitCode: 0 });
         expect(readWeeklyLogProcessResult(finished).causeCode).toBe(
           "SUCCESS_COMPLETED",
         );

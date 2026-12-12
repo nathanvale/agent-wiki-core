@@ -13,6 +13,7 @@ import type { PatternScanContext } from "./support/pattern-lists.ts";
 import {
   type PatternScope,
   readScopeContents,
+  readTemplatePaths,
 } from "./support/pattern-scopes.ts";
 import {
   root as repositoryRoot,
@@ -24,6 +25,15 @@ const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];
 const clockPatternList: readonly string[] = [];
 
 const storeSetupPatternList: readonly string[] = [];
+
+const templateOwnedSpawnEntries: readonly string[] = [
+  "tests/support/git-fixture.ts",
+];
+
+const processOwnerEntries: readonly string[] = [
+  "tests/support/fixture-process.ts",
+  "tests/support/git-fixture.ts",
+];
 
 const processPatternList: readonly string[] = [];
 
@@ -205,6 +215,7 @@ const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
   storeSetupPatternList,
+  processOwnerEntries,
   processPatternList,
   stationWordsOwnerEntries,
   stationWordsPatternList,
@@ -247,6 +258,7 @@ const scopeContents: Readonly<
 > = {
   src: readScopeContents(repositoryRoot, "src"),
   tests: readScopeContents(repositoryRoot, "tests"),
+  "tests-tree": readScopeContents(repositoryRoot, "tests-tree"),
   "tests-and-oracles": readScopeContents(repositoryRoot, "tests-and-oracles"),
   code: readScopeContents(repositoryRoot, "code"),
   scripts: readScopeContents(repositoryRoot, "scripts"),
@@ -259,6 +271,7 @@ const repoScanContext: PatternScanContext = {
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
+  "tests-tree": "tests/**/*.ts",
   "tests-and-oracles": "tests/*.test.ts and tests/support/*oracle*.ts",
   code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",
@@ -272,6 +285,18 @@ test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/sup
   ).toEqual([]);
   expect(scanned.has("tests/support/pattern-oracle.ts")).toBe(true);
   expect(scanned.has("tests/support/pattern-lists.ts")).toBe(false);
+});
+
+test("each spawn owner entry besides tests/support/fixture-process.ts is a template-owned file, which a template upgrade overwrites, so it stays exempt only while the template owns it", () => {
+  const templatePaths = readTemplatePaths(repositoryRoot);
+  expect(processOwnerEntries).toEqual([
+    "tests/support/fixture-process.ts",
+    ...templateOwnedSpawnEntries,
+  ]);
+  expect(
+    templateOwnedSpawnEntries.filter((entry) => !templatePaths.has(entry)),
+    "Repair: route this file's spawns through tests/support/fixture-process.ts and drop its owner entry, since the template no longer owns it.",
+  ).toEqual([]);
 });
 
 for (const rule of patternRules) {

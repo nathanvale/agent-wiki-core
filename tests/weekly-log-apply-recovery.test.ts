@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { wikiStateFolders } from "agent-wiki-core/commands";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { stateHandleFor } from "./support/chapter-apply-settle.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 import { readObject, readString } from "./support/json.ts";
 import {
   cleanDraftRow,
@@ -203,7 +204,7 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
         ],
         env: crashProcessEnv(stateHome, { FIXTURE_CRASH_AT: "before-rename" }),
       });
-      expect(crash.signalCode).toBe("SIGKILL");
+      expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
       expect(readFileSync(logPath).equals(oldBytes)).toBe(true);
       expect(existsSync(join(logDir, ".2026.tsv.tmp"))).toBe(true);
 
@@ -222,7 +223,7 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
         ],
         env: crashProcessEnv(stateHome),
       });
-      expect(retry.exitCode).toBe(0);
+      expect(retry).toMatchObject({ kind: "exited", exitCode: 0 });
       const retryEnv = readWeeklyLogProcessResult(retry);
       expect(retryEnv.causeCode).toBe("SUCCESS_COMPLETED");
       expect(
@@ -325,7 +326,7 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
         ],
         env: crashProcessEnv(stateHome, { FIXTURE_CRASH_AT: "after-rename" }),
       });
-      expect(crash.signalCode).toBe("SIGKILL");
+      expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
 
       const folders = wikiStateFolders("fixture-wiki", {
         XDG_STATE_HOME: stateHome,
@@ -346,14 +347,16 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
           argv: ["item-store", "summary", "--wiki", wiki, "--json"],
           env: crashProcessEnv(stateHome),
         });
-        expect(summaryFail.exitCode).not.toBe(0);
+        expect(
+          exitCodeOf(summaryFail, "item-store summary on an unreadable store"),
+        ).not.toBe(0);
 
         const reportPlain = await spawnCrashProcess({
           cliPath: consumerCliPath,
           argv: ["state", "report"],
           env: crashProcessEnv(stateHome),
         });
-        expect(reportPlain.exitCode).toBe(0);
+        expect(reportPlain).toMatchObject({ kind: "exited", exitCode: 0 });
         expect(reportPlain.stdout).toContain(`wiki ${realpathSync(wiki)}`);
         expect(reportPlain.stdout).toContain(
           "Next step: run the same weekly-log apply command again with the same draft.",
@@ -377,7 +380,7 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
         ],
         env: crashProcessEnv(stateHome),
       });
-      expect(retry.exitCode).toBe(0);
+      expect(retry).toMatchObject({ kind: "exited", exitCode: 0 });
       const retryEnv = readWeeklyLogProcessResult(retry);
       expect(retryEnv.causeCode).toBe("SUCCESS_COMPLETED");
       expect(retryEnv.data).toEqual({

@@ -309,7 +309,10 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
         STRICT_CHECK_IN_WIKI: wiki,
       },
     });
-    expect(strictPlain.exitCode, strictPlain.stderr).toBe(0);
+    expect(strictPlain, strictPlain.stderr).toMatchObject({
+      kind: "exited",
+      exitCode: 0,
+    });
     expect(strictPlain.stderr).toBe("");
     expect(strictPlain.stdout).toContain("2026-05-14 [withheld]");
     expect(strictPlain.stdout + strictPlain.stderr).not.toContain(
@@ -485,7 +488,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
         STRICT_CHECK_IN_EXTRA_KINDS: "none",
       },
     });
-    expect(plain.exitCode, plain.stderr).toBe(0);
+    expect(plain, plain.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
     expect(plain.stdout).toContain("2026-05-14 [withheld]");
     expect(plain.stdout + plain.stderr).not.toContain(undeclaredSentinel);
   });

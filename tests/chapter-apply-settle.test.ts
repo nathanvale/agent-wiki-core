@@ -346,7 +346,7 @@ describe("spec O check 7: interrupted settle", () => {
             TEST_RESOURCE_PATH: item.resourcePath,
           },
         });
-        expect(ran.exitCode, ran.stderr).toBe(0);
+        expect(ran, ran.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
         expect(ran.stderr).toBe("");
         const lines = ran.stdout.split(/\r?\n/);
         for (const opId of ["op-0", "op-1", "op-2", "op-3"]) {

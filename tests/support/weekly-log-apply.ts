@@ -3,9 +3,14 @@ import { join } from "node:path";
 import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
-import { readCapturedText } from "./process-output.ts";
 import { pushBatchInProcess, recordedChapter } from "./chapter-plan.ts";
-import { readUntilBarrier } from "./fixture-process.ts";
+import {
+  exitCodeOf,
+  runProcess,
+  startProcess,
+  testTimeoutForCommands,
+} from "./fixture-process.ts";
+import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseProcessEnvelope } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { writeRecordedBlocks } from "./relationship-recorded.ts";
@@ -13,12 +18,12 @@ import { defaultCombinedRelationshipSettings } from "./relationship.ts";
 import { testFolder } from "./test-folder.ts";
 import { root } from "./wiki.ts";
 
-export function readWeeklyLogProcessResult(run: {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitCode: number;
-}) {
-  const envelope = parseProcessEnvelope(run);
+export function readWeeklyLogProcessResult(run: FixtureProcessRun) {
+  const envelope = parseProcessEnvelope({
+    exitCode: exitCodeOf(run, "Weekly-log process"),
+    stdout: run.stdout,
+    stderr: run.stderr,
+  });
   return readObject(envelope["result"], "result", (r, p) => ({
     causeCode: readString(r["causeCode"], `${p}.causeCode`),
     data: r["data"],
@@ -193,85 +198,40 @@ export async function spawnCrashProcess(input: {
   readonly cliPath?: string;
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string>>;
-}) {
-  const proc = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      "run",
-      input.cliPath ?? crashCliPath,
-      ...input.argv,
-    ],
-    {
-      cwd: root,
-      env: input.env,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  const [exitCode, stdout, stderr] = await Promise.all([
-    proc.exited,
-    readCapturedText(proc.stdout, { label: "Crash process stdout" }),
-    readCapturedText(proc.stderr, { label: "Crash process stderr" }),
-  ]);
-  return {
-    exitCode,
-    signalCode: proc.signalCode,
-    stdout,
-    stderr,
-  };
+}): Promise<FixtureProcessRun> {
+  const cliPath = input.cliPath ?? crashCliPath;
+  return await runProcess({
+    command: [process.execPath, "--no-env-file", "run", cliPath, ...input.argv],
+    label: `Crash process ${cliPath} ${input.argv.join(" ")}`,
+    env: input.env,
+  });
 }
 
 export async function spawnPausedInTransaction(input: {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string>>;
-}) {
-  const proc = Bun.spawn(
-    [process.execPath, "--no-env-file", "run", crashCliPath, ...input.argv],
-    {
-      cwd: root,
-      env: { ...input.env, FIXTURE_PAUSE_AT: "in-transaction" },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
+}): Promise<{
+  readonly release: () => Promise<FixtureProcessRun>;
+  readonly cleanup: () => Promise<void>;
+}> {
+  const running = startProcess({
+    command: [
+      process.execPath,
+      "--no-env-file",
+      "run",
+      crashCliPath,
+      ...input.argv,
+    ],
+    label: `Paused process ${input.argv.join(" ")}`,
+    env: { ...input.env, FIXTURE_PAUSE_AT: "in-transaction" },
+    timeoutMilliseconds: testTimeoutForCommands(6),
+  });
+  await running.untilStderr("paused in transaction\n");
+  return {
+    release: async () => {
+      await running.send("\n");
+      return await running.ending();
     },
-  );
-  let stderrBefore: Uint8Array;
-  try {
-    stderrBefore = await readUntilBarrier(
-      proc.stderr,
-      "paused in transaction\n",
-    );
-  } catch (error) {
-    proc.kill("SIGKILL");
-    await proc.exited;
-    throw error;
-  }
-  const release = async () => {
-    await proc.stdin.write("\n");
-    await proc.stdin.flush();
-    await proc.stdin.end();
-    const [exitCode, stdout, stderr] = await Promise.all([
-      proc.exited,
-      readCapturedText(proc.stdout, { label: "Paused process stdout" }),
-      readCapturedText(proc.stderr, {
-        label: "Paused process stderr",
-        before: stderrBefore,
-      }),
-    ]);
-    return {
-      exitCode,
-      signalCode: proc.signalCode,
-      stdout,
-      stderr,
-    };
+    cleanup: running.stop,
   };
-  const cleanup = async () => {
-    if (proc.exitCode === null) {
-      proc.kill("SIGKILL");
-      await proc.exited;
-    }
-  };
-  return { release, cleanup };
 }

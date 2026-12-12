@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { minimalEnvironment } from "./support/fixture-process.ts";
+import { exitCodeOf, minimalEnvironment } from "./support/fixture-process.ts";
 import {
   cliEntryProbeListVariable,
   cliEntryProbePath,
@@ -171,8 +171,8 @@ describe("entry points run only as the main module", () => {
         run,
         "A module ran on import: the first line out of order names it. Repair: put its run code under if (import.meta.main), then rerun bun run test tests/cli-entry.test.ts.",
       ).toEqual({
+        kind: "exited",
         exitCode: 0,
-        signalCode: null,
         stdout: files.map((path) => `loaded ${path}\n`).join(""),
         stderr: "",
       });
@@ -195,8 +195,8 @@ describe("entry points run only as the main module", () => {
         run,
         "The probe missed a module that writes and sets an exit code on import, or handed it arguments. Repair: fix tests/support/cli-entry-probe.ts, then rerun bun run test tests/cli-entry.test.ts.",
       ).toEqual({
+        kind: "exited",
         exitCode: 3,
-        signalCode: null,
         stdout: `loaded ${quiet}\nran on import with arguments []\nloaded ${planted} with exit code 3\n`,
         stderr: "",
       });
@@ -213,12 +213,11 @@ describe("entry points run only as the main module", () => {
       });
       expect(
         {
-          exitCode: run.exitCode,
-          signalCode: run.signalCode,
+          exitCode: exitCodeOf(run, entryPoint),
           says: `${run.stdout}${run.stderr}`.includes(says),
         },
         `${entryPoint} did not run as the main module (stdout: ${JSON.stringify(run.stdout)}, stderr: ${JSON.stringify(run.stderr)}). Repair: check its if (import.meta.main) guard, then rerun bun run test tests/cli-entry.test.ts.`,
-      ).toEqual({ exitCode, signalCode: null, says: true });
+      ).toEqual({ exitCode, says: true });
     },
     testTimeoutForCommands(2),
   );

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { stopProcess } from "../scripts/test-run.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { root, runBunScript } from "./support/wiki.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 
 const evalScriptPath = join(root, "scripts/eval-person-note.ts");
 const shortHarnessTimeoutMilliseconds = 1_500;
@@ -47,8 +48,9 @@ describe("eval:person-note harness", () => {
   test("exits 1 with a repair line and runs nothing when WIKI_EVAL_MODEL_COMMAND is unset", () => {
     const run = runEvalScript({ WIKI_EVAL_MODEL_COMMAND: undefined });
 
-    expect(run.exitedDueToTimeout).toBe(false);
-    expect(run.exitCode).toBe(1);
+    expect(run).toMatchObject({ kind: "exited" });
+
+    expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
     expect(run.stdout).toBe("");
     const stderr = run.stderr;
     expect(stderr).toContain("WIKI_EVAL_MODEL_COMMAND");
@@ -80,8 +82,9 @@ describe("eval:person-note harness", () => {
     const command = createFakeModelCommand(folder, graderReply, logPath);
     const run = runEvalScript({ WIKI_EVAL_MODEL_COMMAND: command });
 
-    expect(run.exitedDueToTimeout).toBe(false);
-    expect(run.exitCode).toBe(0);
+    expect(run).toMatchObject({ kind: "exited" });
+
+    expect(exitCodeOf(run, "eval-person-note script")).toBe(0);
 
     const calls = readFileSync(logPath, "utf8").trim().split("\n");
     expect(calls).toEqual(["answerer", "answerer", "answerer", "grader"]);
@@ -109,8 +112,9 @@ describe("eval:person-note harness", () => {
     const command = createFakeModelCommand(folder, graderReply, logPath);
     const run = runEvalScript({ WIKI_EVAL_MODEL_COMMAND: command });
 
-    expect(run.exitedDueToTimeout).toBe(false);
-    expect(run.exitCode).toBe(1);
+    expect(run).toMatchObject({ kind: "exited" });
+
+    expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
     expect(run.stdout).toContain("Mean: 5.67/14");
   });
 
@@ -130,8 +134,8 @@ describe("eval:person-note harness", () => {
     expect(grandchildPid).toBeGreaterThan(0);
 
     try {
-      expect(run.exitedDueToTimeout).toBe(false);
-      expect(run.exitCode).toBe(1);
+      expect(run).toMatchObject({ kind: "exited" });
+      expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
       expect(run.stderr).toContain("timed out");
       expect(isProcessAlive(grandchildPid)).toBe(false);
     } finally {

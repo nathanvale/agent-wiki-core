@@ -5,6 +5,7 @@ import { byCodeUnit } from "./pattern-lists.ts";
 export type PatternScope =
   | "src"
   | "tests"
+  | "tests-tree"
   | "tests-and-oracles"
   | "code"
   | "scripts"
@@ -38,7 +39,7 @@ function collectFiles(
   return found.toSorted(byCodeUnit);
 }
 
-function readTemplateScriptPaths(root: string): ReadonlySet<string> {
+export function readTemplatePaths(root: string): ReadonlySet<string> {
   const raw: unknown = JSON.parse(
     readFileSync(join(root, "public-surface.json"), "utf8"),
   );
@@ -69,6 +70,8 @@ function filesForScope(root: string, scope: PatternScope): string[] {
       return collectFiles(root, "src", true, ".ts");
     case "tests":
       return collectFiles(root, "tests", false, ".test.ts");
+    case "tests-tree":
+      return collectFiles(root, "tests", true, ".ts");
     case "tests-and-oracles":
       return [
         ...collectFiles(root, "tests", false, ".test.ts"),
@@ -82,7 +85,7 @@ function filesForScope(root: string, scope: PatternScope): string[] {
         ...collectFiles(root, "tests", true, ".ts"),
       ].toSorted(byCodeUnit);
     case "scripts": {
-      const templatePaths = readTemplateScriptPaths(root);
+      const templatePaths = readTemplatePaths(root);
       return collectFiles(root, "scripts", true, ".ts").filter(
         (file) => !templatePaths.has(file),
       );

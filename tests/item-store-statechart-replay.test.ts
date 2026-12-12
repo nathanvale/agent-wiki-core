@@ -54,7 +54,7 @@ function replayWorld() {
     );
     return {
       killed: ran.killed,
-      exitCode: ran.exitCode,
+      exitCode: ran.killed ? null : ran.exitCode,
       result:
         ran.stdout.trim() === ""
           ? null

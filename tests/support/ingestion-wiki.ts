@@ -8,15 +8,15 @@ import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
+import {
+  captureProcess,
+  exitCodeOf,
+  timedOutMessage,
+} from "./fixture-process.ts";
 import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseJsonRecord } from "./json.ts";
-import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
 import { testFolder } from "./test-folder.ts";
-import {
-  commandTimeoutMilliseconds,
-  root,
-  runBoundedScriptAsync,
-} from "./wiki.ts";
+import { root, runBoundedScriptAsync } from "./wiki.ts";
 import type { ProcessRun } from "./wiki.ts";
 
 export const firstStoreId = "11111111-1111-4111-8111-111111111111";
@@ -253,6 +253,19 @@ export function runFixtureInProcess(
   }).inProcess(argv);
 }
 
+type CrashFixtureRun =
+  | {
+      readonly killed: true;
+      readonly stdout: string;
+      readonly stderr: string;
+    }
+  | {
+      readonly killed: false;
+      readonly exitCode: number;
+      readonly stdout: string;
+      readonly stderr: string;
+    };
+
 export type EndedProcess = {
   readonly exitCode: number | null;
   readonly signalCode?: string | null;
@@ -315,9 +328,7 @@ export function endedProcessOf(run: FixtureProcessRun): EndedProcess {
         stderr: run.stderr,
       };
     case "timed-out":
-      throw new Error(
-        `Fixture process timed out; stderr: ${run.stderr}. Repair: raise timeoutMilliseconds or find the pause it never left.`,
-      );
+      throw new Error(timedOutMessage(run, "Fixture process"));
     default: {
       const unhandled: never = run;
       return unhandled;
@@ -354,33 +365,21 @@ export function runFixtureProcess(
     readonly extraEnv?: Readonly<Record<string, string>>;
   } = {},
 ): ProcessRun {
-  const run = Bun.spawnSync(
-    [
+  const label = `Fixture CLI ${argv.join(" ")}`;
+  const run = captureProcess({
+    command: [
       process.execPath,
       "run",
       join(root, "tests/fixtures/consumer-cli.ts"),
       ...argv,
     ],
-    {
-      cwd: root,
-      env: fixtureEnvironment(stateHome, options),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-      maxBuffer: captureByteLimit,
-    },
-  );
-  if (run.exitedDueToTimeout)
-    throw new Error(
-      `Fixture CLI timed out: ${argv.join(" ")}; stderr: ${run.stderr.toString()}`,
-    );
-  refusePastCaptureLimit(run, `Fixture CLI ${argv.join(" ")}`);
+    label,
+    env: fixtureEnvironment(stateHome, options),
+  });
   return {
-    exitCode: run.exitCode,
-    signalCode: run.signalCode === undefined ? null : String(run.signalCode),
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 
@@ -404,38 +403,32 @@ export function runCrashFixtureProcess(
   argv: readonly string[],
   crashAt: string | null,
   extraEnv: Readonly<Record<string, string>> = {},
-): ProcessRun & { readonly killed: boolean } {
-  const run = Bun.spawnSync(
-    [
+): CrashFixtureRun {
+  const label = `Crash fixture CLI ${argv.join(" ")}`;
+  const run = captureProcess({
+    command: [
       process.execPath,
       "run",
       join(root, "tests/fixtures/crash-consumer-cli.ts"),
       ...argv,
     ],
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        XDG_STATE_HOME: stateHome,
-        HOME: stateHome,
-        FIXTURE_CRASH_AT: crashAt ?? "never",
-        ...extraEnv,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-      maxBuffer: captureByteLimit,
+    label,
+    env: {
+      ...process.env,
+      XDG_STATE_HOME: stateHome,
+      HOME: stateHome,
+      FIXTURE_CRASH_AT: crashAt ?? "never",
+      ...extraEnv,
     },
-  );
-  if (run.exitedDueToTimeout)
-    throw new Error(`Crash fixture CLI timed out: ${argv.join(" ")}`);
-  refusePastCaptureLimit(run, `Crash fixture CLI ${argv.join(" ")}`);
+  });
+  if (run.kind === "signalled" && run.signalCode === "SIGKILL") {
+    return { killed: true, stdout: run.stdout, stderr: run.stderr };
+  }
   return {
-    killed: run.signalCode === "SIGKILL",
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
+    killed: false,
+    exitCode: exitCodeOf(run, label),
+    stdout: run.stdout,
+    stderr: run.stderr,
   };
 }
 

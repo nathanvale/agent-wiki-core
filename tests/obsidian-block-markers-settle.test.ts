@@ -129,14 +129,43 @@ describe("block markers check 5: a real process killed at each named point settl
     async () => {
       const wiki = settleWiki();
       const first = await putPausedBeforeRename(wiki, commandKey);
-      const second = putAsProcess(wiki, approvedKey);
-      const firstReply = await first.released();
-      expect([firstReply.outcome, second.causeCode]).toEqual([
-        "written",
-        "DOMAIN_INGESTION_HELD",
-      ]);
-      expect(temporaryFilesIn(wiki)).toEqual([]);
-      expect(savedNamesIn(wiki)).toEqual([]);
+      try {
+        const second = putAsProcess(wiki, approvedKey);
+        const firstReply = await first.released();
+        expect([firstReply.outcome, second.causeCode]).toEqual([
+          "written",
+          "DOMAIN_INGESTION_HELD",
+        ]);
+        expect(temporaryFilesIn(wiki)).toEqual([]);
+        expect(savedNamesIn(wiki)).toEqual([]);
+      } finally {
+        await first.stop();
+      }
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "a paused put whose caller fails before release is stopped by the caller's cleanup, so the next put is no longer held",
+    async () => {
+      const wiki = settleWiki();
+      const first = await putPausedBeforeRename(wiki, commandKey);
+      const failure = await (async () => {
+        try {
+          throw new Error("an assertion failed before release");
+        } finally {
+          await first.stop();
+        }
+      })().then(
+        () => "no failure",
+        (error: unknown) =>
+          error instanceof Error ? error.message : String(error),
+      );
+      expect(failure).toBe("an assertion failed before release");
+      expect(putAsProcess(wiki, approvedKey)).toMatchObject({
+        outcome: "written",
+        causeCode: "SUCCESS_COMPLETED",
+      });
     },
     testTimeoutForCommands(3),
   );

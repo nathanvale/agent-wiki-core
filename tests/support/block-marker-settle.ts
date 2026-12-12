@@ -8,8 +8,7 @@ import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { endMarker, startMarker } from "./block-marker-notes.ts";
-import { readCapturedText } from "./process-output.ts";
-import { readUntilBarrier } from "./fixture-process.ts";
+import { exitCodeOf, startProcess } from "./fixture-process.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -203,57 +202,39 @@ export function savedFileExists(wiki: SettleWiki, savedName: string): boolean {
 
 type HeldRun = {
   readonly released: () => Promise<PutReply>;
+  readonly stop: () => Promise<void>;
 };
 
 export async function putPausedBeforeRename(
   wiki: SettleWiki,
   key: string,
 ): Promise<HeldRun> {
-  const child = Bun.spawn(
-    [
+  const label = "Paused put";
+  const running = startProcess({
+    command: [
       process.execPath,
       "run",
       join(root, "tests/fixtures/crash-consumer-cli.ts"),
       ...putArgumentsFor(wiki, key),
     ],
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        XDG_STATE_HOME: wiki.stateHome,
-        HOME: wiki.stateHome,
-        FIXTURE_CRASH_AT: "never",
-        FIXTURE_PAUSE_AT: "before-rename",
-      },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
+    label,
+    env: {
+      ...process.env,
+      XDG_STATE_HOME: wiki.stateHome,
+      HOME: wiki.stateHome,
+      FIXTURE_CRASH_AT: "never",
+      FIXTURE_PAUSE_AT: "before-rename",
     },
-  );
-  let stderrBefore: Uint8Array;
-  try {
-    stderrBefore = await readUntilBarrier(child.stderr, "paused before rename");
-  } catch (error) {
-    child.kill("SIGKILL");
-    await child.exited;
-    throw error;
-  }
+    timeoutMilliseconds: commandTimeoutMilliseconds,
+  });
+  await running.untilStderr("paused before rename");
   return {
     released: async () => {
-      void child.stdin.write("go\n");
-      void child.stdin.end();
-      const [exitCode, stdout, stderr] = await Promise.all([
-        child.exited,
-        readCapturedText(child.stdout, { label: "Paused put stdout" }),
-        readCapturedText(child.stderr, {
-          label: "Paused put stderr",
-          before: stderrBefore,
-        }),
-      ]);
-      return putReplyFrom(stdout, exitCode, stderr);
+      await running.send("go\n");
+      const run = await running.ending();
+      return putReplyFrom(run.stdout, exitCodeOf(run, label), run.stderr);
     },
+    stop: running.stop,
   };
 }
 

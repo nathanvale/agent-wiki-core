@@ -95,7 +95,7 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
       expect(run.stderr).toMatch(/^ *2 pass$/m);
       expect(run.stderr).toMatch(/^ *0 fail$/m);
       expect(run.stderr).toContain("Ran 2 tests across 1 file.");
-      expect(run.exitCode).toBe(0);
+      expect(run).toMatchObject({ kind: "exited", exitCode: 0 });
     },
     testTimeoutForCommands(5),
   );
@@ -122,7 +122,7 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
         ],
         { timeoutMilliseconds: testTimeoutForCommands(2) },
       );
-      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run, run.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
       expect(
         repositoryCoverageFiles(),
         "the nested run wrote into .coverage; check that runBunTestAsync passes coverageFreeBunTestConfig() as --config",

@@ -6,6 +6,7 @@ import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secr
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { runBunScriptAsync, testTimeoutForCommands } from "./support/wiki.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const promptScriptPath = join(
@@ -113,8 +114,9 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         secretPath,
       ]);
 
-      expect(run.signalCode).toBeNull();
-      expect(run.exitCode).toBe(1);
+      expect(run).toMatchObject({ kind: "exited" });
+
+      expect(exitCodeOf(run, "party key script")).toBe(1);
       expect(run.stdout).toBe("");
       expect(run.stderr.toLowerCase()).toContain("closed");
       expect(run.stderr).toContain("Repair:");
@@ -171,8 +173,9 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       for (const testCase of cases) {
         const run = await runBunScriptAsync(promptScriptPath, testCase.argv);
 
-        expect(run.signalCode).toBeNull();
-        expect(run.exitCode).toBe(2);
+        expect(run).toMatchObject({ kind: "exited" });
+
+        expect(exitCodeOf(run, "party key script")).toBe(2);
         expect(run.stdout).toBe("");
         expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
         expect(run.stderr).toContain("Repair:");
@@ -269,8 +272,9 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
             "extra-arg-token",
           ]);
 
-          expect(run.signalCode).toBeNull();
-          expect(run.exitCode).toBe(2);
+          expect(run).toMatchObject({ kind: "exited" });
+
+          expect(exitCodeOf(run, "party key script")).toBe(2);
           expect(run.stdout).toBe("");
           expect(run.stderr.toLowerCase()).toContain("too many arguments");
           expect(run.stderr).toContain("Repair:");
@@ -321,8 +325,9 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
           testCase.argv,
         );
 
-        expect(run.signalCode).toBeNull();
-        expect(run.exitCode).toBe(2);
+        expect(run).toMatchObject({ kind: "exited" });
+
+        expect(exitCodeOf(run, "party key script")).toBe(2);
         expect(run.stdout).toBe("");
         expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
         expect(run.stderr).toContain("Repair:");
