@@ -35,6 +35,8 @@ const stationWordsPatternList: readonly string[] = [];
 
 const textParserPatternList: readonly string[] = [];
 
+const testHooksPatternList: readonly string[] = [];
+
 const markdownReadersOwnerEntries: readonly string[] = [
   "src/block-marker/rules.ts",
   "src/shared/rules.ts",
@@ -209,6 +211,7 @@ const patternRules = buildPatternRules({
   stationWordsOwnerEntries,
   stationWordsPatternList,
   textParserPatternList,
+  testHooksPatternList,
   markdownReadersOwnerEntries,
   markdownReadersPatternList,
   catchBindingPatternList,

@@ -2,8 +2,13 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { upgradeItemStore } from "../src/shared/item-store/database.ts";
+import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import { missingStoreLayoutProblem } from "../src/shared/item-store/layout.ts";
+import {
+  commandKey,
+  inProcessDriver,
+  settleWiki,
+} from "./support/block-marker-settle.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
@@ -17,7 +22,6 @@ import {
   runFixtureProcess,
   storeFolderIn,
   storePathIn,
-  storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { readSummaryData } from "./support/item-store-summary.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
@@ -155,16 +159,16 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
   test(
     "upgraded format 3 fixture backfills receipt 1 from revisions, leaves receipt 2 NULL, and item-store summary prints not recorded",
     async () => {
-      const stateHome = newStateHome();
-      const wiki = ingestionWiki();
+      const settle = settleWiki();
+      const { stateHome, wiki } = settle;
       const storePath = copyFixtureStore(formatThreeFixturePath, stateHome);
       const revisionArrivals = readSqlRevisionArrivalByOperation(storePath);
 
-      const upgraded = upgradeItemStore(storeSelectionIn(stateHome));
-      expect(upgraded).toEqual({
-        kind: "ok",
-        value: { formatVersion: expectedStoreFormatVersion },
-      });
+      const upgradingPut = await inProcessDriver(createObsidianNoteSurface).put(
+        settle,
+        commandKey,
+      );
+      expect(upgradingPut.exitCode, String(upgradingPut.message)).toBe(0);
       expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
       const receipts = readSqlReceipts(storePath);

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
-import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../src/note-surface/obsidian.ts";
 import {
   commandKey,
   inProcessDriver,
@@ -26,8 +26,8 @@ import { forwardedSurface } from "./support/obsidian-note-surface.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function settlePuttingTargetValuesBack(wiki: SettleWiki) {
-  return (mount: SurfaceMount, hooks: ObsidianSurfaceHooks): NoteSurface => {
-    const real = createObsidianNoteSurface(mount, hooks);
+  return (mount: SurfaceMount, seam: ObsidianSurfaceSeam): NoteSurface => {
+    const real = createObsidianNoteSurface(mount, seam);
     return {
       ...forwardedSurface(real),
       async landed(savedName) {
@@ -50,8 +50,8 @@ function settlePuttingTargetValuesBack(wiki: SettleWiki) {
 }
 
 function writeKeepingTargetValues(wiki: SettleWiki) {
-  return (mount: SurfaceMount, hooks: ObsidianSurfaceHooks): NoteSurface => {
-    const real = createObsidianNoteSurface(mount, hooks);
+  return (mount: SurfaceMount, seam: ObsidianSurfaceSeam): NoteSurface => {
+    const real = createObsidianNoteSurface(mount, seam);
     return {
       ...forwardedSurface(real),
       prepare(input) {

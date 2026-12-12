@@ -21,7 +21,10 @@ import {
   newStateHome,
   runFixtureInProcess,
 } from "./support/ingestion-wiki.ts";
-import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import {
+  forwardedSurface,
+  noteWithSection,
+} from "./support/obsidian-note-surface.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -250,12 +253,22 @@ describe("block markers check 7: every refusal comes before any effect", () => {
       const ownerText = `${readFileSync(path, "utf8")}\nOwner line typed after preflight.\n`;
       const outcome = await seeded.run(
         putArguments(seeded.wiki, "More facts"),
-        (mount) =>
-          createObsidianNoteSurface(mount, {
-            beforeRename: () => {
-              writeFileSync(path, ownerText);
-            },
-          }),
+        (mount) => {
+          const real = createObsidianNoteSurface(mount);
+          return {
+            ...forwardedSurface(real),
+            publish: (prepared, run) =>
+              real.publish(prepared, {
+                ...run,
+                checkpoint: async (savedName) => {
+                  await run.checkpoint(savedName);
+                  writeFileSync(path, ownerText);
+                },
+              }),
+            savedNameFor: (prepared, operationId) =>
+              real.savedNameFor?.(prepared, operationId) ?? null,
+          };
+        },
       );
       expect(
         outcome.kind === "envelope" ? outcome.envelope.result.causeCode : null,

@@ -29,7 +29,7 @@ export { verifyStoreFormatAndIdentity };
 
 const busyTimeoutMilliseconds = 2000;
 
-export type StoreUpgradeStep = {
+type StoreUpgradeStep = {
   readonly version: number;
   readonly apply: (database: Database) => void;
 };
@@ -452,45 +452,5 @@ export function writingBatchStore<T>(
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
     return { kind: "refused", ...storeRefusalFrom(error) };
-  }
-}
-
-export function upgradeItemStore(
-  selection: ItemStoreSelection,
-  steps: readonly StoreUpgradeStep[] = storeUpgradeSteps,
-): StoreOutcome<{ readonly formatVersion: number }> {
-  let database: Database | null = null;
-  try {
-    const floorState = requireEpochFloor(selection);
-    if (storeFileIsMissing(selection)) {
-      return { kind: "missing", storeEpoch: floorState.floor };
-    }
-    const opened = openForPush(selection);
-    database = opened;
-    let formatVersion = 0;
-    opened
-      .transaction(() => {
-        const state = verifyStoreFormatAndIdentity(opened, selection);
-        if (state === "ready") {
-          assertOpenStoreEpochAndErasure(
-            opened,
-            storeFormatVersionOf(opened),
-            floorState,
-            { selection },
-          );
-        }
-        formatVersion = runStoreFormatSteps(
-          opened,
-          selection,
-          steps,
-          floorState.floor,
-        );
-      })
-      .immediate();
-    return { kind: "ok", value: { formatVersion } };
-  } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
-  } finally {
-    database?.close();
   }
 }

@@ -198,7 +198,7 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 | Dangling locator | `src/relationship/chapter-plan/rules.ts` | type `DanglingLocatorChapter`, `danglingLocatorsFor`, output field `danglingLocators` |
 | Push receipt | `src/shared/item-store/receipts.ts`, `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
 | Epoch floor | `src/shared/item-store/epoch-floor.ts`, `src/shared/item-store/store-refusals.ts`, `src/shared/wiki-command.ts` | `readEpochFloor`, `raiseEpochFloor`, `requireEpochFloor`, `storeRefusalStationEntries`, `storeReadRefusalAnswer`, `recordStoreRefusalOnFault`, `storeRefusalFromFault`, `wikiStoreRefusalStations`, `wikiStoreReadCommand`, cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
-| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `runStoreUpgrades`, `upgradeItemStore` |
+| Store format version, Store upgrade | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | `storeFormatVersionOf`, `runStoreFormatSteps` |
 | Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
