@@ -15,11 +15,7 @@ import {
   draftAuditClock,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
-import {
-  type FixtureProcessRun,
-  exitCodeOf,
-  runFixtureCliProcess,
-} from "./support/fixture-process.ts";
+import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
 import { newStateHome, pushArguments } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
@@ -35,38 +31,36 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
-function fieldsOf(value: unknown): Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
+function fieldsOf(value: unknown, field: string): Fields {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`Expected an object at ${field}.`);
+  }
+  return Object.fromEntries(Object.entries(value));
 }
 
-function listOf(value: unknown): readonly Fields[] {
-  return Array.isArray(value) ? value.map(fieldsOf) : [];
-}
-
-async function runJson(
-  argv: readonly string[],
-  env: Readonly<Record<string, string>>,
-  script: "consumer-cli.ts" | "crash-consumer-cli.ts" = "consumer-cli.ts",
-): Promise<{ readonly run: FixtureProcessRun; readonly data: Fields }> {
-  const run = await runFixtureCliProcess({
-    script,
-    argv: [...argv, "--json"],
-    env,
-  });
-  if (run.kind !== "exited") return { run, data: {} };
-  const envelope = parseJsonRecord(run.stdout, argv.join(" "));
-  return { run, data: fieldsOf(fieldsOf(envelope["result"])["data"]) };
+function listOf(value: unknown, field: string): readonly Fields[] {
+  if (!Array.isArray(value)) throw new Error(`Expected a list at ${field}.`);
+  return value.map((entry: unknown, index) =>
+    fieldsOf(entry, `${field}[${String(index)}]`),
+  );
 }
 
 async function exitedJson(
   argv: readonly string[],
   env: Readonly<Record<string, string>>,
 ): Promise<Fields> {
-  const { run, data } = await runJson(argv, env);
+  const run = await runFixtureCliProcess({
+    script: "consumer-cli.ts",
+    argv: [...argv, "--json"],
+    env,
+  });
   expect(exitCodeOf(run, argv.join(" ")), `${run.stderr}${run.stdout}`).toBe(0);
-  return data;
+  if (run.kind !== "exited") throw new Error(`${argv.join(" ")} did not exit.`);
+  const envelope = parseJsonRecord(run.stdout, argv.join(" "));
+  return fieldsOf(
+    fieldsOf(envelope["result"], "result")["data"],
+    "result.data",
+  );
 }
 
 const recordIds = /person_[a-z_]+/u;
@@ -127,18 +121,18 @@ describe("rhythm status problems against the real family check and state report"
       expect(bytesOfFolders([fixture.stateHome, fixture.wiki])).toEqual(before);
       const family = await exitedJson(["family", "check", ...wikiArgs], env);
       const state = await exitedJson(["state", "report"], env);
-      const problems = listOf(status["problems"]);
+      const problems = listOf(status["problems"], "problems");
       const fromFamily = problems.filter(
         (problem) =>
           problem["raisedBy"] === "family-check" &&
           problem["check"] !== "refused",
       );
       expect(entriesOf(fromFamily)).toEqual(
-        entriesOf(listOf(family["findings"])),
+        entriesOf(listOf(family["findings"], "findings")),
       );
       expect(
         problems.filter((problem) => problem["raisedBy"] === "state-report"),
-      ).toHaveLength(listOf(state["unfinished"]).length);
+      ).toHaveLength(listOf(state["unfinished"], "unfinished").length);
       const kinds = problems.map((problem) => problem["kind"]);
       for (const kind of ["view-differs", "seal-broken", "fixture-note-rule"]) {
         expect(
@@ -190,10 +184,10 @@ describe("rhythm status problems against the real family check and state report"
       );
       expect(bytesOfFolders([fixture.stateHome, fixture.wiki])).toEqual(before);
       const state = await exitedJson(["state", "report"], env);
-      const fromState = listOf(status["problems"]).filter(
+      const fromState = listOf(status["problems"], "problems").filter(
         (problem) => problem["raisedBy"] === "state-report",
       );
-      expect(listOf(state["unfinished"])).toHaveLength(1);
+      expect(listOf(state["unfinished"], "unfinished")).toHaveLength(1);
       expect(fromState).toEqual([
         {
           raisedBy: "state-report",
@@ -219,7 +213,7 @@ describe("rhythm status problems against the real family check and state report"
         ["rhythm", "status", "--wiki", wiki],
         env,
       );
-      expect(listOf(status["problems"])).toEqual([
+      expect(listOf(status["problems"], "problems")).toEqual([
         expect.objectContaining({
           raisedBy: "family-check",
           check: "refused",
@@ -278,7 +272,7 @@ async function missedNightProblems(pushedHoursBefore: readonly number[]) {
     processEnvironmentAt(stateHome, readClock),
   );
   return {
-    problems: listOf(status["problems"]).filter(
+    problems: listOf(status["problems"], "problems").filter(
       (problem) => problem["kind"] === "no-recent-push",
     ),
     morningLine: String(status["morningLine"]),
@@ -439,14 +433,14 @@ describe("rhythm status family options", () => {
       wiki,
     ]);
     const family = await rhythmDataOf(cli, ["family", "check", "--wiki", wiki]);
-    const findings = entriesOf(listOf(family["findings"]));
+    const findings = entriesOf(listOf(family["findings"], "findings"));
     expect(findings.map((finding) => finding.kind)).toEqual([
       "fixture-note-rule",
       "view-differs",
     ]);
     expect(
       entriesOf(
-        listOf(status["problems"]).filter(
+        listOf(status["problems"], "problems").filter(
           (problem) => problem["raisedBy"] === "family-check",
         ),
       ),
