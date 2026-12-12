@@ -78,6 +78,7 @@ export function stopErasureAtStep(input: {
   readonly stopAt: Parameters<OnErasureStep>[0];
   readonly operationId?: string;
   readonly storeId?: string;
+  readonly beforeEachStep?: OnErasureStep;
 }): void {
   const requestId = parseErasureRequestId(input.requestIdText);
   if (requestId === null) throw new Error("Invalid test requestId");
@@ -98,6 +99,7 @@ export function stopErasureAtStep(input: {
         peopleListRows: [],
       },
       onStep: (mark) => {
+        input.beforeEachStep?.(mark);
         if (mark === input.stopAt) throw plannedStop;
       },
     });
