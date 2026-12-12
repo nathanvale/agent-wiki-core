@@ -21,7 +21,8 @@ _Avoid_: nightly pipeline, playbook; schedule (the consumer's)
 
 **Nightly run**:
 One run of the nightly order by the consumer, in unattended mode, safe to run
-again whole after a stop. A row it appends is an ordinary log row.
+again whole after a stop. A row it appends is an ordinary log row
+([ADR 0020](../adr/0020-rows-a-nightly-run-adds-carry-no-mark.md)).
 _Avoid_: night run, unattended run, nightly job, cron; batch run (a batch is pushed evidence); proposed row, night row (its rows are ordinary log rows)
 
 **Unattended mode**:
