@@ -49,6 +49,24 @@ const entryPointRuns: readonly EntryPointRun[] = [
     says: "Missing writer request path.",
   },
   {
+    entryPoint: "tests/fixtures/nightly-run-fixture.ts",
+    extraEnv: {},
+    exitCode: 2,
+    says: "Missing --wiki.",
+  },
+  {
+    entryPoint: "tests/fixtures/full-output-cli.ts",
+    extraEnv: {},
+    exitCode: 2,
+    says: "Usage: full-output-cli.ts",
+  },
+  {
+    entryPoint: "examples/nightly-run/nightly-run.ts",
+    extraEnv: {},
+    exitCode: 2,
+    says: "Usage: bun --no-env-file nightly-run.ts",
+  },
+  {
     entryPoint: "examples/agent-guard/claude-pre-tool-use.ts",
     extraEnv: {},
     exitCode: 2,
