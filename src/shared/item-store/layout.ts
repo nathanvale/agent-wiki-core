@@ -225,6 +225,23 @@ const requiredStoreTables: readonly RequiredTableLayout[] = [
       "operation_id",
     ],
   },
+  {
+    version: 8,
+    name: "reopen_requests",
+    columns: [
+      "record_id",
+      "chapter_key",
+      "state",
+      "reason",
+      "proposed_lines",
+      "target_seal",
+      "revised_after_log_row",
+      "opened_at",
+      "updated_at",
+      "closed_at",
+      "operation_id",
+    ],
+  },
 ];
 
 function tableExists(database: Database, name: string): boolean {

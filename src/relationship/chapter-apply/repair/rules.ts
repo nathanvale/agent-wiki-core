@@ -103,7 +103,7 @@ function compareChapterNewestFirst(
   return textOrder(right.blockKey, left.blockKey);
 }
 
-function noteOnlyLinesBetween(
+export function noteOnlyLinesBetween(
   block: ObservedBlock,
   keptPlain: PlainBlock,
 ): readonly string[] {

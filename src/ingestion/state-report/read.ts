@@ -119,6 +119,7 @@ async function scopeSummaryOf(
         : { store: null };
     }
     case "chapter-apply":
+    case "chapter-reopen":
     case "weekly-log-apply":
     case "brief-refresh":
       return namedResourceSummary(resources, "wiki");

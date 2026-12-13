@@ -41,6 +41,7 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   { version: 5, apply: (store) => applyStoreFormatVersion(store, 5) },
   { version: 6, apply: (store) => applyStoreFormatVersion(store, 6) },
   { version: 7, apply: (store) => applyStoreFormatVersion(store, 7) },
+  { version: 8, apply: (store) => applyStoreFormatVersion(store, 8) },
 ];
 
 export function storeFormatVersionOf(database: Database): number {
@@ -406,54 +407,41 @@ export function readingStore<T>(
   }
 }
 
+type StoreTransactionResult<T> =
+  | { readonly commit: true; readonly value: T }
+  | { readonly commit: false; readonly value: T };
+
 function runWriteTransaction<T>(
   selection: ItemStoreSelection,
-  write: (database: Database) => T,
+  write: (database: Database) => StoreTransactionResult<T>,
 ): T {
   let database: Database | null = null;
   try {
     const floorState = requireEpochFloor(selection);
     const opened = openForPush(selection);
     database = opened;
-    const holder: {
-      outcome:
-        | { readonly ok: true; readonly value: T }
-        | { readonly ok: false };
-    } = { outcome: { ok: false } };
-    opened
-      .transaction(() => {
-        const state = verifyStoreFormatAndIdentity(opened, selection);
-        if (state === "ready") {
-          assertOpenStoreEpochAndErasure(
-            opened,
-            storeFormatVersionOf(opened),
-            floorState,
-            { selection },
-          );
-        }
-        runStoreFormatSteps(
-          opened,
-          selection,
-          storeUpgradeSteps,
-          floorState.floor,
-        );
-        holder.outcome = { ok: true, value: write(opened) };
-      })
-      .immediate();
-    if (!holder.outcome.ok)
-      throw new ItemStoreProblem(
-        "item store write transaction produced no result",
-        "store-error",
+    opened.run("BEGIN IMMEDIATE");
+    const state = verifyStoreFormatAndIdentity(opened, selection);
+    if (state === "ready") {
+      assertOpenStoreEpochAndErasure(
+        opened,
+        storeFormatVersionOf(opened),
+        floorState,
+        { selection },
       );
-    return holder.outcome.value;
+    }
+    runStoreFormatSteps(opened, selection, storeUpgradeSteps, floorState.floor);
+    const result = write(opened);
+    opened.run(result.commit ? "COMMIT" : "ROLLBACK");
+    return result.value;
   } finally {
-    database?.close();
+    if (database !== null) rollbackAndClose(database);
   }
 }
 
-export function writingStore<T>(
+export function writingStoreTransaction<T>(
   selection: ItemStoreSelection,
-  write: (database: Database) => T,
+  write: (database: Database) => StoreTransactionResult<T>,
 ): StoreWriteOutcome<T> {
   try {
     return { kind: "ok", value: runWriteTransaction(selection, write) };
@@ -462,12 +450,28 @@ export function writingStore<T>(
   }
 }
 
+export function writingStore<T>(
+  selection: ItemStoreSelection,
+  write: (database: Database) => T,
+): StoreWriteOutcome<T> {
+  return writingStoreTransaction(selection, (database) => ({
+    commit: true,
+    value: write(database),
+  }));
+}
+
 export function writingBatchStore<T>(
   selection: ItemStoreSelection,
   write: (database: Database) => T,
 ): BatchWriteOutcome<T> {
   try {
-    return { kind: "ok", value: runWriteTransaction(selection, write) };
+    return {
+      kind: "ok",
+      value: runWriteTransaction(selection, (database) => ({
+        commit: true,
+        value: write(database),
+      })),
+    };
   } catch (error) {
     if (error instanceof ItemStoreBatchFindings)
       return { kind: "batch-refused", findings: error.findings };

@@ -3,6 +3,7 @@ import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type {
   BlockKey,
   PrivacyLevel,
+  PublishSectionOutcome,
   SectionAccess,
   SectionRead,
   SurfaceFault,
@@ -124,6 +125,24 @@ type UnchangedApplyInput = {
   readonly options: ChapterApplyCommandOptions;
 };
 
+export function preparePendingSectionSettle(input: {
+  readonly access: SectionAccess;
+  readonly section: SectionRead;
+  readonly privacy: PrivacyLevel;
+  readonly commandIdentity: string;
+  readonly publishSection: ChapterApplyCommandOptions["publishSection"];
+}): PublishSectionOutcome | null {
+  if (input.section.pending === null) return null;
+  return input.publishSection(input.access, {
+    base: input.section,
+    edit: input.section.note.blocks.map((block) => ({ kind: "keep", block })),
+    headerFields: [],
+    fields: {},
+    privacy: input.privacy,
+    commandIdentity: input.commandIdentity,
+  });
+}
+
 export function unchangedApplyOutcome(
   input: UnchangedApplyInput,
 ): PrepareApplyOutcome {
@@ -143,7 +162,14 @@ export function unchangedApplyOutcome(
   const preservedHandEditedKeys =
     input.preservedHandEditedKeys ?? new Set<BlockKey>();
   const findings = input.findings ?? [];
-  if (section.pending === null) {
+  const published = preparePendingSectionSettle({
+    access,
+    section,
+    privacy,
+    commandIdentity: identity,
+    publishSection: options.publishSection,
+  });
+  if (published === null) {
     return {
       kind: "unchanged",
       mode,
@@ -157,14 +183,6 @@ export function unchangedApplyOutcome(
       findings,
     };
   }
-  const published = options.publishSection(access, {
-    base: section,
-    edit: section.note.blocks.map((block) => ({ kind: "keep", block })),
-    headerFields: [],
-    fields: {},
-    privacy,
-    commandIdentity: identity,
-  });
   if (published.kind === "refused") {
     return surfaceFaultOutcome(published.fault);
   }

@@ -5,6 +5,7 @@ export type UnfinishedCommandKind =
   | "push"
   | "reflection-add"
   | "chapter-apply"
+  | "chapter-reopen"
   | "weekly-log-apply"
   | "brief-refresh"
   | "note"
@@ -16,6 +17,7 @@ export function stateCommandKind(
   if (commandIdentity.endsWith(".ingestion-batch.push")) return "push";
   if (commandIdentity.endsWith(".reflection.add")) return "reflection-add";
   if (commandIdentity.endsWith(".chapter.apply")) return "chapter-apply";
+  if (commandIdentity.endsWith(".chapter.reopen")) return "chapter-reopen";
   if (commandIdentity.endsWith(".weekly-log.apply")) return "weekly-log-apply";
   if (commandIdentity.endsWith(".brief.refresh")) return "brief-refresh";
   if (
@@ -33,6 +35,7 @@ export const unfinishedNextSteps = {
     "Next step: nothing is blocked, and the next capture closes this; to finish it, run the same capture again today, or on a later day read captured in the check-in for that week and capture the words again only if they are absent.",
   "chapter-apply":
     "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+  "chapter-reopen": "Next step: run the same command again.",
   "weekly-log-apply":
     "Next step: run the same weekly-log apply command again with the same draft.",
   "brief-refresh": "Next step: run the same brief refresh command again.",

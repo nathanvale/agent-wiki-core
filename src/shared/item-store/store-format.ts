@@ -4,7 +4,7 @@ import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 import { ItemStoreProblem } from "./refusals.ts";
 
-const currentStoreFormatVersion = 7;
+const currentStoreFormatVersion = 8;
 const fingerprintAlgorithmVersion = 1;
 
 const formatStatementsByVersion = {
@@ -61,6 +61,10 @@ const formatStatementsByVersion = {
     "DROP TABLE revisions",
     "ALTER TABLE revisions_v7 RENAME TO revisions",
     "CREATE INDEX revisions_by_item ON revisions (source, id, arrival)",
+  ],
+  8: [
+    "CREATE TABLE IF NOT EXISTS reopen_requests (record_id TEXT NOT NULL, chapter_key TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('proposed', 'open', 'closed')), reason TEXT NOT NULL DEFAULT '', proposed_lines TEXT NOT NULL DEFAULT '', target_seal TEXT NOT NULL, revised_after_log_row INTEGER, opened_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, operation_id TEXT NOT NULL, PRIMARY KEY (record_id, chapter_key), CHECK ((state = 'proposed' AND reason = '' AND proposed_lines <> '' AND closed_at IS NULL AND revised_after_log_row IS NULL) OR (state = 'open' AND reason <> '' AND closed_at IS NULL AND revised_after_log_row IS NULL) OR (state = 'closed' AND closed_at IS NOT NULL AND (revised_after_log_row IS NULL OR (reason <> '' AND revised_after_log_row >= 0)))))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS reopen_requests_one_open_per_record ON reopen_requests (record_id) WHERE state = 'open'",
   ],
 } as const;
 

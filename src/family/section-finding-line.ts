@@ -4,6 +4,25 @@ export const sectionSealRuleLine =
   "Commands write the Relationship section. Your own writing goes under My notes.";
 
 const maxFindingLineLength = 120;
+const graphemeSegmenter = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+});
+
+function codePointLength(text: string): number {
+  return [...text].length;
+}
+
+function truncateByCodePoints(text: string, limit: number): string {
+  let result = "";
+  let count = 0;
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    const segmentLength = codePointLength(segment);
+    if (count + segmentLength > limit) break;
+    result += segment;
+    count += segmentLength;
+  }
+  return result;
+}
 
 export function noteLabelOf(note: NoteRead): string {
   const title = note.context.headerFields["title"];
@@ -25,9 +44,9 @@ export function formatSectionFindingLine(
 ): string {
   const action = "command" in input ? `Run: ${input.command}` : input.repair;
   const withNote = `${input.summary} on ${input.noteLabel}. ${action}`;
-  if (withNote.length <= maxFindingLineLength) return withNote;
+  if (codePointLength(withNote) <= maxFindingLineLength) return withNote;
   const withoutNote = `${input.summary}. ${action}`;
-  if (withoutNote.length <= maxFindingLineLength) return withoutNote;
-  const truncated = `${withoutNote.slice(0, maxFindingLineLength - 3)}...`;
+  if (codePointLength(withoutNote) <= maxFindingLineLength) return withoutNote;
+  const truncated = `${truncateByCodePoints(withoutNote, maxFindingLineLength - 3)}...`;
   return `${truncated}\n${action}`;
 }

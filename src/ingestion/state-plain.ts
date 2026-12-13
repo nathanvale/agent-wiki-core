@@ -47,6 +47,7 @@ function unfinishedTargetLabel(
       return store !== null ? `store ${store}` : "unknown store";
     case "reflection-add":
     case "chapter-apply":
+    case "chapter-reopen":
     case "weekly-log-apply":
     case "brief-refresh":
       return resourceOrFallbackLabel(kind, path, "unknown wiki");
@@ -151,6 +152,7 @@ function appendStoreScanLines(
 
 const laterKinds: readonly UnfinishedCommandKind[] = [
   "chapter-apply",
+  "chapter-reopen",
   "weekly-log-apply",
   "brief-refresh",
   "note",

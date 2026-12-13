@@ -191,7 +191,7 @@ function brokenSealDetail(note: NoteRead, pair: MatchedBlockEntry): string {
       return formatSectionFindingLine({
         summary: `Chapter ${chapterKey} changed after approval`,
         noteLabel,
-        command: "chapter apply --repair",
+        command: `chapter reopen --record ${note.recordId} --reference ${chapterKey} --from-edit`,
       });
     }
     return formatSectionFindingLine({

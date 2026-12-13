@@ -94,6 +94,8 @@ const stateReportLines = {
     "A reflection capture never finished; the next capture closes it.",
   "chapter-apply": (title) =>
     `A chapter apply for ${title ?? "a record"} never finished; run it again.`,
+  "chapter-reopen": (title) =>
+    `A chapter reopen for ${title ?? "a record"} never finished; run the same command again.`,
   "weekly-log-apply": () =>
     "A weekly-log apply never finished; run it again with the same draft.",
   "brief-refresh": () =>

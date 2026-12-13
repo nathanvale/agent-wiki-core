@@ -283,7 +283,9 @@ describe("spec O plain output", () => {
       expect(sealRefusedReal.exitCode, sealRefusedReal.stderr).toBe(3);
       expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(sealRefusedReal.stderr).toContain("- (seal-broken):");
-      expect(sealRefusedReal.stderr).toContain("Run: chapter apply --repair");
+      expect(sealRefusedReal.stderr).toContain(
+        "Run: chapter reopen --record person_ada --reference 2025-11 --from-edit",
+      );
       expect(sealRefusedReal.stderr).not.toContain(
         "fix the seal-broken finding in the draft",
       );
@@ -308,7 +310,9 @@ describe("spec O plain output", () => {
       ).join("\n");
       expect(sealRefusedPlain).toContain("- (seal-broken):");
       expect(sealRefusedPlain).not.toContain("  ");
-      expect(sealRefusedPlain).toContain("Run: chapter apply --repair");
+      expect(sealRefusedPlain).toContain(
+        "Run: chapter reopen --record person_ada --reference 2025-11 --from-edit",
+      );
       expect(sealRefusedPlain).not.toContain(
         "fix the seal-broken finding in the draft",
       );

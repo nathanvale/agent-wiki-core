@@ -153,6 +153,11 @@ export function removeErasurePlanRowsIn(
   ]) {
     itemStore.query(sql).run(plan.record);
   }
+  if (hasTable(itemStore, "reopen_requests")) {
+    itemStore
+      .query("DELETE FROM reopen_requests WHERE record_id = ?")
+      .run(plan.record);
+  }
   const removePartyCoverage = itemStore.query(
     "DELETE FROM coverage WHERE party = ?",
   );
@@ -387,6 +392,10 @@ const nonItemHistoryChecks: readonly {
   {
     sql: "SELECT 1 AS found FROM pending_publications WHERE record_id = ? LIMIT 1",
     optionalTable: "pending_publications",
+  },
+  {
+    sql: "SELECT 1 AS found FROM reopen_requests WHERE record_id = ? LIMIT 1",
+    optionalTable: "reopen_requests",
   },
 ];
 

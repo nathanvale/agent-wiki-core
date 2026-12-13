@@ -18,6 +18,7 @@ them, [GLOSSARY.md](GLOSSARY.md) is right.
 | Relationship links | Wiki highest level, cross-note links, link references, released forms, the link guard, locked storage, withheld rows, unavailable placeholders and claim addresses | [docs/relationship/links/GLOSSARY.md](docs/relationship/links/GLOSSARY.md) |
 | Relationship capture | Capture, next-time notes, open rows, suggestions, owner kinds and weekly check-in | [docs/relationship/capture/GLOSSARY.md](docs/relationship/capture/GLOSSARY.md) |
 | Relationship generated blocks | Generated blocks, rescue, view check, birthdays and `owner-note` | [docs/relationship/generated-blocks/GLOSSARY.md](docs/relationship/generated-blocks/GLOSSARY.md) |
+| Relationship chapter revisions | Chapter revisions, reopen requests, kept versions and reconfirmation | [docs/relationship/revisions/GLOSSARY.md](docs/relationship/revisions/GLOSSARY.md) |
 | Rhythms | The nightly run, unattended mode, rhythm status and the morning line | [docs/rhythms/GLOSSARY.md](docs/rhythms/GLOSSARY.md) |
 | Kernel | The kernel's own words, such as Pin, Add-on, Repair action and Kernel station | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally under node_modules/agent-cli-kernel) |
 | Template | The template's own words this repository uses, such as Template, Pin move, Gate and Recorded hit | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md) |
@@ -77,7 +78,7 @@ A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code), relationship archetype terms live in [docs/relationship/archetypes/GLOSSARY.md#names-in-code](docs/relationship/archetypes/GLOSSARY.md#names-in-code), relationship link and privacy ceiling terms live in [docs/relationship/links/GLOSSARY.md#names-in-code](docs/relationship/links/GLOSSARY.md#names-in-code), relationship capture and weekly check-in terms live in [docs/relationship/capture/GLOSSARY.md#names-in-code](docs/relationship/capture/GLOSSARY.md#names-in-code), relationship generated block terms live in [docs/relationship/generated-blocks/GLOSSARY.md#names-in-code](docs/relationship/generated-blocks/GLOSSARY.md#names-in-code), and rhythm terms live in [docs/rhythms/GLOSSARY.md#names-in-code](docs/rhythms/GLOSSARY.md#names-in-code).
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Contacts terms live in [docs/contacts/GLOSSARY.md#names-in-code](docs/contacts/GLOSSARY.md#names-in-code), ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code), relationship archetype terms live in [docs/relationship/archetypes/GLOSSARY.md#names-in-code](docs/relationship/archetypes/GLOSSARY.md#names-in-code), relationship link and privacy ceiling terms live in [docs/relationship/links/GLOSSARY.md#names-in-code](docs/relationship/links/GLOSSARY.md#names-in-code), relationship capture and weekly check-in terms live in [docs/relationship/capture/GLOSSARY.md#names-in-code](docs/relationship/capture/GLOSSARY.md#names-in-code), relationship generated block terms live in [docs/relationship/generated-blocks/GLOSSARY.md#names-in-code](docs/relationship/generated-blocks/GLOSSARY.md#names-in-code), relationship chapter revision terms live in [docs/relationship/revisions/GLOSSARY.md#names-in-code](docs/relationship/revisions/GLOSSARY.md#names-in-code), and rhythm terms live in [docs/rhythms/GLOSSARY.md#names-in-code](docs/rhythms/GLOSSARY.md#names-in-code).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
@@ -95,16 +96,11 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check | inside `src/family/` | `checkNote`, `Finding` |
 | Variant | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
-| Contacts capability | `src/contacts/` | capability name `contacts` |
-| Contact adapter | `src/contacts/adapters/` | one file per adapter prefix; type `ContactAdapter` |
-| Resolution | inside `src/contacts/` | type `Resolution`: `found`, `missing`, `unavailable` |
 | Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
 | Public surface | `recorded-surface.json` |  |
 | Shipped content | `tests/shipped-content.test.ts` |  |
 | Example | `examples/` | route `family example`, `data.entry` |
 | Saved view | `examples/saved-views/` | files `*.base` |
-| Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes`; batch finding kind `contact-value` |
-| Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
 | Relationship capability |  | option `relationship`; check name `relationship` |
 | Local day | `src/shared/local-day/rules.ts` | `LocalDay`, `TimeZoneName`, `isLocalDay`, `isTimeZoneName`, `parseLocalDay`, `parseTimeZoneName`; `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
 | Wiki calendar, Declared time zone | `src/shared/calendar/rules.ts` | `WikiCalendar`, `DeclaredCalendar`, `DefaultUtcCalendar`, `Calendars`, `CalendarRead`, `CalendarSettings`, `assertCalendars`, option `calendar` on `WikiCoreOptions` |

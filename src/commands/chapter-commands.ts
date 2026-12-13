@@ -18,6 +18,7 @@ import { briefRefreshFor } from "../relationship/brief-refresh.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import type { ChapterApplyCommandOptions } from "../relationship/chapter-apply/prepare.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
+import { chapterReopenFor } from "../relationship/chapter-reopen.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
 import { evidenceShowFor } from "../relationship/evidence-show.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
@@ -126,6 +127,19 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       readSection,
     }),
     chapterApplyFor(cli, applyOptions),
+    chapterReopenFor(cli, {
+      cli,
+      environment: options.environment,
+      families: ingestion.families,
+      state: ingestion.state,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+      publishSection,
+      matchedEntriesOf: matchedSectionEntriesOf,
+    }),
     briefRefreshFor(cli, {
       ...applyOptions,
       cli,

@@ -341,8 +341,7 @@ The changing command `chapter apply` that audits a drafted relationship section
 through the draft audit and writes it through the note surface under effect
 `relationship-section.write`, sealing each written block in the item store and
 updating `summary`, `last_chapter` and `updated` at closing; with `--repair`,
-it restores approved chapters whose block is missing or no longer matches its
-seal.
+it restores approved chapters whose block is missing.
 _Avoid_: note writer, section saver, chapter saver
 
 **Voice rule**:
