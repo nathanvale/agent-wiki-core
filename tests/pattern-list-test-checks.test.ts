@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildPatternRules,
@@ -16,6 +16,7 @@ import {
   scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { root as repositoryRoot } from "./support/wiki.ts";
 
 const allRules = buildPatternRules(emptyPatternLists);
 const noContext: PatternScanContext = {
@@ -420,5 +421,36 @@ describe("pattern-list scope coverage", () => {
     ).toThrow(
       "promise-race already reads its covered entries from tests/support/elsewhere.ts, so the template-owned files it hits (tests/support/template-race.ts) cannot be listed beside them. Repair:",
     );
+  });
+
+  test("the promise-race and bun-sleep rules name tests/support/bounded-wait.ts, the bounded-wait owner that exists, and no other owner", () => {
+    const named = ["promise-race", "bun-sleep"].map((id) => {
+      const { rule, repair } = ruleOf(id);
+      return {
+        id,
+        namesBoundedWait: `${rule} ${repair}`.includes(
+          "tests/support/bounded-wait.ts",
+        ),
+        namesFixtureProcess: `${rule} ${repair}`.includes(
+          "tests/support/fixture-process.ts",
+        ),
+      };
+    });
+    expect({
+      named,
+      ownerExists: existsSync(
+        join(repositoryRoot, "tests/support/bounded-wait.ts"),
+      ),
+    }).toEqual({
+      named: [
+        {
+          id: "promise-race",
+          namesBoundedWait: true,
+          namesFixtureProcess: false,
+        },
+        { id: "bun-sleep", namesBoundedWait: true, namesFixtureProcess: false },
+      ],
+      ownerExists: true,
+    });
   });
 });

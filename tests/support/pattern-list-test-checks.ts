@@ -415,7 +415,7 @@ export function buildTestPatternRules(
       allowedEntries: lists.bunSleepPatternList,
       rule: "No file in tests/ reaches Bun.sleep or Bun.sleepSync, by member, alias, destructuring, computed member or the bun module.",
       repair:
-        "wait on the event the test is about (a ready file, a barrier or the process exit), bounded through the bounded-wait owner tests/support/fixture-process.ts.",
+        "wait on the event the test is about (a ready file, a barrier or the process exit), bounded through boundedWait in the bounded-wait owner tests/support/bounded-wait.ts.",
     },
     {
       id: "mock-module",
@@ -437,7 +437,7 @@ export function buildTestPatternRules(
       match: { kind: "file", findLines: findPromiseRaceLines },
       permanentEntries: lists.promiseRaceOwnerEntries,
       allowedEntries: lists.promiseRacePatternList,
-      rule: "Promise.race abandons the losing work without stopping it, so it lives only in the bounded-wait owner tests/support/fixture-process.ts, which stops the process group it raced.",
+      rule: "Promise.race abandons the losing work without stopping it, so it lives only in the bounded-wait owner tests/support/bounded-wait.ts, whose boundedWait clears its timer and names the limit when it runs out.",
       repair:
         "wait through the bounded-wait owner, or pass an AbortSignal into the work and await its settlement after the bound.",
     },
