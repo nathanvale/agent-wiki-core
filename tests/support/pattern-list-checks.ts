@@ -118,7 +118,12 @@ function importsBunProcess(statement: ts.ImportDeclaration): boolean {
   );
 }
 
-const processRunnerStarts = new Set<string>(["startChild", "runChildAndWait"]);
+const processRunnerStarts = new Set<string>([
+  "startChild",
+  "startChildSession",
+  "runChildAndWait",
+  "runWithOwnTools",
+]);
 
 function importsProcessRunnerStart(statement: ts.ImportDeclaration): boolean {
   if (

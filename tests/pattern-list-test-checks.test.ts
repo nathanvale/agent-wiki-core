@@ -11,6 +11,7 @@ import {
   type PatternScanContext,
 } from "./support/pattern-lists.ts";
 import {
+  coverTemplateOwnedHits,
   missingEntryProblems,
   scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
@@ -384,5 +385,40 @@ describe("pattern-list scope coverage", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("a template-owned file a rule hits is covered from public-surface.json, and a rule that already reads covered entries elsewhere refuses it rather than filing it there", () => {
+    const hit = "await Promise.race([a, b]);\n";
+    const input = {
+      fileContents: new Map([
+        ["tests/support/template-race.ts", hit],
+        ["tests/support/own-race.ts", hit],
+        ["tests/support/template-quiet.ts", "export {};\n"],
+      ]),
+      templatePaths: new Set([
+        "tests/support/template-race.ts",
+        "tests/support/template-quiet.ts",
+      ]),
+      context: noContext,
+    };
+    const covered = coverTemplateOwnedHits(ruleOf("promise-race"), input);
+    expect({
+      coveredEntries: covered.coveredEntries,
+      coveredSource: covered.coveredSource,
+    }).toEqual({
+      coveredEntries: ["tests/support/template-race.ts"],
+      coveredSource: "public-surface.json",
+    });
+    expect(() =>
+      coverTemplateOwnedHits(
+        {
+          ...ruleOf("promise-race"),
+          coveredSource: "tests/support/elsewhere.ts",
+        },
+        input,
+      ),
+    ).toThrow(
+      "promise-race already reads its covered entries from tests/support/elsewhere.ts, so the template-owned files it hits (tests/support/template-race.ts) cannot be listed beside them. Repair:",
+    );
   });
 });

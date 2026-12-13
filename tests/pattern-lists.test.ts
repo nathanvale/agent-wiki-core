@@ -3,7 +3,6 @@ import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import { gitTimeoutMilliseconds } from "./support/git-command.ts";
 import {
-  coverTemplateOwnedHits,
   currentEntryLines,
   listGrowthProblems,
   patternRuleProblems,
@@ -12,6 +11,7 @@ import {
 } from "./support/pattern-lists.ts";
 import type { PatternScanContext } from "./support/pattern-lists.ts";
 import {
+  coverTemplateOwnedHits,
   missingEntryProblems,
   type PatternScope,
   readScopeContents,

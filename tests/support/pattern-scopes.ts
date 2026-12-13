@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { byCodeUnit } from "./pattern-lists.ts";
-import type { PatternRule } from "./pattern-lists.ts";
+import { byCodeUnit, matchingLinesForRule } from "./pattern-lists.ts";
+import type { PatternRule, PatternScanContext } from "./pattern-lists.ts";
 
 export type PatternScope =
   | "src"
@@ -229,4 +229,34 @@ export function missingEntryProblems(
           `${rule.coveredSource ?? "tests/pattern-lists.test.ts"}:1 names covered entry "${entry}" for ${rule.id}, and no such file exists (a folder does not count). Rule: every covered entry names a file in the repository. Repair: update the entry to the file's new path.`,
       ),
   ]);
+}
+
+export function coverTemplateOwnedHits(
+  rule: PatternRule,
+  input: {
+    readonly fileContents: ReadonlyMap<string, string>;
+    readonly templatePaths: ReadonlySet<string>;
+    readonly context: PatternScanContext;
+  },
+): PatternRule {
+  const covered = [...input.fileContents]
+    .filter(
+      ([file, text]) =>
+        input.templatePaths.has(file) &&
+        !rule.permanentEntries.includes(file) &&
+        !rule.allowedEntries.includes(file) &&
+        matchingLinesForRule(rule, file, text, input.context).length > 0,
+    )
+    .map(([file]) => file);
+  if (covered.length === 0) return rule;
+  if (rule.coveredSource !== undefined) {
+    throw new Error(
+      `${rule.id} already reads its covered entries from ${rule.coveredSource}, so the template-owned files it hits (${covered.join(", ")}) cannot be listed beside them. Repair: fix the hit in the template, or give template-owned coverage its own list for ${rule.id} in tests/support/pattern-lists.ts.`,
+    );
+  }
+  return {
+    ...rule,
+    coveredEntries: [...(rule.coveredEntries ?? []), ...covered],
+    coveredSource: "public-surface.json",
+  };
 }

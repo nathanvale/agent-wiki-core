@@ -69,31 +69,6 @@ function matchingLineNumbers(text: string, pattern: RegExp): number[] {
     .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
 }
 
-export function coverTemplateOwnedHits(
-  rule: PatternRule,
-  input: {
-    readonly fileContents: ReadonlyMap<string, string>;
-    readonly templatePaths: ReadonlySet<string>;
-    readonly context: PatternScanContext;
-  },
-): PatternRule {
-  const covered = [...input.fileContents]
-    .filter(
-      ([file, text]) =>
-        input.templatePaths.has(file) &&
-        !rule.permanentEntries.includes(file) &&
-        !rule.allowedEntries.includes(file) &&
-        matchingLinesForRule(rule, file, text, input.context).length > 0,
-    )
-    .map(([file]) => file);
-  if (covered.length === 0) return rule;
-  return {
-    ...rule,
-    coveredEntries: [...(rule.coveredEntries ?? []), ...covered],
-    coveredSource: rule.coveredSource ?? "public-surface.json",
-  };
-}
-
 export function matchingLinesForRule(
   rule: PatternRule,
   file: string,
