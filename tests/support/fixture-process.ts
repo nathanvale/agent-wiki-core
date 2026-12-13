@@ -11,6 +11,7 @@ import {
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
 import { boundedWait } from "./bounded-wait.ts";
+import { signalGroup } from "./process-groups.ts";
 import { captureByteLimit, captureLimitMessage } from "./process-output.ts";
 import type { CappedText } from "./process-output.ts";
 
@@ -86,9 +87,7 @@ type PausedFixtureProcess = {
 const stopGraceMilliseconds = 1_000;
 const pipeCloseMilliseconds = 1_000;
 const forwardedTempNames = ["TMPDIR", "TMP", "TEMP", "STATE_TEST_DIR"] as const;
-// Platform: the group has no live process to signal. ESRCH: every member is
-// reaped. EPERM: macOS answers it when every member left is a zombie.
-const groupGoneCodes = new Set<unknown>(["ESRCH", "EPERM"]);
+const longestTimerMilliseconds = 2_147_483_647;
 
 export function minimalEnvironment(
   extraEnv: Readonly<Record<string, string>>,
@@ -103,11 +102,31 @@ export function minimalEnvironment(
   return { ...env, ...extraEnv };
 }
 
-function stopLeftoverGroup(pid: number): void {
+function holderOf(pid: number): PipeHolder {
   try {
-    process.kill(-pid, "SIGKILL");
+    process.kill(pid, 0);
+    return "child";
   } catch (error) {
-    if (!groupGoneCodes.has(Reflect.get(Object(error), "code"))) throw error;
+    if (Reflect.get(Object(error), "code") === "ESRCH") return "grandchild";
+    throw error;
+  }
+}
+
+function timerMilliseconds(milliseconds: number): number {
+  return Math.min(milliseconds, longestTimerMilliseconds);
+}
+
+async function settleWithin<T>(
+  events: [Promise<T>, ...Promise<T>[]],
+  input: { readonly limitMilliseconds: number; readonly what: string },
+): Promise<T> {
+  try {
+    return await boundedWait(events, input);
+  } catch (error) {
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)} Repair: the Process runner did not settle within its own stop ladder (time limit, stop grace, stream close); look for a process outside the child's group that holds its output open, read the child's stderr, then rerun the test.`,
+      { cause: error },
+    );
   }
 }
 
@@ -183,6 +202,7 @@ function fixtureProcessRunFrom(
     readonly label: string;
     readonly timeoutMilliseconds: number;
     readonly passedCap: ReadonlySet<StreamName>;
+    readonly holderAtLimit: PipeHolder | null;
   },
 ): FixtureProcessRun {
   if (finished.kind === "stream-error" && !input.passedCap.has(finished.stream))
@@ -201,7 +221,9 @@ function fixtureProcessRunFrom(
     label: input.label,
     timeout: ended.timedOut
       ? {
-          holder: signalCode === null ? "grandchild" : "child",
+          holder:
+            input.holderAtLimit ??
+            (signalCode === null ? "grandchild" : "child"),
           timeoutMilliseconds: input.timeoutMilliseconds,
         }
       : null,
@@ -230,6 +252,7 @@ export function captureProcess(
     label: input.label,
     timeoutMilliseconds,
     passedCap: new Set(),
+    holderAtLimit: null,
   });
 }
 
@@ -281,11 +304,15 @@ export function startProcess(input: ProcessCommand): RunningProcess {
     readonly reached: (text: string) => void;
   } | null = null;
   const stdin = new TransformStream<Uint8Array, Uint8Array>();
+  let holderAtLimit: PipeHolder | null = null;
+  const limitWatch = setTimeout(() => {
+    holderAtLimit = holderOf(child.pid);
+  }, timerMilliseconds(timeoutMilliseconds));
   const child = startChild(input.command, {
     cwd: input.cwd ?? root,
     env: input.env,
     input: stdin.readable,
-    limitMilliseconds: timeoutMilliseconds,
+    limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
     graceMilliseconds: stopGraceMilliseconds,
     streamCloseMilliseconds: pipeCloseMilliseconds,
     outputLimitBytes: captureByteLimit,
@@ -299,26 +326,28 @@ export function startProcess(input: ProcessCommand): RunningProcess {
     },
   });
   const finished = child.finished.then((ended) => {
-    stopLeftoverGroup(child.pid);
+    clearTimeout(limitWatch);
+    signalGroup(child.pid, "SIGKILL");
     return ended;
   });
-  const settleLimitMilliseconds =
-    timeoutMilliseconds + stopGraceMilliseconds + pipeCloseMilliseconds;
+  const settleLimitMilliseconds = timerMilliseconds(
+    timeoutMilliseconds + stopGraceMilliseconds + pipeCloseMilliseconds,
+  );
   const what = `${input.label} ending`;
   const stop = async (): Promise<void> => {
     child.stop();
-    await boundedWait([finished], {
+    await settleWithin([finished], {
       limitMilliseconds: settleLimitMilliseconds,
       what,
     });
   };
   const ending = async (): Promise<FixtureProcessRun> =>
     fixtureProcessRunFrom(
-      await boundedWait([finished], {
+      await settleWithin([finished], {
         limitMilliseconds: settleLimitMilliseconds,
         what,
       }),
-      { label: input.label, timeoutMilliseconds, passedCap },
+      { label: input.label, timeoutMilliseconds, passedCap, holderAtLimit },
     );
   return {
     untilStderr: async (barrier) => {
@@ -326,7 +355,7 @@ export function startProcess(input: ProcessCommand): RunningProcess {
       const reached = Promise.withResolvers<string>();
       barrierWatch = { barrier, reached: reached.resolve };
       try {
-        const outcome = await boundedWait<BarrierOutcome>(
+        const outcome = await settleWithin<BarrierOutcome>(
           [
             reached.promise.then((text) => ({ kind: "reached", text })),
             finished.then((ended) => ({ kind: "ended", ended })),
@@ -359,7 +388,7 @@ export function startProcess(input: ProcessCommand): RunningProcess {
             })(),
           ],
           {
-            limitMilliseconds: timeoutMilliseconds,
+            limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
             what: `${input.label} reading its input`,
           },
         );
