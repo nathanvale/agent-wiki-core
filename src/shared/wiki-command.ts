@@ -93,6 +93,34 @@ function mapReadRefusal(error: unknown): {
   throw error;
 }
 
+function resolveWikiRoot(
+  wikiRoot: string,
+  profile?: Pick<SurfaceProfile, "notes">,
+):
+  | { readonly ok: true; readonly wikiRoot: string }
+  | { readonly ok: false; readonly refusal: WikiRefusalBody } {
+  const resolvedRoot = resolve(wikiRoot);
+  const rootProblem = wikiRootRefusalFor(resolvedRoot, profile);
+  if (rootProblem !== null) {
+    return { ok: false, refusal: refused(rootProblem) };
+  }
+  return { ok: true, wikiRoot: resolvedRoot };
+}
+
+export async function withWikiRootAsync<T>(
+  wikiRoot: string,
+  read: (wikiRoot: string) => Promise<T>,
+  profile?: Pick<SurfaceProfile, "notes">,
+): Promise<WikiRootOutcome<T>> {
+  const resolved = resolveWikiRoot(wikiRoot, profile);
+  if (!resolved.ok) return resolved;
+  try {
+    return { ok: true, value: await read(resolved.wikiRoot) };
+  } catch (error) {
+    return mapReadRefusal(error);
+  }
+}
+
 export function withWikiRoot<T>(
   wikiRoot: string,
   read: (wikiRoot: string) => Promise<T>,
@@ -109,17 +137,12 @@ export function withWikiRoot(
   profile?: Pick<SurfaceProfile, "notes">,
 ): WikiRootOutcome<unknown> | Promise<WikiRootOutcome<unknown>> {
   const isAsync = read.constructor.name === "AsyncFunction";
-  const resolvedRoot = resolve(wikiRoot);
-  const rootProblem = wikiRootRefusalFor(resolvedRoot, profile);
-  if (rootProblem !== null) {
-    const failure: WikiRootOutcome<never> = {
-      ok: false,
-      refusal: refused(rootProblem),
-    };
-    return isAsync ? Promise.resolve(failure) : failure;
+  const resolved = resolveWikiRoot(wikiRoot, profile);
+  if (!resolved.ok) {
+    return isAsync ? Promise.resolve(resolved) : resolved;
   }
   try {
-    const result = read(resolvedRoot);
+    const result = read(resolved.wikiRoot);
     if (result instanceof Promise) {
       return Promise.resolve<unknown>(result).then(
         (value): WikiRootOutcome<unknown> => ({ ok: true, value }),

@@ -55,6 +55,14 @@ const avoidedPhrasesOracle: readonly string[] = [
   "row checksum",
   "row fingerprint",
   "row signature",
+  "chapter edit",
+  "chapter update",
+  "revision ticket",
+  "edit proposal",
+  "chapter snapshot",
+  "history row",
+  "pattern audit",
+  "pattern refresh",
 ];
 
 function readPrivacyAndRepairPage(): string {
@@ -168,6 +176,9 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "family check",
       "seal-broken",
       "seal-missing",
+      "chapter reopen",
+      "--from-edit",
+      "proposed reopen",
       "chapter apply --repair",
       "chapter apply --draft",
       "Row seal",
@@ -184,6 +195,8 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
 
     const requiredPatterns: readonly RegExp[] = [
       /never edit a note or weekly log directly/i,
+      /edited approved chapter[^\n.]*chapter reopen[^\n.]*--from-edit/i,
+      /missing approved chapter[^\n.]*chapter apply --repair/i,
       /chapter apply --repair[^\n.]*no `?--draft`?/i,
       /never-approved chapter[^\n.]*chapter apply --draft/i,
       /stops? and hands? off to the owner/i,
@@ -192,6 +205,9 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     for (const pattern of requiredPatterns) {
       expect(page).toMatch(pattern);
     }
+    expect(page).not.toMatch(
+      /edited approved chapter[^\n.]*chapter apply --repair/i,
+    );
     expect(page).not.toMatch(
       /chapter apply --repair[^\n.]*(?:takes|requires|uses)\s+(?:a\s+)?`?--draft`?/i,
     );

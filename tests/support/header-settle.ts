@@ -31,6 +31,7 @@ export const storeTables: readonly string[] = [
   "pending_publications",
   "receipts",
   "record_marks",
+  "reopen_requests",
   "retractions",
   "revisions",
 ];

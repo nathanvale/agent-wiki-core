@@ -161,9 +161,9 @@ _Avoid_: health report, status report, recovery list
 
 **Unfinished case**:
 A journal case of a changing command (a push, an erasure, a capture, a chapter
-apply, a weekly-log apply, a brief refresh, a note create or a note file) that
-never finished. The state report lists it with its next step; running the same
-command again closes most of them.
+apply, a chapter reopen, a weekly-log apply, a brief refresh, a note create or
+a note file) that never finished. The state report lists it with its next step;
+running the same command again closes most of them.
 _Avoid_: stuck job, open transaction, pending operation
 
 **Interrupted write**:

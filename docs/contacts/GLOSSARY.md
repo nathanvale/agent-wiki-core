@@ -54,3 +54,13 @@ _Avoid_: lookup result, answer (an answer is what a record search comes to)
 The read-only check of each contact source in a wiki through its contact
 adapter. It attaches and changes nothing.
 _Avoid_: contact sync, contact import
+
+## Names in code
+
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Contacts capability | `src/contacts/` | capability name `contacts` |
+| Contact adapter | `src/contacts/adapters/` | one file per adapter prefix; type `ContactAdapter` |
+| Resolution | inside `src/contacts/` | type `Resolution`: `found`, `missing`, `unavailable` |
+| Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes`; batch finding kind `contact-value` |
+| Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |

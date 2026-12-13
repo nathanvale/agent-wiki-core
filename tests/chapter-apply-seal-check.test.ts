@@ -48,7 +48,9 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(claimSealFindings[0]?.detail).toContain(
       `Chapter ${chapterKey} changed after approval`,
     );
-    expect(claimSealFindings[0]?.detail).toContain("--repair");
+    expect(claimSealFindings[0]?.detail).toContain(
+      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+    );
 
     const editedSummary = cleanNote.replace(
       "approved by Ada",
@@ -73,7 +75,9 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(summarySealFindings[0]?.detail).toContain(
       `Chapter ${chapterKey} changed after approval`,
     );
-    expect(summarySealFindings[0]?.detail).toContain("--repair");
+    expect(summarySealFindings[0]?.detail).toContain(
+      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+    );
 
     const editedStanding = cleanNote.replace(
       "Saturday morning at the allotment gate",
@@ -156,7 +160,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     ).toEqual([]);
   });
 
-  test("refuses at step 1 with seal-broken naming the chapter and --repair when an approved chapter's heading is hand-edited", async () => {
+  test("refuses at step 1 with seal-broken naming the chapter and chapter reopen --from-edit when an approved chapter's heading is hand-edited", async () => {
     const fixture = await setupCleanFirstChapterWiki({
       includeStandingFacts: true,
     });
@@ -192,7 +196,9 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(refused.envelope.message).toContain(
       `Chapter ${chapterKey} changed after approval`,
     );
-    expect(refused.envelope.message).toContain("--repair");
+    expect(refused.envelope.message).toContain(
+      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+    );
     const data = readObject(
       refused.envelope.result.data,
       "seal refusal data",
@@ -208,7 +214,9 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(first["detail"]).toContain(
       `Chapter ${chapterKey} changed after approval`,
     );
-    expect(first["detail"]).toContain("--repair");
+    expect(first["detail"]).toContain(
+      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+    );
 
     expect(readFileSync(fixture.notePath)).toEqual(noteBytesBefore);
     const storeAfter = readItemStore(storeSelectionIn(fixture.stateHome));

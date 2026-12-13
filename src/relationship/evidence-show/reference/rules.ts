@@ -1,21 +1,19 @@
 import { z } from "zod";
 import {
+  type ChapterKey,
+  parseChapterKey,
+} from "../../../shared/item-store/rules.ts";
+import {
   type EvidenceEntry,
   parseEvidenceEntry,
 } from "../../section/claim-evidence/rules.ts";
 
-const chapterKeyPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+export { type ChapterKey, parseChapterKey };
+
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 const claimChapterAddressPattern =
   /^claim (\d{4}-(?:0[1-9]|1[0-2])) ([1-9]\d*)$/;
 const claimBriefAddressPattern = /^brief ([1-9]\d*)$/;
-
-const chapterKeySchema = z
-  .string()
-  .regex(chapterKeyPattern)
-  .brand<"ChapterKey">();
-
-export type ChapterKey = z.infer<typeof chapterKeySchema>;
 
 const claimAddressSchema = z
   .string()
@@ -58,11 +56,6 @@ type EvidenceShowTarget =
 type EvidenceShowTargetOutcome =
   | { readonly ok: true; readonly target: EvidenceShowTarget }
   | { readonly ok: false; readonly message: string };
-
-export function parseChapterKey(raw: string): ChapterKey | null {
-  const parsed = chapterKeySchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
 
 function parseClaimAddress(raw: string): ParsedClaimAddress | null {
   const branded = claimAddressSchema.safeParse(raw);

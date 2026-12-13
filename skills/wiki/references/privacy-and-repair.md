@@ -10,7 +10,8 @@ Always run the repair the finding names. As an agent, never edit a note or weekl
 
 A **Sealed block** is a command-written block whose **Seal** (SHA-256 of its text as the note surface holds it) is stored in its **Block entry** inside the item store. When `family check` reports `seal-broken` or `seal-missing` on a note:
 
-- **Approved chapter**: run `chapter apply --repair` to restore the approved chapter from its **Block entry**. `chapter apply --repair` takes no `--draft` file.
+- **Edited approved chapter (`seal-broken`)**: run `chapter reopen --record <ID> --reference <yyyy-mm> --from-edit` to preserve the hand edit as a proposed reopen and restore the approved chapter from its **Block entry**.
+- **Missing approved chapter (`seal-missing`)**: run `chapter apply --repair` to restore the approved chapter from its **Block entry**. `chapter apply --repair` takes no `--draft` file.
 - **Never-approved chapter**: run `chapter apply --draft <path>` with a draft file holding the intended text.
 - **Other command-written block**: follow the finding's named repair. The wiki owner may restore what the command wrote, or remove the block and its markers by hand before re-running the route; an agent stops and hands off to the owner rather than editing the note directly.
 

@@ -3,6 +3,7 @@ import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type {
   BlockKey,
   PrivacyLevel,
+  PublishSectionOutcome,
   SectionAccess,
   SectionRead,
   SurfaceFault,
@@ -83,7 +84,24 @@ export function unchangedFaultAnswer(
   };
 }
 
-export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
+export function mapSurfaceFaultOutcome(fault: SurfaceFault):
+  | {
+      readonly kind: "erasure-pending";
+      readonly message: string;
+      readonly requestId: ErasureRequestId;
+    }
+  | { readonly kind: "below-floor"; readonly message: string }
+  | {
+      readonly kind: "unavailable";
+      readonly message: string;
+      readonly retryAfterMs: number | null;
+    }
+  | { readonly kind: "precondition"; readonly message: string }
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly fault: SurfaceFault;
+    } {
   const storeRefusal = storeRefusalFromFault(fault);
   if (storeRefusal !== null) {
     const mapped = storeReadRefusalAnswer(storeRefusal);
@@ -104,8 +122,20 @@ export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
   return {
     kind: "refused",
     message: surfaceRefusalMessage(fault),
-    data: { fault },
+    fault,
   };
+}
+
+export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
+  const mapped = mapSurfaceFaultOutcome(fault);
+  if (mapped.kind === "refused") {
+    return {
+      kind: "refused",
+      message: mapped.message,
+      data: { fault: mapped.fault },
+    };
+  }
+  return mapped;
 }
 
 type UnchangedApplyInput = {
@@ -123,6 +153,24 @@ type UnchangedApplyInput = {
   readonly findings?: readonly ViewFinding[];
   readonly options: ChapterApplyCommandOptions;
 };
+
+export function preparePendingSectionSettle(input: {
+  readonly access: SectionAccess;
+  readonly section: SectionRead;
+  readonly privacy: PrivacyLevel;
+  readonly commandIdentity: string;
+  readonly publishSection: ChapterApplyCommandOptions["publishSection"];
+}): PublishSectionOutcome | null {
+  if (input.section.pending === null) return null;
+  return input.publishSection(input.access, {
+    base: input.section,
+    edit: input.section.note.blocks.map((block) => ({ kind: "keep", block })),
+    headerFields: [],
+    fields: {},
+    privacy: input.privacy,
+    commandIdentity: input.commandIdentity,
+  });
+}
 
 export function unchangedApplyOutcome(
   input: UnchangedApplyInput,
@@ -143,7 +191,14 @@ export function unchangedApplyOutcome(
   const preservedHandEditedKeys =
     input.preservedHandEditedKeys ?? new Set<BlockKey>();
   const findings = input.findings ?? [];
-  if (section.pending === null) {
+  const published = preparePendingSectionSettle({
+    access,
+    section,
+    privacy,
+    commandIdentity: identity,
+    publishSection: options.publishSection,
+  });
+  if (published === null) {
     return {
       kind: "unchanged",
       mode,
@@ -157,14 +212,6 @@ export function unchangedApplyOutcome(
       findings,
     };
   }
-  const published = options.publishSection(access, {
-    base: section,
-    edit: section.note.blocks.map((block) => ({ kind: "keep", block })),
-    headerFields: [],
-    fields: {},
-    privacy,
-    commandIdentity: identity,
-  });
   if (published.kind === "refused") {
     return surfaceFaultOutcome(published.fault);
   }
