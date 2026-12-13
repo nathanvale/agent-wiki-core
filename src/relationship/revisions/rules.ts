@@ -79,6 +79,10 @@ function isDraftHeading(heading: string | null): boolean {
   );
 }
 
+function isApprovedHeading(heading: string | null): boolean {
+  return heading !== null && parseChapterTitle(heading).kind === "approved";
+}
+
 function parseApprovedEntry(
   input: StoredEntryCandidate,
 ): ApprovedBlockEntry | null {
@@ -108,6 +112,9 @@ function resolveFromMatchedEntries(
       headingFromText(matchedPair.entry.plainText) ??
       headingFromText(matchedPair.block.plain);
     if (isDraftHeading(heading)) return { ok: false, reason: "draft" };
+    if (!isApprovedHeading(heading)) {
+      return { ok: false, reason: "invalid-entry" };
+    }
     const entry = parseApprovedEntry(matchedPair.entry);
     if (entry === null) return { ok: false, reason: "invalid-entry" };
     const noteState: RevisionNoteBlockState =
@@ -120,8 +127,12 @@ function resolveFromMatchedEntries(
     (entry) => chapterKeyOf(entry.blockKey) === chapterKey,
   );
   if (missingEntry === undefined) return null;
-  if (isDraftHeading(headingFromText(missingEntry.plainText))) {
+  const missingHeading = headingFromText(missingEntry.plainText);
+  if (isDraftHeading(missingHeading)) {
     return { ok: false, reason: "draft" };
+  }
+  if (!isApprovedHeading(missingHeading)) {
+    return { ok: false, reason: "invalid-entry" };
   }
   const entry = parseApprovedEntry(missingEntry);
   if (entry === null) return { ok: false, reason: "invalid-entry" };

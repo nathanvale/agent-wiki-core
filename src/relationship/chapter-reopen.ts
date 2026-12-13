@@ -28,6 +28,8 @@ import {
   type ReopenActionPlan,
   type ReopenFailure,
   parseReopenInputs,
+  readNowIso,
+  reopenFailureAnswer,
   resolveStoreSelection,
 } from "./chapter-reopen/prepare.ts";
 import { prepareProposedReopen } from "./chapter-reopen/proposed.ts";
@@ -77,46 +79,6 @@ const dismissOption = {
 
 const reopenWriteEffect = "reopen-request.write";
 
-function failurePayload(failure: ReopenFailure) {
-  switch (failure.kind) {
-    case "erasure-pending":
-      return {
-        causeCode: "DOMAIN_INGESTION_ERASURE_PENDING" as const,
-        message: failure.message,
-        data: { requestId: failure.requestId },
-      };
-    case "below-floor":
-      return {
-        causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR" as const,
-        message: failure.message,
-        data: null,
-      };
-    case "precondition":
-      return {
-        causeCode:
-          "DOMAIN_PRECONDITION_UNMET" as const satisfies keyof typeof commonCauses,
-        message: failure.message,
-        data: null,
-      };
-    case "unavailable":
-      return {
-        causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE" as const,
-        message: failure.message,
-        data: { retryAfterMs: failure.retryAfterMs },
-      };
-    case "refused":
-      return {
-        causeCode: "DOMAIN_WIKI_WRITE_REFUSED" as const,
-        message: failure.message,
-        data: { fault: failure.fault },
-      };
-    default: {
-      const unhandled: never = failure;
-      return unhandled;
-    }
-  }
-}
-
 async function dispatchReopenAction(params: {
   readonly identity: string;
   readonly wikiRoot: string;
@@ -162,6 +124,15 @@ async function runReopenTransaction(params: {
   readonly options: ChapterReopenCommandOptions;
 }) {
   const { identity, wikiRoot, stateContext, input, options } = params;
+  const preflight = await dispatchReopenAction({
+    identity,
+    wikiRoot,
+    input,
+    options,
+  });
+  if (!preflight.ok) {
+    return { kind: "preflight-failed" as const, failure: preflight.failure };
+  }
   const holder: {
     preRecordFailure: ReopenFailure | null;
     plan: ReopenActionPlan | null;
@@ -195,22 +166,41 @@ async function runReopenTransaction(params: {
         holder.preRecordFailure = prepared.failure;
         return;
       }
+      const clock = readNowIso(options.calendar);
+      if (!clock.ok) {
+        holder.preRecordFailure = {
+          kind: "precondition",
+          message: clock.message,
+        };
+        return;
+      }
       holder.plan = prepared.plan;
       await transaction.record(
         reopenWriteEffect,
         async () => {
-          await prepared.plan.execute(operationId);
+          await prepared.plan.execute(operationId, clock.nowIso);
         },
         async () => prepared.plan.readBack(),
       );
     },
   );
   return {
+    kind: "transacted" as const,
     txOutcome,
     preRecordFailure: holder.preRecordFailure,
     plan: holder.plan,
   };
 }
+
+type TransactedReopenOutcome = Extract<
+  Awaited<ReturnType<typeof runReopenTransaction>>,
+  { readonly kind: "transacted" }
+>;
+
+type RanReopenProof = Extract<
+  TransactedReopenOutcome["txOutcome"],
+  { readonly kind: "ran" }
+>["proof"];
 
 type ReopenOutcomeClassification =
   | {
@@ -224,36 +214,62 @@ type ReopenOutcomeClassification =
         | "DOMAIN_WIKI_WRITE_UNAVAILABLE"
         | "DOMAIN_WIKI_WRITE_REFUSED";
       readonly message: string;
-      readonly data: ReturnType<typeof failurePayload>["data"] | null;
+      readonly data: ReturnType<typeof reopenFailureAnswer>["data"] | null;
     }
   | {
       readonly kind: "unconfirmed";
       readonly message: string;
-      readonly transaction: Extract<
-        Awaited<ReturnType<typeof runReopenTransaction>>["txOutcome"],
-        { readonly kind: "ran" }
-      >["proof"];
+      readonly transaction: RanReopenProof;
     }
   | {
       readonly kind: "completed";
       readonly message: string;
       readonly data: ReturnType<ReopenActionPlan["reply"]>["data"];
-      readonly transaction: Extract<
-        Awaited<ReturnType<typeof runReopenTransaction>>["txOutcome"],
-        { readonly kind: "ran" }
-      >["proof"];
+      readonly transaction: RanReopenProof;
     };
+
+function transactionRefusalMessage(
+  txOutcome: Exclude<
+    TransactedReopenOutcome["txOutcome"],
+    { readonly kind: "ran" }
+  >,
+): string {
+  if (txOutcome.kind === "unavailable") {
+    const reason = txOutcome.reason.trim();
+    const detail = txOutcome.detail?.trim() ?? "";
+    const label = reason.length > 0 ? reason : txOutcome.kind;
+    const lead =
+      detail.length > 0
+        ? `Chapter reopen refused (${label}): ${detail}`
+        : `Chapter reopen refused (${label})`;
+    const repair = txOutcome.repairAction?.trim() ?? "";
+    const repairText =
+      repair.length > 0 ? repair : "run state report and retry.";
+    const punctuated = lead.endsWith(".") ? lead : `${lead}.`;
+    return `${punctuated} Repair: ${repairText}`;
+  }
+  return `Chapter reopen refused (${txOutcome.kind}). Repair: run state report and retry.`;
+}
 
 function classifyReopenOutcome(
   outcome: Awaited<ReturnType<typeof runReopenTransaction>>,
 ): ReopenOutcomeClassification {
+  if (outcome.kind === "preflight-failed") {
+    const answer = reopenFailureAnswer(outcome.failure);
+    return {
+      kind: "no-effects",
+      causeCode: answer.causeCode,
+      message: answer.message,
+      data: answer.data,
+    };
+  }
   const { txOutcome, preRecordFailure, plan } = outcome;
   if (txOutcome.kind !== "ran") {
     const causeCode = wikiWriteCauseOf(txOutcome.kind);
     return {
       kind: "no-effects",
       causeCode,
-      message: `Chapter reopen refused (${txOutcome.kind}). Repair: run state report and retry.`,
+      message: transactionRefusalMessage(txOutcome),
       data:
         causeCode === "DOMAIN_WIKI_WRITE_UNAVAILABLE"
           ? { retryAfterMs: null }
@@ -262,12 +278,12 @@ function classifyReopenOutcome(
   }
   if (txOutcome.proof.transactionState === "unchanged") {
     if (preRecordFailure !== null) {
-      const payload = failurePayload(preRecordFailure);
+      const answer = reopenFailureAnswer(preRecordFailure);
       return {
         kind: "no-effects",
-        causeCode: payload.causeCode,
-        message: payload.message,
-        data: payload.data,
+        causeCode: answer.causeCode,
+        message: answer.message,
+        data: answer.data,
       };
     }
     return {
@@ -284,11 +300,12 @@ function classifyReopenOutcome(
     plan.failedAfterStart()
   ) {
     const storeRefusal = plan?.storeRefusal() ?? null;
+    const refusalMessage = storeRefusal?.message.trim() ?? "";
     return {
       kind: "unconfirmed",
       message:
-        storeRefusal !== null
-          ? storeRefusal.message
+        refusalMessage.length > 0
+          ? refusalMessage
           : "Chapter reopen started and did not confirm. Repair: run state report and run the same chapter reopen command again.",
       transaction: txOutcome.proof,
     };

@@ -1,4 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
+import type { commonCauses } from "agent-cli-kernel";
 import type {
   RecordId,
   SectionAccess,
@@ -75,7 +76,6 @@ export type ReopenFailure =
 export type ParsedReopenInput = {
   readonly recordId: RecordId;
   readonly chapterKey: ChapterKey;
-  readonly nowIso: IsoInstant;
   readonly mode:
     | { readonly kind: "because-file"; readonly reason: ReopenReason }
     | { readonly kind: "from-edit" }
@@ -85,6 +85,28 @@ export type ParsedReopenInput = {
 type ParseReopenInputOutcome =
   | { readonly ok: true; readonly input: ParsedReopenInput }
   | { readonly ok: false; readonly message: string };
+
+type ReadNowIsoOutcome =
+  | { readonly ok: true; readonly nowIso: IsoInstant }
+  | { readonly ok: false; readonly message: string };
+
+export function readNowIso(
+  calendar: Pick<DeclaredCalendar, "read">,
+): ReadNowIsoOutcome {
+  const clockOutcome = calendar.read();
+  if (!clockOutcome.ok) {
+    return { ok: false, message: clockOutcome.message };
+  }
+  const nowIso = parseIsoInstant(clockOutcome.instant.toISOString());
+  if (nowIso === null) {
+    return {
+      ok: false,
+      message:
+        "The wiki calendar did not return a valid ISO timestamp. Repair: check the wiki calendar and run chapter reopen again.",
+    };
+  }
+  return { ok: true, nowIso };
+}
 
 export function parseReopenInputs(params: {
   readonly rawRecordId: string;
@@ -108,22 +130,14 @@ export function parseReopenInputs(params: {
         "Chapter reference must be a yyyy-mm chapter key. Repair: pass --reference <yyyy-mm> and run chapter reopen again.",
     };
   }
-  const clockOutcome = params.options.calendar.read();
+  const clockOutcome = readNowIso(params.options.calendar);
   if (!clockOutcome.ok) {
-    return { ok: false, message: clockOutcome.message };
-  }
-  const nowIso = parseIsoInstant(clockOutcome.instant.toISOString());
-  if (nowIso === null) {
-    return {
-      ok: false,
-      message:
-        "The wiki calendar did not return a valid ISO timestamp. Repair: check the wiki calendar and run chapter reopen again.",
-    };
+    return clockOutcome;
   }
   if (params.mode.kind !== "because-file") {
     return {
       ok: true,
-      input: { recordId, chapterKey, nowIso, mode: params.mode },
+      input: { recordId, chapterKey, mode: params.mode },
     };
   }
   const rawPath = params.mode.path.trim();
@@ -160,7 +174,6 @@ export function parseReopenInputs(params: {
     input: {
       recordId,
       chapterKey,
-      nowIso,
       mode: { kind: "because-file", reason: reasonOutcome.reason },
     },
   };
@@ -170,13 +183,52 @@ export function mapSurfaceFault(fault: SurfaceFault): ReopenFailure {
   return mapSurfaceFaultOutcome(fault);
 }
 
+export function reopenFailureAnswer(failure: ReopenFailure) {
+  switch (failure.kind) {
+    case "erasure-pending":
+      return {
+        causeCode: "DOMAIN_INGESTION_ERASURE_PENDING" as const,
+        message: failure.message,
+        data: { requestId: failure.requestId },
+      };
+    case "below-floor":
+      return {
+        causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR" as const,
+        message: failure.message,
+        data: null,
+      };
+    case "precondition":
+      return {
+        causeCode:
+          "DOMAIN_PRECONDITION_UNMET" as const satisfies keyof typeof commonCauses,
+        message: failure.message,
+        data: null,
+      };
+    case "unavailable":
+      return {
+        causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE" as const,
+        message: failure.message,
+        data: { retryAfterMs: failure.retryAfterMs },
+      };
+    case "refused":
+      return {
+        causeCode: "DOMAIN_WIKI_WRITE_REFUSED" as const,
+        message: failure.message,
+        data: { fault: failure.fault },
+      };
+    default: {
+      const unhandled: never = failure;
+      return unhandled;
+    }
+  }
+}
+
+export type StoreReadRefusal = ReturnType<typeof storeReadRefusalAnswer>;
+
 export function captureStoreRefusal(
   refusal: StoreRefusalInfo,
-): StoreRefusalAnswer | null {
-  const mapped = storeReadRefusalAnswer(refusal);
-  return mapped.kind === "erasure-pending" || mapped.kind === "below-floor"
-    ? mapped
-    : null;
+): StoreReadRefusal {
+  return storeReadRefusalAnswer(refusal);
 }
 
 export function mapStoreRefusal(
@@ -255,14 +307,17 @@ function approvedChapterRefusalMessage(
 }
 
 export type ReopenActionPlan = {
-  readonly execute: (operationId: OperationId) => Promise<void>;
+  readonly execute: (
+    operationId: OperationId,
+    nowIso: IsoInstant,
+  ) => Promise<void>;
   readonly readBack: () => Promise<boolean>;
   readonly reply: () => {
     readonly message: string;
     readonly data: ChapterReopenData;
   };
   readonly failedAfterStart: () => boolean;
-  readonly storeRefusal: () => StoreRefusalAnswer | null;
+  readonly storeRefusal: () => StoreReadRefusal | null;
 };
 
 export type PrepareReopenOutcome =

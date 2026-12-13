@@ -1,10 +1,17 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   closeReopenRequest,
   openReopenRequest,
+  readReopenRequest,
   recordProposedReopenLines,
 } from "../src/shared/item-store/reopen-requests.ts";
 import {
@@ -97,6 +104,52 @@ function raiseStoreEpochFloor(storePath: string, floor: number): void {
   );
 }
 
+function openSampleReopen(
+  selection: ReturnType<typeof storeSelectionIn>,
+  chapterKey = chapterNov,
+) {
+  return openReopenRequest({
+    selection,
+    recordId: "person_ada",
+    chapterKey,
+    reason: validReason,
+    targetSeal: validSeal,
+    nowIso: validNow,
+    operationId: validOp,
+  });
+}
+
+function readMutatedReopenRow(mutateSql: string, value: string) {
+  const copy = copyFormatSevenStore();
+  expect(openSampleReopen(copy.selection).kind).toBe("ok");
+  const db = new Database(copy.storePath, { create: false, readwrite: true });
+  try {
+    db.query(mutateSql).run(value);
+  } finally {
+    db.close();
+  }
+  return readReopenRequest({
+    selection: copy.selection,
+    recordId: "person_ada",
+    chapterKey: chapterNov,
+  });
+}
+
+function reopenArgs(
+  fixture: { readonly wiki: string; readonly chapterKey: string },
+  extra: readonly string[],
+): readonly string[] {
+  return [
+    "--wiki",
+    fixture.wiki,
+    "--record",
+    "person_ada",
+    "--reference",
+    fixture.chapterKey,
+    ...extra,
+  ];
+}
+
 function stateHandleInjectingBeforeRecord(
   inject: () => void,
 ): (state: FixtureStateHandle) => FixtureStateHandle {
@@ -174,26 +227,9 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
     expect(readPragmaUserVersion(proposedCopy.storePath)).toBe(7);
 
     const openCopy = copyFormatSevenStore();
-    const openedFirst = openReopenRequest({
-      selection: openCopy.selection,
-      recordId: "person_ada",
-      chapterKey: chapterNov,
-      reason: validReason,
-      targetSeal: validSeal,
-      nowIso: validNow,
-      operationId: validOp,
-    });
-    expect(openedFirst.kind).toBe("ok");
+    expect(openSampleReopen(openCopy.selection).kind).toBe("ok");
     const openBytesBefore = readFileSync(openCopy.storePath);
-    const openOtherOutcome = openReopenRequest({
-      selection: openCopy.selection,
-      recordId: "person_ada",
-      chapterKey: chapterOct,
-      reason: validReason,
-      targetSeal: validSeal,
-      nowIso: validNow,
-      operationId: validOp,
-    });
+    const openOtherOutcome = openSampleReopen(openCopy.selection, chapterOct);
     expect(openOtherOutcome).toEqual({
       kind: "ok",
       value: {
@@ -210,16 +246,7 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
 
   test("reopen_requests_one_open_per_record rejects a second open row with SQLITE_CONSTRAINT_UNIQUE while allowing a second proposed row", () => {
     const copy = copyFormatSevenStore();
-    const opened = openReopenRequest({
-      selection: copy.selection,
-      recordId: "person_ada",
-      chapterKey: chapterNov,
-      reason: validReason,
-      targetSeal: validSeal,
-      nowIso: validNow,
-      operationId: validOp,
-    });
-    expect(opened.kind).toBe("ok");
+    expect(openSampleReopen(copy.selection).kind).toBe("ok");
 
     const db = new Database(copy.storePath, { create: false, readwrite: true });
     try {
@@ -263,16 +290,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
       "erasure-open.txt",
     );
     const openCli = createChapterApplyCli({ stateHome: openFixture.stateHome });
-    const openRefused = await runChapterReopenInProcess(openCli, [
-      "--wiki",
-      openFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      openFixture.chapterKey,
-      "--because-file",
-      reasonPath,
-    ]);
+    const openRefused = await runChapterReopenInProcess(
+      openCli,
+      reopenArgs(openFixture, ["--because-file", reasonPath]),
+    );
     expect(openRefused.exitCode, openRefused.envelope.message).toBe(3);
     expect(openRefused.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
@@ -290,27 +311,16 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
       "Open before floor bump.",
       "floor-dismiss.txt",
     );
-    const opened = await runChapterReopenInProcess(dismissCli, [
-      "--wiki",
-      dismissFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      dismissFixture.chapterKey,
-      "--because-file",
-      dismissReason,
-    ]);
+    const opened = await runChapterReopenInProcess(
+      dismissCli,
+      reopenArgs(dismissFixture, ["--because-file", dismissReason]),
+    );
     expect(opened.exitCode, opened.envelope.message).toBe(0);
     raiseStoreEpochFloor(dismissFixture.storePath, 99);
-    const dismissRefused = await runChapterReopenInProcess(dismissCli, [
-      "--wiki",
-      dismissFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      dismissFixture.chapterKey,
-      "--dismiss",
-    ]);
+    const dismissRefused = await runChapterReopenInProcess(
+      dismissCli,
+      reopenArgs(dismissFixture, ["--dismiss"]),
+    );
     expect(dismissRefused.exitCode, dismissRefused.envelope.message).toBe(3);
     expect(dismissRefused.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
@@ -330,15 +340,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
     const proposedCli = createChapterApplyCli({
       stateHome: proposedFixture.stateHome,
     });
-    const proposedRefused = await runChapterReopenInProcess(proposedCli, [
-      "--wiki",
-      proposedFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      proposedFixture.chapterKey,
-      "--from-edit",
-    ]);
+    const proposedRefused = await runChapterReopenInProcess(
+      proposedCli,
+      reopenArgs(proposedFixture, ["--from-edit"]),
+    );
     expect(proposedRefused.exitCode, proposedRefused.envelope.message).toBe(3);
     expect(proposedRefused.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
@@ -351,7 +356,7 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
     ).toBe(0);
   });
 
-  test("preserves store refusal detail safely as DOMAIN_WIKI_WRITE_UNCONFIRMED when erasure-pending or below-floor arrives after effect start", async () => {
+  test("preserves store refusal detail safely as DOMAIN_WIKI_WRITE_UNCONFIRMED when erasure-pending, below-floor, or store-error arrives after effect start", async () => {
     const openFixture = await setupApprovedChapterForReopen();
     const reasonPath = writeReasonFile(
       openFixture.wiki,
@@ -367,16 +372,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
         );
       }),
     });
-    const openRefused = await runChapterReopenInProcess(openCli, [
-      "--wiki",
-      openFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      openFixture.chapterKey,
-      "--because-file",
-      reasonPath,
-    ]);
+    const openRefused = await runChapterReopenInProcess(
+      openCli,
+      reopenArgs(openFixture, ["--because-file", reasonPath]),
+    );
     expect(openRefused.exitCode, openRefused.envelope.message).toBe(3);
     expect(openRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
@@ -394,16 +393,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
       "Open before raced floor bump.",
       "floor-race-dismiss.txt",
     );
-    const opened = await runChapterReopenInProcess(normalCli, [
-      "--wiki",
-      dismissFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      dismissFixture.chapterKey,
-      "--because-file",
-      dismissReason,
-    ]);
+    const opened = await runChapterReopenInProcess(
+      normalCli,
+      reopenArgs(dismissFixture, ["--because-file", dismissReason]),
+    );
     expect(opened.exitCode, opened.envelope.message).toBe(0);
     const dismissCli = createChapterApplyCli({
       stateHome: dismissFixture.stateHome,
@@ -411,15 +404,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
         raiseStoreEpochFloor(dismissFixture.storePath, 99);
       }),
     });
-    const dismissRefused = await runChapterReopenInProcess(dismissCli, [
-      "--wiki",
-      dismissFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      dismissFixture.chapterKey,
-      "--dismiss",
-    ]);
+    const dismissRefused = await runChapterReopenInProcess(
+      dismissCli,
+      reopenArgs(dismissFixture, ["--dismiss"]),
+    );
     expect(dismissRefused.exitCode, dismissRefused.envelope.message).toBe(3);
     expect(dismissRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
@@ -442,15 +430,10 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
         );
       }),
     });
-    const proposedRefused = await runChapterReopenInProcess(proposedCli, [
-      "--wiki",
-      proposedFixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      proposedFixture.chapterKey,
-      "--from-edit",
-    ]);
+    const proposedRefused = await runChapterReopenInProcess(
+      proposedCli,
+      reopenArgs(proposedFixture, ["--from-edit"]),
+    );
     expect(proposedRefused.exitCode, proposedRefused.envelope.message).toBe(3);
     expect(proposedRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
@@ -461,5 +444,53 @@ describe("reopen_requests direct SQLite rollback, partial unique index, and stor
     expect(
       Buffer.compare(readFileSync(proposedFixture.notePath), noteBytesBefore),
     ).toBe(0);
+
+    const readOnlyFixture = await setupApprovedChapterForReopen();
+    const readOnlyReason = writeReasonFile(
+      readOnlyFixture.wiki,
+      "Reason raced by read-only store.",
+      "readonly-race-open.txt",
+    );
+    const readOnlyCli = createChapterApplyCli({
+      stateHome: readOnlyFixture.stateHome,
+      stateHandle: stateHandleInjectingBeforeRecord(() => {
+        chmodSync(readOnlyFixture.storePath, 0o400);
+      }),
+    });
+    try {
+      const readOnlyRefused = await runChapterReopenInProcess(
+        readOnlyCli,
+        reopenArgs(readOnlyFixture, ["--because-file", readOnlyReason]),
+      );
+      expect(readOnlyRefused.exitCode, readOnlyRefused.envelope.message).toBe(
+        3,
+      );
+      expect(readOnlyRefused.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_UNCONFIRMED",
+      );
+      expect(readOnlyRefused.envelope.message).not.toContain(
+        "Chapter reopen started and did not confirm",
+      );
+    } finally {
+      chmodSync(readOnlyFixture.storePath, 0o600);
+    }
+  });
+
+  test("readReopenRequest fails closed on invalid ISO timestamps and over-limit stored proposed_lines while accepting valid offset timestamps", () => {
+    expect(parseIsoInstant("2026-05-02T10:00:00Z")).not.toBeNull();
+    expect(parseIsoInstant("2026-05-02T10:00:00.123+10:00")).not.toBeNull();
+    expect(parseIsoInstant("2026-99-99T99:99:99+99:99")).toBeNull();
+    expect(
+      readMutatedReopenRow(
+        "UPDATE reopen_requests SET opened_at = ? WHERE record_id = 'person_ada'",
+        "2026-99-99T99:99:99+99:99",
+      ),
+    ).toMatchObject({ kind: "refused", reason: "corrupt" });
+    expect(
+      readMutatedReopenRow(
+        "UPDATE reopen_requests SET proposed_lines = ? WHERE record_id = 'person_ada'",
+        "🌿".repeat(2001),
+      ),
+    ).toMatchObject({ kind: "refused", reason: "corrupt" });
   });
 });

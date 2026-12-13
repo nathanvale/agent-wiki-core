@@ -33,50 +33,102 @@ import {
 
 describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash state report, pending settle, and contention", () => {
   test(
-    "real-process plain output covers JSON data and leaks zero rejected secret bytes",
+    "real-process plain output covers parsed --json data including retained proposedLines and leaks zero rejected secret bytes",
     async () => {
-      const fixture = await setupApprovedChapterForReopen();
-      const reasonPath = writeReasonFile(
-        fixture.wiki,
-        "Plain output verification reason.\n",
-        "plain-reason.txt",
-      );
-      const env = reopenProcessEnv(fixture.stateHome);
-      const plainRun = await runFixtureCliProcess({
-        script: "consumer-cli.ts",
-        argv: [
-          "chapter",
-          "reopen",
+      const proposedLine = "Retained plain proposal line.";
+      const primeProposedFixture = async () => {
+        const fixture = await setupApprovedChapterForReopen();
+        const tampered = fixture.cleanNoteText.replace(
+          "\n\n^c-",
+          `\n> ${proposedLine}\n\n^c-`,
+        );
+        overwriteNoteFile(fixture.notePath, tampered);
+        const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
+        const proposed = await runChapterReopenInProcess(cli, [
           "--wiki",
           fixture.wiki,
           "--record",
           "person_ada",
           "--reference",
           fixture.chapterKey,
+          "--from-edit",
+        ]);
+        expect(proposed.exitCode, proposed.envelope.message).toBe(0);
+        return fixture;
+      };
+
+      const plainFixture = await primeProposedFixture();
+      const jsonFixture = await primeProposedFixture();
+      const reasonText = "Plain output verification reason.\n";
+      const plainReasonPath = writeReasonFile(
+        plainFixture.wiki,
+        reasonText,
+        "plain-reason.txt",
+      );
+      const jsonReasonPath = writeReasonFile(
+        jsonFixture.wiki,
+        reasonText,
+        "json-reason.txt",
+      );
+
+      const plainRun = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [
+          "chapter",
+          "reopen",
+          "--wiki",
+          plainFixture.wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          plainFixture.chapterKey,
           "--because-file",
-          reasonPath,
+          plainReasonPath,
         ],
-        env,
+        env: reopenProcessEnv(plainFixture.stateHome),
         timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       if (plainRun.kind !== "exited") {
-        throw new Error(`Expected exited process, got ${plainRun.kind}`);
+        throw new Error(`Expected exited plain process, got ${plainRun.kind}`);
       }
       expect(plainRun.exitCode, plainRun.stderr).toBe(0);
-      expectPlainCovers(
-        {
-          status: "opened",
-          record: "person_ada",
-          chapterKey: fixture.chapterKey,
-          reason: "Plain output verification reason.",
-          proposedLines: [],
-        },
-        plainRun.stdout,
-        { context: "chapter reopen --because-file plain" },
+      expect(plainRun.stderr).toBe("");
+
+      const jsonRun = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [
+          "chapter",
+          "reopen",
+          "--wiki",
+          jsonFixture.wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          jsonFixture.chapterKey,
+          "--because-file",
+          jsonReasonPath,
+          "--json",
+        ],
+        env: reopenProcessEnv(jsonFixture.stateHome),
+        timeoutMilliseconds: commandTimeoutMilliseconds,
+      });
+      if (jsonRun.kind !== "exited") {
+        throw new Error(`Expected exited json process, got ${jsonRun.kind}`);
+      }
+      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+
+      const jsonData = parseEnvelopeData(
+        jsonRun.stdout,
+        "chapter reopen --because-file --json",
       );
+      expect(jsonData["proposedLines"]).toEqual([proposedLine]);
+      expect(plainRun.stdout).toContain(proposedLine);
+      expectPlainCovers(jsonData, plainRun.stdout, {
+        context: "chapter reopen --because-file plain",
+      });
 
       const secretSentinel = "SECRET_PHONE_LEAK_7741";
-      const badPath = join(fixture.wiki, "bad-plain.txt");
+      const badPath = join(plainFixture.wiki, "bad-plain.txt");
       writeFileSync(badPath, `Call ${fictionalPhone} ${secretSentinel}`);
       const badRun = await runFixtureCliProcess({
         script: "consumer-cli.ts",
@@ -84,15 +136,15 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
           "chapter",
           "reopen",
           "--wiki",
-          fixture.wiki,
+          plainFixture.wiki,
           "--record",
           "person_ada",
           "--reference",
-          fixture.chapterKey,
+          plainFixture.chapterKey,
           "--because-file",
           badPath,
         ],
-        env,
+        env: reopenProcessEnv(plainFixture.stateHome),
         timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       if (badRun.kind !== "exited") {
@@ -104,7 +156,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
         fictionalPhone,
       ]);
     },
-    testTimeoutForCommands(3),
+    testTimeoutForCommands(4),
   );
 
   test("--from-edit runs preflight before recordProposedReopenLines so preflight refusal leaves reopen_requests empty", async () => {

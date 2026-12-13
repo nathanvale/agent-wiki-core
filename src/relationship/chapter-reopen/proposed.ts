@@ -20,7 +20,6 @@ import {
   reopenProposedLinesLimit,
 } from "../../shared/item-store/reopen-requests/rules.ts";
 import type { ChapterKey } from "../../shared/item-store/rules.ts";
-import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import { sealOfBlock } from "../../shared/section-seals.ts";
 import {
   archetypeFieldMapOf,
@@ -41,6 +40,7 @@ import {
   type ParsedReopenInput,
   type PrepareReopenOutcome,
   type ReopenActionPlan,
+  type StoreReadRefusal,
   captureStoreRefusal,
   mapSurfaceFault,
   readExistingReopenRequest,
@@ -119,11 +119,11 @@ async function prepareSealedFromEdit(params: {
   return {
     ok: true,
     plan: {
-      execute: async (operationId) => {
+      execute: async (operationId, nowIso) => {
         if (settlePublication === null) return;
         const committed = await settlePublication.commit({
           operationId,
-          writtenAt: input.nowIso,
+          writtenAt: nowIso,
         });
         if (committed.kind !== "written" && committed.kind !== "unchanged") {
           commitFailed = true;
@@ -200,13 +200,13 @@ function buildProposedReopenPlan(params: {
     options,
   } = params;
   let writeFailed = false;
-  let storeRefusal: StoreRefusalAnswer | null = null;
+  let storeRefusal: StoreReadRefusal | null = null;
   let storedState: "proposed" | "open" =
     existingRequest?.state === "open" ? "open" : "proposed";
   let storedLines: readonly string[] = nonEmptyAdded ?? [];
 
   return {
-    execute: async (operationId) => {
+    execute: async (operationId, nowIso) => {
       if (nonEmptyAdded !== null) {
         const recorded = recordProposedReopenLines({
           selection,
@@ -214,7 +214,7 @@ function buildProposedReopenPlan(params: {
           chapterKey: input.chapterKey,
           lines: nonEmptyAdded,
           targetSeal: entry.seal,
-          nowIso: input.nowIso,
+          nowIso,
           operationId,
         });
         if (recorded.kind === "refused") {
@@ -231,7 +231,7 @@ function buildProposedReopenPlan(params: {
       }
       const committed = await publication.commit({
         operationId,
-        writtenAt: input.nowIso,
+        writtenAt: nowIso,
       });
       if (committed.kind !== "written" && committed.kind !== "unchanged") {
         writeFailed = true;

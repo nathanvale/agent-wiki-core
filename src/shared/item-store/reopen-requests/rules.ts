@@ -21,8 +21,6 @@ export function hasControlOrLineEnd(value: string): boolean {
   }
   return false;
 }
-const isoInstantPattern =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const reopenReasonSchema = z
   .string()
@@ -54,10 +52,7 @@ const operationIdSchema = z.string().min(1).brand<"OperationId">();
 
 export type OperationId = z.infer<typeof operationIdSchema>;
 
-const isoInstantSchema = z
-  .string()
-  .regex(isoInstantPattern)
-  .brand<"IsoInstant">();
+const isoInstantSchema = z.iso.datetime({ offset: true }).brand<"IsoInstant">();
 
 export type IsoInstant = z.infer<typeof isoInstantSchema>;
 
@@ -177,6 +172,7 @@ function parseStoredProposedLines(
   raw: string,
 ): readonly ProposedReopenLine[] | null {
   if (raw === "") return [];
+  if ([...raw].length > reopenProposedLinesLimit) return null;
   const lines: ProposedReopenLine[] = [];
   for (const part of raw.split("\n")) {
     const parsed = parseProposedReopenLine(part);

@@ -9,12 +9,12 @@ import type {
   ReopenReason,
   ReopenRequest,
 } from "../../shared/item-store/reopen-requests/rules.ts";
-import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import {
   type ChapterReopenCommandOptions,
   type ParsedReopenInput,
   type PrepareReopenOutcome,
   type ReopenActionPlan,
+  type StoreReadRefusal,
   captureStoreRefusal,
   mapStoreRefusal,
   readExistingReopenRequest,
@@ -153,21 +153,21 @@ export async function prepareOpenReopen(params: {
   }
 
   let writeFailed = false;
-  let storeRefusal: StoreRefusalAnswer | null = null;
+  let storeRefusal: StoreReadRefusal | null = null;
   let outcomeStatus: "opened" | "unchanged" = "opened";
   let resultProposedLines: readonly string[] =
     existingRequest?.state === "proposed" ? existingRequest.proposedLines : [];
   return {
     ok: true,
     plan: {
-      execute: (operationId) => {
+      execute: (operationId, nowIso) => {
         const written = openReopenRequest({
           selection,
           recordId: input.recordId,
           chapterKey: input.chapterKey,
           reason,
           targetSeal: loaded.entry.seal,
-          nowIso: input.nowIso,
+          nowIso,
           operationId,
         });
         if (written.kind === "refused") {
@@ -254,17 +254,17 @@ export function prepareCloseReopen(params: {
   }
 
   let writeFailed = false;
-  let storeRefusal: StoreRefusalAnswer | null = null;
+  let storeRefusal: StoreReadRefusal | null = null;
   let status: "dismissed" | "unchanged" = "dismissed";
   return {
     ok: true,
     plan: {
-      execute: (operationId) => {
+      execute: (operationId, nowIso) => {
         const closed = closeReopenRequest({
           selection,
           recordId: input.recordId,
           chapterKey: input.chapterKey,
-          nowIso: input.nowIso,
+          nowIso,
           operationId,
         });
         if (closed.kind === "refused") {

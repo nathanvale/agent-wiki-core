@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   createChapterApplyCli,
   overwriteNoteFile,
@@ -15,6 +16,7 @@ import {
   writeReasonFile,
 } from "./support/chapter-reopen.ts";
 import { runFixtureCliProcess } from "./support/fixture-process.ts";
+import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import {
   commandTimeoutMilliseconds,
   testTimeoutForCommands,
@@ -273,4 +275,167 @@ describe("spec W AC 2 & AC 8: SIGKILL crash-and-retry convergence across all cha
     },
     testTimeoutForCommands(5),
   );
+
+  test(
+    "refused --dismiss for another chapter does not supersede an interrupted --from-edit unresolved case",
+    async () => {
+      const fixture = await setupApprovedChapterForReopen();
+      const crashedLine = "Crashed edit preserved past refused dismiss.";
+      const tampered = fixture.cleanNoteText.replace(
+        "\n\n^c-",
+        `\n> ${crashedLine}\n\n^c-`,
+      );
+      overwriteNoteFile(fixture.notePath, tampered);
+
+      const fromEditArgv = [
+        "chapter",
+        "reopen",
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        fixture.chapterKey,
+        "--from-edit",
+      ];
+      const crash = await runFixtureCliProcess({
+        script: "crash-consumer-cli.ts",
+        argv: fromEditArgv,
+        env: reopenProcessEnv(fixture.stateHome, {
+          FIXTURE_CRASH_AT: "after-rename",
+        }),
+        timeoutMilliseconds: commandTimeoutMilliseconds,
+      });
+      expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
+
+      const otherChapterKey =
+        fixture.chapterKey === "2024-01" ? "2024-02" : "2024-01";
+      const refusedDismiss = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [
+          "chapter",
+          "reopen",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          otherChapterKey,
+          "--dismiss",
+          "--json",
+        ],
+        env: reopenProcessEnv(fixture.stateHome),
+        timeoutMilliseconds: commandTimeoutMilliseconds,
+      });
+      if (refusedDismiss.kind !== "exited") {
+        throw new Error(
+          `Expected exited refused dismiss, got ${refusedDismiss.kind}`,
+        );
+      }
+      expect(refusedDismiss.exitCode, refusedDismiss.stderr).toBe(3);
+      expect(refusedDismiss.stdout).toContain("DOMAIN_PRECONDITION_UNMET");
+
+      await assertUnfinishedReopenInStateReport(fixture);
+
+      const retryData = await runReopenJsonRetry(
+        fixture.stateHome,
+        fromEditArgv,
+        "from-edit settle after refused dismiss",
+      );
+      expect(retryData["status"]).toBe("unchanged");
+      expect(readRawReopenRows(fixture.storePath)).toHaveLength(1);
+      expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
+        crashedLine,
+      );
+      expect(readPendingPublicationsCount(fixture.storePath)).toBe(0);
+      expect(
+        Buffer.compare(readFileSync(fixture.notePath), fixture.cleanNoteBytes),
+      ).toBe(0);
+    },
+    testTimeoutForCommands(6),
+  );
+
+  test("samples calendar clock inside the serialized transaction and preserves state-addon unavailable detail and repairAction", async () => {
+    const fixture = await setupApprovedChapterForReopen();
+    const reasonPath = writeReasonFile(
+      fixture.wiki,
+      "Clock sampled inside lock.",
+      "clock-in-lock.txt",
+    );
+    let currentIso = "2026-05-02T10:00:00.000Z";
+    const clockCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: fixture.stateHome },
+      ingestion: true,
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        clock: () => new Date(currentIso),
+      },
+      stateHandle: (state) => ({
+        descriptor: state.descriptor,
+        report: state.report,
+        history: state.history,
+        transaction: (context, declaration, work) => {
+          currentIso = "2026-05-02T10:05:00.000Z";
+          return state.transaction(context, declaration, work);
+        },
+      }),
+    });
+    const opened = await runChapterReopenInProcess(clockCli, [
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      fixture.chapterKey,
+      "--because-file",
+      reasonPath,
+    ]);
+    expect(opened.exitCode, opened.envelope.message).toBe(0);
+    expect(readRawReopenRows(fixture.storePath)[0]?.opened_at).toBe(
+      "2026-05-02T10:05:00.000Z",
+    );
+
+    const unavailableCli = createChapterApplyCli({
+      stateHome: fixture.stateHome,
+      stateHandle: (state) => ({
+        descriptor: state.descriptor,
+        report: state.report,
+        history: state.history,
+        transaction: async (context, declaration) => {
+          const real = await state.transaction(context, declaration, () =>
+            Promise.resolve(),
+          );
+          return {
+            kind: "unavailable",
+            reason: "supersede-filesystem-unsupported",
+            detail: "os linux, mock filesystem unsupported",
+            repairAction: "Move the state folder to a local disk.",
+            proof: real.proof,
+          };
+        },
+      }),
+    });
+    const refused = await runChapterReopenInProcess(unavailableCli, [
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      fixture.chapterKey,
+      "--dismiss",
+    ]);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
+    expect(refused.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_UNAVAILABLE",
+    );
+    expect(refused.envelope.message).toContain(
+      "supersede-filesystem-unsupported",
+    );
+    expect(refused.envelope.message).toContain(
+      "os linux, mock filesystem unsupported",
+    );
+    expect(refused.envelope.message).toContain(
+      "Move the state folder to a local disk.",
+    );
+  });
 });

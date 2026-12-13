@@ -7,28 +7,45 @@ import {
 } from "./support/chapter-apply.ts";
 import {
   readRawReopenRows,
+  reopenProcessEnv,
   runChapterReopenInProcess,
   setupApprovedChapterForReopen,
   writeReasonFile,
 } from "./support/chapter-reopen.ts";
 import { runFixtureCliProcess } from "./support/fixture-process.ts";
 import { fictionalPhone } from "./support/ingestion.ts";
+import { expectNoLeak } from "./support/output-checks.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
+
+function reopenArgs(
+  wiki: string,
+  reference: string,
+  extra: readonly string[],
+): readonly string[] {
+  return [
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada",
+    "--reference",
+    reference,
+    ...extra,
+  ];
+}
 
 describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, unattended, and plain", () => {
   test("refuses missing mode option and passes exact boundary reasons (200 non-BMP code points, trailing newline, 4096 bytes)", async () => {
     const fixture = await setupApprovedChapterForReopen();
     const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
 
-    const noMode = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-    ]);
+    const noMode = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, fixture.chapterKey, []),
+    );
     expect(noMode.exitCode, noMode.envelope.message).toBe(3);
     expect(noMode.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(noMode.envelope.result.data).toBeNull();
@@ -39,30 +56,22 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
       `${exact200NonBmp}\n`,
       "reason-200.txt",
     );
-    const opened200 = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reason200Path,
-    ]);
+    const opened200 = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, fixture.chapterKey, [
+        "--because-file",
+        reason200Path,
+      ]),
+    );
     expect(opened200.exitCode, opened200.envelope.message).toBe(0);
     expect(readRawReopenRows(fixture.storePath)[0]?.reason).toBe(
       exact200NonBmp,
     );
 
-    const dismissed = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--dismiss",
-    ]);
+    const dismissed = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, fixture.chapterKey, ["--dismiss"]),
+    );
     expect(dismissed.exitCode, dismissed.envelope.message).toBe(0);
 
     const exact4096 = `${" ".repeat(4096 - 12)}Valid reason`;
@@ -72,16 +81,13 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
       exact4096,
       "reason-4096.txt",
     );
-    const opened4096 = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reason4096Path,
-    ]);
+    const opened4096 = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, fixture.chapterKey, [
+        "--because-file",
+        reason4096Path,
+      ]),
+    );
     expect(opened4096.exitCode, opened4096.envelope.message).toBe(0);
   });
 
@@ -236,16 +242,10 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
       "valid-reason.txt",
     );
 
-    const unknown = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      "2024-01",
-      "--because-file",
-      reasonPath,
-    ]);
+    const unknown = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, "2024-01", ["--because-file", reasonPath]),
+    );
     expect(unknown.exitCode, unknown.envelope.message).toBe(3);
     expect(unknown.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
 
@@ -258,31 +258,19 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
 
     const handKeptNote = `${prefix}\n### 2025-10 October · Hand kept\n\nManual chapter text.\n\n${suffix}`;
     overwriteNoteFile(fixture.notePath, handKeptNote);
-    const handKept = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      "2025-10",
-      "--because-file",
-      reasonPath,
-    ]);
+    const handKept = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, "2025-10", ["--because-file", reasonPath]),
+    );
     expect(handKept.exitCode, handKept.envelope.message).toBe(3);
     expect(handKept.envelope.message).toContain("hand-kept");
 
     const draftNote = `${prefix}\n### 2025-12 December · draft, closes 1 Jan\n\nDraft text.\n\n${suffix}`;
     overwriteNoteFile(fixture.notePath, draftNote);
-    const draft = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      "2025-12",
-      "--because-file",
-      reasonPath,
-    ]);
+    const draft = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, "2025-12", ["--because-file", reasonPath]),
+    );
     expect(draft.exitCode, draft.envelope.message).toBe(3);
     expect(draft.envelope.message).toContain("draft");
 
@@ -301,16 +289,10 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
     } finally {
       db.close();
     }
-    const folded = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      "2025-09",
-      "--because-file",
-      reasonPath,
-    ]);
+    const folded = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, "2025-09", ["--because-file", reasonPath]),
+    );
     expect(folded.exitCode, folded.envelope.message).toBe(3);
     expect(folded.envelope.message).toContain("folded");
 
@@ -319,16 +301,13 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
       "approved by Adb",
     );
     overwriteNoteFile(fixture.notePath, brokenNote);
-    const broken = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reasonPath,
-    ]);
+    const broken = await runChapterReopenInProcess(
+      cli,
+      reopenArgs(fixture.wiki, fixture.chapterKey, [
+        "--because-file",
+        reasonPath,
+      ]),
+    );
     expect(broken.exitCode, broken.envelope.message).toBe(3);
     expect(broken.envelope.message).toContain("--from-edit");
     overwriteNoteFile(fixture.notePath, fixture.cleanNoteText);
@@ -364,19 +343,22 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
         dbPending.close();
       }
 
-      const pendingRefusal = await runChapterReopenInProcess(cli, [
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--reference",
-        fixture.chapterKey,
-        "--because-file",
-        reasonPath,
-      ]);
+      const pendingRefusal = await runChapterReopenInProcess(
+        cli,
+        reopenArgs(fixture.wiki, fixture.chapterKey, [
+          "--because-file",
+          reasonPath,
+        ]),
+      );
       expect(pendingRefusal.exitCode, pendingRefusal.envelope.message).toBe(3);
       expect(pendingRefusal.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
+      );
+      expect(pendingRefusal.envelope.message).toContain(
+        'An earlier write to "Relationship"',
+      );
+      expect(pendingRefusal.envelope.message).toContain(
+        "run the same command again to settle it",
       );
 
       const dbClear = new Database(fixture.storePath, {
@@ -389,44 +371,37 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
         dbClear.close();
       }
 
-      const opened = await runChapterReopenInProcess(cli, [
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--reference",
-        fixture.chapterKey,
-        "--because-file",
-        reasonPath,
-      ]);
+      const opened = await runChapterReopenInProcess(
+        cli,
+        reopenArgs(fixture.wiki, fixture.chapterKey, [
+          "--because-file",
+          reasonPath,
+        ]),
+      );
       expect(opened.exitCode, opened.envelope.message).toBe(0);
 
-      const diffReason = await runChapterReopenInProcess(cli, [
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--reference",
-        fixture.chapterKey,
-        "--because-file",
-        otherReasonPath,
-      ]);
+      const diffReason = await runChapterReopenInProcess(
+        cli,
+        reopenArgs(fixture.wiki, fixture.chapterKey, [
+          "--because-file",
+          otherReasonPath,
+        ]),
+      );
       expect(diffReason.exitCode, diffReason.envelope.message).toBe(3);
       expect(diffReason.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
+      expect(diffReason.envelope.message).toContain("different reason");
+      expect(diffReason.envelope.message).toContain("--dismiss");
 
-      const unattendedFlag = await runChapterReopenInProcess(cli, [
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--reference",
-        fixture.chapterKey,
-        "--because-file",
-        reasonPath,
-        "--unattended",
-      ]);
+      const unattendedFlag = await runChapterReopenInProcess(
+        cli,
+        reopenArgs(fixture.wiki, fixture.chapterKey, [
+          "--because-file",
+          reasonPath,
+          "--unattended",
+        ]),
+      );
       expect(unattendedFlag.exitCode, unattendedFlag.envelope.message).toBe(3);
       expect(unattendedFlag.envelope.result.causeCode).toBe(
         "DOMAIN_OWNER_REQUIRED",
@@ -438,22 +413,12 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
         argv: [
           "chapter",
           "reopen",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--reference",
-          fixture.chapterKey,
-          "--dismiss",
-          "--json",
+          ...reopenArgs(fixture.wiki, fixture.chapterKey, [
+            "--dismiss",
+            "--json",
+          ]),
         ],
-        env: {
-          XDG_STATE_HOME: fixture.stateHome,
-          FIXTURE_WIKI_INGESTION: "on",
-          FIXTURE_WIKI_RELATIONSHIP: "on",
-          FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
-          WIKI_UNATTENDED: "1",
-        },
+        env: reopenProcessEnv(fixture.stateHome, { WIKI_UNATTENDED: "1" }),
       });
       expect(
         unattendedDismiss.kind,
@@ -464,5 +429,60 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
       expect(unattendedDismiss.stdout).toContain("DOMAIN_OWNER_REQUIRED");
     },
     testTimeoutForCommands(2),
+  );
+
+  test(
+    "real-process refusals leak zero email, quoted-run, or label-word reason bytes on stdout or stderr",
+    async () => {
+      const fixture = await setupApprovedChapterForReopen();
+      const env = reopenProcessEnv(fixture.stateHome);
+      const cases = [
+        {
+          name: "email",
+          content: "Contact ada.secret@example.test SENTINEL_EMAIL_4419",
+          secrets: ["ada.secret@example.test", "SENTINEL_EMAIL_4419"],
+        },
+        {
+          name: "quote-run",
+          content:
+            'Quoted "alpha beta gamma delta" SENTINEL_QUOTE_5520 in reason',
+          secrets: ["alpha beta gamma delta", "SENTINEL_QUOTE_5520"],
+        },
+        {
+          name: "label-word",
+          content: "Marked as flaky SENTINEL_LABEL_6631 in reason",
+          secrets: ["flaky", "SENTINEL_LABEL_6631"],
+        },
+      ] as const;
+
+      for (const item of cases) {
+        const path = writeReasonFile(
+          fixture.wiki,
+          item.content,
+          `real-leak-${item.name}.txt`,
+        );
+        const run = await runFixtureCliProcess({
+          script: "consumer-cli.ts",
+          argv: [
+            "chapter",
+            "reopen",
+            ...reopenArgs(fixture.wiki, fixture.chapterKey, [
+              "--because-file",
+              path,
+            ]),
+          ],
+          env,
+          timeoutMilliseconds: commandTimeoutMilliseconds,
+        });
+        if (run.kind !== "exited") {
+          throw new Error(`Expected exited ${item.name}, got ${run.kind}`);
+        }
+        expect(run.exitCode, `${item.name}: ${run.stderr}`).toBe(3);
+        expectNoLeak(`${run.stdout}${run.stderr}`, item.secrets, {
+          context: `real-process ${item.name}`,
+        });
+      }
+    },
+    testTimeoutForCommands(4),
   );
 });

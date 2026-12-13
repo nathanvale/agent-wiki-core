@@ -5,6 +5,13 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wikiCoreFor } from "agent-wiki-core/commands";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import {
+  type ObservedBlock,
+  type SectionRead,
+  nativeBlockHandle,
+  surfaceRevision,
+} from "../src/note-surface/rules.ts";
+import { resolveApprovedChapterForRevision } from "../src/relationship/revisions/rules.ts";
 import { readReopenRequest } from "../src/shared/item-store/reopen-requests.ts";
 import { parseChapterKey } from "../src/shared/item-store/rules.ts";
 import { createChapterApplyCli } from "./support/chapter-apply.ts";
@@ -381,5 +388,75 @@ describe("spec W AC 1 & AC 2: chapter reopen surface, v7 upgrade, open, and dism
     expect(
       Buffer.compare(readFileSync(fixture.notePath), fixture.cleanNoteBytes),
     ).toBe(0);
+  });
+
+  test("resolveApprovedChapterForRevision returns invalid-entry for malformed non-draft headings in both matched and missing branches", () => {
+    const chapterKey = parseChapterKey("2025-11");
+    if (chapterKey === null) throw new Error("Expected valid chapterKey");
+    const seal =
+      "v1:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const section: SectionRead = {
+      note: {
+        recordId: "person_ada",
+        section: "Relationship",
+        revision: surfaceRevision(),
+        location: { label: "wiki/people/ada-mercer.md", href: null },
+        context: { title: "Ada Mercer", headerFields: {}, headings: [] },
+        blocks: [],
+        findings: [],
+      },
+      entries: new Map(),
+      leftNote: [],
+      pending: null,
+    };
+    const malformedPlain = "### 2025-11 November · lowercase title\n\nBody.";
+    const block: ObservedBlock = {
+      key: "2025-11 November",
+      plain: malformedPlain,
+      sealedText: malformedPlain,
+      appearance: { kind: "plain" },
+      handle: nativeBlockHandle(),
+      adapterKey: null,
+    };
+    const matchedMalformed = resolveApprovedChapterForRevision({
+      section,
+      chapterKey,
+      sealOf: () => seal,
+      matched: {
+        matched: [
+          {
+            block,
+            entry: {
+              blockKey: "2025-11 November",
+              seal,
+              version: 1,
+              fields: "approved 2025-12-01",
+              plainText: malformedPlain,
+            },
+          },
+        ],
+        missing: [],
+      },
+    });
+    expect(matchedMalformed).toEqual({ ok: false, reason: "invalid-entry" });
+
+    const missingMalformed = resolveApprovedChapterForRevision({
+      section,
+      chapterKey,
+      sealOf: () => seal,
+      matched: {
+        matched: [],
+        missing: [
+          {
+            blockKey: "2025-11 November",
+            seal,
+            version: 1,
+            fields: "approved 2025-12-01",
+            plainText: "### 2025-11 November\n\nMissing moment separator.",
+          },
+        ],
+      },
+    });
+    expect(missingMalformed).toEqual({ ok: false, reason: "invalid-entry" });
   });
 });
