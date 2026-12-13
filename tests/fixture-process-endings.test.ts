@@ -125,3 +125,45 @@ describe("a start that cannot spawn its child", () => {
     testTimeoutForCommands(1),
   );
 });
+
+describe("a paused child's stderr is read whole up to its barrier", () => {
+  test(
+    "a character split across two writes reads back whole, so a barrier that holds it is reached",
+    async () => {
+      const running = startProcess(
+        shellCommand(
+          "printf '\\303' >&2; sleep 0.2; printf '\\251 paused\\n' >&2; read line",
+          10_000,
+        ),
+      );
+      try {
+        expect(await running.untilStderr("é paused")).toBe("é paused\n");
+      } finally {
+        await running.stop();
+      }
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "a barrier whose last byte is exactly the 1,000,000th is reached with all 1,000,000 bytes",
+    async () => {
+      const running = startProcess(
+        shellCommand(
+          "head -c 999994 /dev/zero | tr '\\0' a >&2; printf paused >&2; read line",
+          10_000,
+        ),
+      );
+      try {
+        const text = await running.untilStderr("paused");
+        expect({
+          bytes: text.length,
+          endsWithBarrier: text.endsWith("paused"),
+        }).toEqual({ bytes: 1_000_000, endsWithBarrier: true });
+      } finally {
+        await running.stop();
+      }
+    },
+    testTimeoutForCommands(1),
+  );
+});
