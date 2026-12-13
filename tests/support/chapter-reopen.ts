@@ -2,6 +2,7 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { expect } from "bun:test";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import {
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
@@ -234,6 +235,32 @@ export async function assertUnfinishedReopenInStateReport(
   } finally {
     chmodSync(fixture.storePath, 0o600);
   }
+}
+
+export function stateHandleInjectingBeforeRecord(
+  inject: () => void,
+): (state: FixtureStateHandle) => FixtureStateHandle {
+  return (state) => ({
+    ...state,
+    transaction: (context, declaration, work) =>
+      state.transaction(context, declaration, (transaction, published) =>
+        work(
+          {
+            ...transaction,
+            record: (effect, operation, readBack) =>
+              transaction.record(
+                effect,
+                async (recorded) => {
+                  inject();
+                  return await operation(recorded);
+                },
+                readBack,
+              ),
+          },
+          published,
+        ),
+      ),
+  });
 }
 
 export function attendedEnvironment(): Readonly<

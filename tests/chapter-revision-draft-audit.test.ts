@@ -237,6 +237,9 @@ describe("Spec I chapter plan --draft --revise audit", () => {
     expect(res.kind).toBe("envelope");
     if (res.kind !== "envelope") return;
     expect(res.exitCode, res.envelope.message).toBe(3);
+    expect(res.envelope.message).toContain(
+      `chapter reopen --record person_ada --reference ${first.stems.chapterKey} --because-file <path>`,
+    );
   });
 
   test("passes a clean revision draft with a changed moment title keeping the chapter key", async () => {
@@ -339,7 +342,10 @@ describe("Spec I chapter plan --draft --revise audit", () => {
         summaryLine: `${fixture.summaryStem} · approved by Ada`,
       }),
     ]);
-    expect(summaryWithoutTail.kinds).toContain("summary-differs");
+    expect(summaryWithoutTail.kinds).toEqual([
+      "summary-mismatch",
+      "summary-differs",
+    ]);
 
     const yesterdayTail = fixture.provenanceRevisionTail.replace(
       revisionDay,
@@ -413,8 +419,10 @@ describe("Spec I chapter plan --draft --revise audit", () => {
           'Revised because: She seemed stubborn and said "we should definitely meet soon".',
       }),
     ]);
-    expect(labelInReason.kinds).toContain("label-word");
-    expect(labelInReason.kinds).toContain("quote-run");
-    expect(labelInReason.kinds).toContain("revision-reason");
+    expect(labelInReason.kinds).toEqual([
+      "quote-run",
+      "label-word",
+      "revision-reason",
+    ]);
   });
 });

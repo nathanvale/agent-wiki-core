@@ -48,7 +48,7 @@ export function parseLogRowsProvenance(
   }
   const throughId = parseLogRowId(matched[2]);
   if (throughId === null) return { kind: "refused", refusal: "through-id" };
-  if (!Number.isSafeInteger(logRowNumberOf(throughId))) {
+  if (logRowNumberOf(throughId) === null) {
     return { kind: "refused", refusal: "unsafe-through-id" };
   }
   return {
@@ -97,7 +97,10 @@ export function logRowsProvenanceFor(input: {
       inWindow += 1;
     }
     const rowNumber = logRowNumberOf(row.id);
-    if (highestId === null || rowNumber > highestNumber) {
+    if (
+      rowNumber !== null &&
+      (highestId === null || rowNumber > highestNumber)
+    ) {
       highestId = row.id;
       highestNumber = rowNumber;
     }

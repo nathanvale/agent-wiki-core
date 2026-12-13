@@ -22,7 +22,7 @@ import {
   nextTimeDueDatePlaceholder,
   openRowsFor,
 } from "../weekly-log/open-rows/rules.ts";
-import { type WeeklyLogRow, logRowNumberOf } from "../weekly-log/rules.ts";
+import { type WeeklyLogRow, logRowIdOrder } from "../weekly-log/rules.ts";
 import {
   formatBriefText,
   formatComingUpCell,
@@ -190,8 +190,7 @@ function matchPlanRowForDay(
     if (
       best === null ||
       priority < best.priority ||
-      (priority === best.priority &&
-        logRowNumberOf(row.id) > logRowNumberOf(best.row.id))
+      (priority === best.priority && logRowIdOrder(row.id, best.row.id) > 0)
     ) {
       best = { row, priority };
     }
@@ -217,7 +216,7 @@ function pickRowForCue(input: {
       if (leftDue !== null && rightDue !== null && leftDue !== rightDue) {
         return textOrder(leftDue, rightDue);
       }
-      return logRowNumberOf(right.id) - logRowNumberOf(left.id);
+      return logRowIdOrder(right.id, left.id);
     })[0] ?? null
   );
 }

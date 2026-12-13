@@ -11,6 +11,7 @@ import {
   type WeeklyLogFileKey,
   parseLocalDay,
 } from "../../shared/local-day/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 import type {
   ArchetypeKindName,
   ArchetypeName,
@@ -84,10 +85,19 @@ export function parseLogRowId(value: unknown): LogRowId | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function logRowNumberOf(id: LogRowId): LogRowNumber {
-  return (
-    parseLogRowNumber(Number.parseInt(id.slice(1), 10)) ?? initialLogRowNumber
-  );
+export function logRowNumberOf(id: LogRowId): LogRowNumber | null {
+  return parseLogRowNumber(Number(id.slice(1)));
+}
+
+export function logRowIdOrder(left: LogRowId, right: LogRowId): number {
+  const leftNumber = logRowNumberOf(left);
+  const rightNumber = logRowNumberOf(right);
+  if (leftNumber !== null && rightNumber !== null) {
+    return leftNumber - rightNumber;
+  }
+  if (leftNumber !== null) return -1;
+  if (rightNumber !== null) return 1;
+  return left.length - right.length || textOrder(left, right);
 }
 
 export function maxLogRowNumberOf(
@@ -96,7 +106,7 @@ export function maxLogRowNumberOf(
   let maxRow = initialLogRowNumber;
   for (const row of rows) {
     const num = logRowNumberOf(row.id);
-    if (num > maxRow) maxRow = num;
+    if (num !== null && num > maxRow) maxRow = num;
   }
   return maxRow;
 }

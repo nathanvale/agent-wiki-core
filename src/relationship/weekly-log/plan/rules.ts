@@ -31,6 +31,7 @@ import {
   type LogKind,
   type LogRowId,
   type WeeklyLogRow,
+  logRowIdOrder,
   logRowNumberOf,
   parseCountedRowTotal,
 } from "../rules.ts";
@@ -94,7 +95,7 @@ function latestRowForRecord(
   let latestNumber = 0;
   for (const row of rows) {
     const rowNumber = logRowNumberOf(row.id);
-    if (latest === null || rowNumber > latestNumber) {
+    if (rowNumber !== null && (latest === null || rowNumber > latestNumber)) {
       latest = row;
       latestNumber = rowNumber;
     }
@@ -201,6 +202,7 @@ function comingUpCandidateForRow(
 ): ComingUpCandidate | null {
   if (row.kind.kind === "core" && row.kind.name === "suggestion") return null;
   const rowNumber = logRowNumberOf(row.id);
+  if (rowNumber === null) return null;
   if (row.kind.kind === "core" && row.kind.name === "next-time") {
     if (!input.openRowIds.has(row.id)) return null;
     const dueDate = nextTimeDueDate({
@@ -284,9 +286,7 @@ function danglingRowsFor(
           entry.kind === "locator" && !heldSourceLocators.has(entry.raw),
       ),
     )
-    .toSorted(
-      (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
-    )
+    .toSorted((left, right) => logRowIdOrder(left.id, right.id))
     .map((row) => row.id);
   return { count: ids.length, ids };
 }

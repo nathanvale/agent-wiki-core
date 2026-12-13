@@ -71,8 +71,9 @@ function parseRowIdCell(input: {
 } {
   const { rawId, path, line, state } = input;
   const parsedId = parseLogRowId(rawId);
+  const rowNumber = parsedId === null ? null : logRowNumberOf(parsedId);
   const expectedId = `L${String(state.expectedNextIdNumber)}`;
-  if (parsedId === null) {
+  if (parsedId === null || rowNumber === null) {
     state.expectedNextIdNumber += 1;
     return {
       id: null,
@@ -87,7 +88,6 @@ function parseRowIdCell(input: {
       ],
     };
   }
-  const rowNumber = logRowNumberOf(parsedId);
   if (state.seenIdNumbers.has(rowNumber)) {
     return {
       id: parsedId,
@@ -281,9 +281,11 @@ export function seedWeeklyLogParseState(
   let highestIdNumber = 0;
   for (const row of existingRows) {
     const rowNumber = logRowNumberOf(row.id);
-    if (rowNumber > highestIdNumber) highestIdNumber = rowNumber;
+    if (rowNumber !== null) {
+      if (rowNumber > highestIdNumber) highestIdNumber = rowNumber;
+      seenIdNumbers.add(rowNumber);
+    }
     seenRowsById.set(row.id, row.record);
-    seenIdNumbers.add(rowNumber);
   }
   return {
     sealCell,

@@ -20,6 +20,7 @@ import { chapterKeyOf } from "../../section/title/rules.ts";
 import {
   type LogRowId,
   type WeeklyLogRow,
+  logRowIdOrder,
   logRowNumberOf,
 } from "../../weekly-log/rules.ts";
 import {
@@ -142,7 +143,9 @@ function isRowBeforeOrAtRevision(input: {
   readonly revision: RevisedChapterReference;
 }): boolean {
   if (input.revision.revisedAfterLogRow !== null) {
-    return logRowNumberOf(input.rowId) <= input.revision.revisedAfterLogRow;
+    const rowNumber = logRowNumberOf(input.rowId);
+    if (rowNumber === null) return false;
+    return rowNumber <= input.revision.revisedAfterLogRow;
   }
   return input.rowDate < input.revision.revisedDate;
 }
@@ -274,7 +277,7 @@ function invalidatedConfirmedRowsFor(input: {
       (left, right) =>
         textOrder(left.revisedChapterKey, right.revisedChapterKey) ||
         textOrder(left.patternKind, right.patternKind) ||
-        logRowNumberOf(left.rowId) - logRowNumberOf(right.rowId),
+        logRowIdOrder(left.rowId, right.rowId),
     ),
     invalidatedByRowId,
   };

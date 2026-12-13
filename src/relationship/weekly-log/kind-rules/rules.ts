@@ -85,7 +85,14 @@ function doneRefFindings(
   const currentNumber = logRowNumberOf(row.id);
   for (const refId of row.refs) {
     const target = rowsById.get(refId);
-    if (target === undefined || logRowNumberOf(target.id) >= currentNumber) {
+    const targetNumber =
+      target === undefined ? null : logRowNumberOf(target.id);
+    if (
+      target === undefined ||
+      currentNumber === null ||
+      targetNumber === null ||
+      targetNumber >= currentNumber
+    ) {
       findings.push({
         path: row.file,
         line: row.line,

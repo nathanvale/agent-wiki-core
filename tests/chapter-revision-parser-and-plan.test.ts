@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import {
-  type BlockEntry,
-  type ObservedBlock,
-  type SectionRead,
-  nativeBlockHandle,
-  surfaceRevision,
-} from "../src/note-surface/rules.ts";
 import { relationshipRulesFor } from "../src/relationship/rules.ts";
 import { parseChapterProvenance } from "../src/relationship/section/provenance/rules.ts";
 import { parseSummaryLine } from "../src/relationship/section/summary-line/rules.ts";
@@ -21,7 +13,11 @@ import {
   setupApprovedChapterForReopen,
   writeReasonFile,
 } from "./support/chapter-reopen.ts";
-import { chapterPlanPlainOmitFields } from "./support/chapter-revision.ts";
+import {
+  chapterPlanPlainOmitFields,
+  independentSealOfNoteBlock,
+  sectionForChapter,
+} from "./support/chapter-revision.ts";
 import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
 import { readObject } from "./support/json.ts";
 import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
@@ -42,74 +38,6 @@ const baseProvenanceStem = [
   `evidence basis v2:sha256:${"b".repeat(64)}`,
   "claim evidence 1: chat:1",
 ].join("; ");
-
-function independentSealOfNoteBlock(noteText: string): string {
-  const lines = noteText.split("\n");
-  const start = lines.findIndex((line) => line.startsWith("> [!success]- "));
-  if (start < 0) throw new Error("Expected approved chapter callout");
-  let end = start;
-  while (end + 1 < lines.length && (lines[end + 1] ?? "").startsWith(">")) {
-    end += 1;
-  }
-  if ((lines[end + 1] ?? "") === "" && (lines[end + 2] ?? "").startsWith("^")) {
-    end += 2;
-  }
-  const sealedText = lines.slice(start, end + 1).join("\n");
-  const digest = createHash("sha256").update(sealedText, "utf8").digest("hex");
-  return `v1:sha256:${digest}`;
-}
-
-function sectionForChapter(input: {
-  readonly heading: string;
-  readonly summaryLine: string;
-  readonly afterSummaryLines?: readonly string[];
-  readonly claims?: readonly string[];
-  readonly provenanceFields: string;
-  readonly version?: number;
-}): SectionRead {
-  const plain = [
-    `### ${input.heading}`,
-    input.summaryLine,
-    ...(input.afterSummaryLines ?? []),
-    "",
-    ...(input.claims ?? ["- Observed: Met for coffee in Lisbon."]),
-  ].join("\n");
-  const blockKey = input.heading.split(" · ")[0] ?? input.heading;
-  const seal = `v1:sha256:${createHash("sha256").update(plain, "utf8").digest("hex")}`;
-  const block: ObservedBlock = {
-    key: blockKey,
-    plain,
-    sealedText: plain,
-    appearance: { kind: "plain" },
-    handle: nativeBlockHandle(),
-    adapterKey: null,
-  };
-  const entry: BlockEntry = {
-    seal,
-    fields: input.provenanceFields,
-    writtenAt: "2026-06-10T12:00:00Z",
-    route: "chapter apply",
-    version: input.version ?? 2,
-  };
-  return {
-    note: {
-      recordId: "person_ada",
-      section: "Relationship",
-      location: { label: "people/ada.md", href: null },
-      revision: surfaceRevision(),
-      context: {
-        title: "Ada Mercer",
-        headerFields: { family: "person", record_id: "person_ada" },
-        headings: [{ name: "Relationship", hasContent: true }],
-      },
-      blocks: [block],
-      findings: [],
-    },
-    entries: new Map([[blockKey, entry]]),
-    leftNote: [],
-    pending: null,
-  };
-}
 
 describe("chapter revision parser and Spec C rules", () => {
   test("parses valid revised summary line, provenance tail, and keeps block key on moment title change", () => {
@@ -308,6 +236,73 @@ describe("chapter plan --revise <yyyy-mm>", () => {
     expect(res.envelope.message).toContain(
       `chapter reopen --record person_ada --reference ${fixture.chapterKey} --because-file <path>`,
     );
+  });
+
+  test("does not block --revise when the next chapter is not yet due", async () => {
+    const fixture = await setupApprovedChapterForReopen();
+    const reasonPath = writeReasonFile(fixture.wiki, revisionReason);
+    const opened = await runChapterReopenInProcess(fixture.applyFixture.cli, [
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      fixture.chapterKey,
+      "--because-file",
+      reasonPath,
+    ]);
+    expect(opened.exitCode, opened.envelope.message).toBe(0);
+
+    const midMonthCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: fixture.stateHome },
+      ingestion: true,
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        chapterLength: "monthly",
+        clock: () => new Date("2025-12-15T12:00:00Z"),
+      },
+    });
+    const nextPlan = await midMonthCli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(nextPlan.kind).toBe("envelope");
+    if (nextPlan.kind !== "envelope") return;
+    expect(nextPlan.exitCode, nextPlan.envelope.message).toBe(0);
+    const nextData = readObject(
+      nextPlan.envelope.result.data,
+      "nextPlanNotDue",
+      (value) => value,
+    );
+    expect(nextData["chapterKey"]).toBe("2025-12");
+    expect(nextData["due"]).toBe(false);
+    expect(nextData["dueOn"]).toBe("2026-01-01");
+
+    const revisePlan = await midMonthCli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--revise",
+      fixture.chapterKey,
+    ]);
+    expect(revisePlan.kind).toBe("envelope");
+    if (revisePlan.kind !== "envelope") return;
+    expect(revisePlan.exitCode, revisePlan.envelope.message).toBe(0);
+    const reviseData = readObject(
+      revisePlan.envelope.result.data,
+      "revisePlanNotDue",
+      (value) => value,
+    );
+    expect(reviseData["chapterKey"]).toBe("2025-11");
+    expect(reviseData["due"]).toBe(true);
+    expect(reviseData["summaryRevisionTail"]).toBe(" · revised 15 Dec 2025");
   });
 
   test(

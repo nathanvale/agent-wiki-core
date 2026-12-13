@@ -28,7 +28,7 @@ import {
   type LogKind,
   type LogRowId,
   type WeeklyLogRow,
-  logRowNumberOf,
+  logRowIdOrder,
 } from "../rules.ts";
 
 export const checkInQuestions = [
@@ -325,9 +325,7 @@ function weekRowsForRecord(input: {
 }): readonly CheckInWeekRow[] {
   return input.visibleRows
     .filter((row) => dayInRange(row.date, input.weekStart, input.weekEnd))
-    .toSorted(
-      (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
-    )
+    .toSorted((left, right) => logRowIdOrder(left.id, right.id))
     .map((row) => ({
       id: row.id,
       date: row.date,

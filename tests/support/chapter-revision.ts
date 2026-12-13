@@ -1,6 +1,13 @@
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import {
+  type BlockEntry,
+  type ObservedBlock,
+  type SectionRead,
+  nativeBlockHandle,
+  surfaceRevision,
+} from "../../src/note-surface/rules.ts";
 
 export const chapterPlanPlainOmitFields = [
   "due",
@@ -49,6 +56,74 @@ function wrapApprovedCallout(
     ...plainLines.map((line) => (line === "" ? ">" : `> ${line}`)),
   ].join("\n");
   return `${quoted}\n\n${blockId}`;
+}
+
+export function independentSealOfNoteBlock(noteText: string): string {
+  const lines = noteText.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("> [!success]- "));
+  if (start < 0) throw new Error("Expected approved chapter callout");
+  let end = start;
+  while (end + 1 < lines.length && (lines[end + 1] ?? "").startsWith(">")) {
+    end += 1;
+  }
+  if ((lines[end + 1] ?? "") === "" && (lines[end + 2] ?? "").startsWith("^")) {
+    end += 2;
+  }
+  const sealedText = lines.slice(start, end + 1).join("\n");
+  const digest = createHash("sha256").update(sealedText, "utf8").digest("hex");
+  return `v1:sha256:${digest}`;
+}
+
+export function sectionForChapter(input: {
+  readonly heading: string;
+  readonly summaryLine: string;
+  readonly afterSummaryLines?: readonly string[];
+  readonly claims?: readonly string[];
+  readonly provenanceFields: string;
+  readonly version?: number;
+}): SectionRead {
+  const plain = [
+    `### ${input.heading}`,
+    input.summaryLine,
+    ...(input.afterSummaryLines ?? []),
+    "",
+    ...(input.claims ?? ["- Observed: Met for coffee in Lisbon."]),
+  ].join("\n");
+  const blockKey = input.heading.split(" · ")[0] ?? input.heading;
+  const seal = `v1:sha256:${createHash("sha256").update(plain, "utf8").digest("hex")}`;
+  const block: ObservedBlock = {
+    key: blockKey,
+    plain,
+    sealedText: plain,
+    appearance: { kind: "plain" },
+    handle: nativeBlockHandle(),
+    adapterKey: null,
+  };
+  const entry: BlockEntry = {
+    seal,
+    fields: input.provenanceFields,
+    writtenAt: "2026-06-10T12:00:00Z",
+    route: "chapter apply",
+    version: input.version ?? 2,
+  };
+  return {
+    note: {
+      recordId: "person_ada",
+      section: "Relationship",
+      location: { label: "people/ada.md", href: null },
+      revision: surfaceRevision(),
+      context: {
+        title: "Ada Mercer",
+        headerFields: { family: "person", record_id: "person_ada" },
+        headings: [{ name: "Relationship", hasContent: true }],
+      },
+      blocks: [block],
+      findings: [],
+    },
+    entries: new Map([[blockKey, entry]]),
+    leftNote: [],
+    pending: null,
+  };
 }
 
 export function seedRevisedChapterAndClosedRequest(input: {
