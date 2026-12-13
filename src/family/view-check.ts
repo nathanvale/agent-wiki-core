@@ -171,9 +171,17 @@ function rowsThroughStateOf(
       : { kind: "missing" };
   }
   const maxNumber = logRowNumberOf(state.logRow.id);
+  if (maxNumber === null) {
+    return context.weeklyLogReadState === "invalid"
+      ? { kind: "skip" }
+      : { kind: "missing" };
+  }
   return {
     kind: "rows",
-    rows: context.allRows.filter((row) => logRowNumberOf(row.id) <= maxNumber),
+    rows: context.allRows.filter((row) => {
+      const rowNumber = logRowNumberOf(row.id);
+      return rowNumber !== null && rowNumber <= maxNumber;
+    }),
   };
 }
 

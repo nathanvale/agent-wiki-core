@@ -15,6 +15,7 @@ export function itemShapeFindings(
   switch (item.kind) {
     case "blockquote":
     case "draft-line":
+    case "revision-reason":
       return [];
     case "fenced-block":
       return [
@@ -62,6 +63,10 @@ export function itemShapeFindings(
       ];
     case "draft-line-invalid":
       return [{ kind: "shape-draft-line", detail: item.detail, itemIndex }];
+    case "revision-reason-invalid":
+      return [
+        { kind: "shape-revision-reason", detail: item.detail, itemIndex },
+      ];
     case "brief-line": {
       const findings: ShapeFinding[] = [];
       if (!item.cueValid) {

@@ -21,7 +21,7 @@ import {
   type LogRowId,
   type WeeklyLogEvidenceEntry,
   type WeeklyLogRow,
-  logRowNumberOf,
+  logRowIdOrder,
 } from "../../weekly-log/rules.ts";
 
 const detectorSpanIdSchema = z.string().min(1).brand<"DetectorSpanId">();
@@ -395,10 +395,7 @@ export function latestPatternDecisionByKind(input: {
     });
     if (outcome.kind !== "decided") continue;
     const existing = byKind.get(outcome.logKind);
-    if (
-      existing === undefined ||
-      logRowNumberOf(row.id) > logRowNumberOf(existing.rowId)
-    ) {
+    if (existing === undefined || logRowIdOrder(row.id, existing.rowId) > 0) {
       byKind.set(outcome.logKind, {
         decision,
         rowId: row.id,

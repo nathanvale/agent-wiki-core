@@ -6,6 +6,7 @@ import type {
   RecordId,
   SectionRead,
 } from "../../note-surface/rules.ts";
+import type { ReopenRequest } from "../../shared/item-store/reopen-requests/rules.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
@@ -56,6 +57,10 @@ import {
   projectLogRowsByPrivacy,
   withheldRowSummaries,
 } from "../privacy/rules.ts";
+import {
+  type ReconfirmationItem,
+  reconfirmationItemsFor,
+} from "../revisions/reconfirmation/rules.ts";
 import { logRowsProvenanceFor } from "../section/provenance/log-rows/rules.ts";
 import {
   formatProvenanceStem,
@@ -77,6 +82,7 @@ import {
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
+import type { ChapterPlanRevisionContext } from "./revision/rules.ts";
 import {
   type ChapterPlanWindow,
   type DanglingLocatorChapter,
@@ -106,6 +112,7 @@ type ArchetypeChapterPlanOutputs = {
 type ChapterPlanProjection = {
   readonly today: string;
   readonly plan: ChapterPlanWindow;
+  readonly openWindow: ChapterPlanWindow["window"];
   readonly evidenceMix: ChapterPlanEvidenceMix;
   readonly localGaps: readonly ProvenanceCoverageGap[];
   readonly danglingLocators: readonly DanglingLocatorChapter[];
@@ -116,6 +123,8 @@ type ChapterPlanProjection = {
   readonly volumeStems: readonly VolumeStem[];
   readonly patternCandidates: readonly PatternCandidate[];
   readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
+  readonly reconfirm: readonly ReconfirmationItem[];
+  readonly revision: ChapterPlanRevisionContext;
   readonly noteLevel: PrivacyLevel;
   readonly draftLevel: PrivacyLevel;
   readonly cues: readonly PlanCue[];
@@ -174,8 +183,14 @@ export function buildChapterPlan(input: {
   readonly context: RelationshipPlanContext;
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
+  readonly revision?: ChapterPlanRevisionContext;
+  readonly planOverride?: ChapterPlanWindow | null;
 }): ChapterPlanProjection {
   const { context } = input;
+  const activePlan = input.planOverride ?? context.plan;
+  const revision: ChapterPlanRevisionContext = input.revision ?? {
+    kind: "next-chapter",
+  };
   const standingFactsBlock = standingFactsBlockOf(context.parsedSection);
   const plansBlock = plansBlockOf(context.parsedSection);
   const supersededFactsBlock = supersededFactsBlockOf(context.parsedSection);
@@ -196,7 +211,7 @@ export function buildChapterPlan(input: {
   const uncitedFactRows = uncitedFactRowsForSection({
     rows: logProjection.visible,
     recordId: context.recordId,
-    window: context.plan.window,
+    window: activePlan.window,
     blockEntries: [
       standingFactsBlock?.blockEntry ?? null,
       plansBlock?.blockEntry ?? null,
@@ -224,6 +239,16 @@ export function buildChapterPlan(input: {
     logProjection,
     spans: detectorSpans,
   });
+  const { items: reconfirm } = reconfirmationItemsFor({
+    recordId: context.recordId,
+    parsedSection: context.parsedSection,
+    leftNote: context.section.leftNote,
+    recordRows: recordWeeklyLogRows,
+    spans: detectorSpans,
+    reopenRequests: context.reopenRequests,
+    withheldIds: logProjection.withheldIds,
+    withdrawnIds: logProjection.withdrawnIds,
+  });
   const danglingLocators = danglingLocatorsFor(
     context.parsedSection,
     context.heldSourceLocators,
@@ -231,15 +256,15 @@ export function buildChapterPlan(input: {
   const selectedEvidence = selectChapterPlanEvidenceMix({
     items: context.eligibleItems,
     recordId: context.recordId,
-    window: context.plan.window,
-    timeZone: context.timeZone,
+    window: activePlan.window,
+    timeZone: activePlan.window.timeZone,
     cutoffMilliseconds: context.now.getTime(),
     sources: input.sources,
     writtenSources: input.relationship.writtenSources,
     reflectionSource: context.reflectionSource,
     latestApprovedReadThrough: context.latestApproved?.readThrough ?? null,
     approvedChapters: context.approvedChapters,
-    chapterLength: context.plan.chapterLength,
+    chapterLength: activePlan.chapterLength,
   });
   const gaps = coverageGapsForPlan({
     coverage: context.store.coverage,
@@ -247,14 +272,14 @@ export function buildChapterPlan(input: {
     reflectionSource: context.reflectionSource,
     recordId: context.recordId,
     peopleListRows: context.peopleListRows,
-    window: context.plan.window,
+    window: activePlan.window,
     today: context.today,
   });
   const evidenceBasis = evidenceBasisForPlan({
     storeId: context.store.storeId,
     storeEpoch: context.store.storeEpoch,
     recordId: context.recordId,
-    window: context.plan.window,
+    window: activePlan.window,
     readThrough: context.store.readThrough,
     sources: input.sources,
     reflectionSource: context.reflectionSource,
@@ -263,9 +288,9 @@ export function buildChapterPlan(input: {
     instantGaps: gaps.instantGaps,
   });
   const summaryStem = formatSummaryStem({
-    firstLocalDate: context.plan.window.firstLocalDate,
-    lastLocalDate: context.plan.window.lastLocalDate,
-    soFar: !context.plan.due,
+    firstLocalDate: activePlan.window.firstLocalDate,
+    lastLocalDate: activePlan.window.lastLocalDate,
+    soFar: !activePlan.due,
     counted: selectedEvidence.evidenceMix.counted,
     gapCount: gaps.localGaps.length,
   });
@@ -276,11 +301,11 @@ export function buildChapterPlan(input: {
         ? []
         : [...logProjection.visible, ...logProjection.withheld],
     recordId: context.recordId,
-    window: context.plan.window,
+    window: activePlan.window,
   });
   const provenanceStem = formatProvenanceStem({
-    window: context.plan.window,
-    skippedSpan: context.plan.skippedSpan,
+    window: activePlan.window,
+    skippedSpan: activePlan.skippedSpan,
     counted: selectedEvidence.evidenceMix.counted,
     writtenEpisodes: selectedEvidence.evidenceMix.contactEpisodes.written,
     otherEpisodes: selectedEvidence.evidenceMix.contactEpisodes.other,
@@ -297,7 +322,8 @@ export function buildChapterPlan(input: {
   const archetypePlan = archetypePlanFieldsFor(context);
   return {
     today: context.today,
-    plan: context.plan,
+    plan: activePlan,
+    openWindow: context.plan.window,
     evidenceMix: selectedEvidence.evidenceMix,
     localGaps: gaps.localGaps,
     danglingLocators,
@@ -308,6 +334,8 @@ export function buildChapterPlan(input: {
     volumeStems,
     patternCandidates,
     confirmedPatterns,
+    reconfirm,
+    revision,
     noteLevel,
     draftLevel: noteLevel,
     ...archetypePlan,
@@ -422,6 +450,7 @@ export async function auditDraftForPlan(input: {
   readonly effectiveFamily: Family | null;
   readonly projection: ChapterPlanProjection;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly reopenRequests: readonly ReopenRequest[];
   readonly relationship: RelationshipSettings;
   readonly briefHeading?: string;
   readonly sources: IngestionDeclarations["sources"];
@@ -435,7 +464,9 @@ export async function auditDraftForPlan(input: {
   return auditChapterDraft({
     draftText: input.draftText,
     section: input.section,
+    mode: input.projection.revision,
     plan: input.projection.plan,
+    openWindow: input.projection.openWindow,
     summaryStem: input.projection.summaryStem,
     provenanceStem: input.projection.provenanceStem,
     today: input.projection.today,
@@ -452,6 +483,7 @@ export async function auditDraftForPlan(input: {
     archetypeSections: input.projection.archetypeSections,
     activeLenses: input.projection.lenses,
     weeklyLog: draftAuditWeeklyLogFromPlan(input.weeklyLog),
+    reopenRequests: input.reopenRequests,
     summaryMaxLength: input.familyTable?.summaryMaxLength ?? null,
     isPersonRecord: familyName === "person",
     noteName: noteNameForSection(input.section),

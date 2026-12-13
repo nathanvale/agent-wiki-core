@@ -7,6 +7,7 @@ import {
   type LogKind,
   type LogRowId,
   type WeeklyLogRow,
+  logRowIdOrder,
   logRowNumberOf,
 } from "../weekly-log/rules.ts";
 
@@ -136,18 +137,21 @@ export function withdrawnLogRowIds(
   const rowsById = new Map<LogRowId, WeeklyLogRow>(
     rows.map((row) => [row.id, row]),
   );
-  const descendingRows = rows.toSorted(
-    (left, right) => logRowNumberOf(right.id) - logRowNumberOf(left.id),
+  const descendingRows = rows.toSorted((left, right) =>
+    logRowIdOrder(right.id, left.id),
   );
   const withdrawnIds = new Set<LogRowId>();
   for (const row of descendingRows) {
     if (row.kind.kind !== "core" || row.kind.name !== "correction") continue;
     if (withdrawnIds.has(row.id)) continue;
     const correctionNumber = logRowNumberOf(row.id);
+    if (correctionNumber === null) continue;
     for (const refId of row.refs) {
+      const refNumber = logRowNumberOf(refId);
       const target = rowsById.get(refId);
       if (
-        logRowNumberOf(refId) < correctionNumber &&
+        refNumber !== null &&
+        refNumber < correctionNumber &&
         (target === undefined || target.record === row.record)
       ) {
         withdrawnIds.add(refId);

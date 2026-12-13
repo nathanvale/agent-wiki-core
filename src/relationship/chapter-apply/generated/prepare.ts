@@ -62,6 +62,7 @@ export async function auditDraftForApply(input: {
       sources: options.sources,
     }),
     weeklyLog: context.weeklyLog,
+    reopenRequests: context.reopenRequests,
     relationship: options.relationship,
     briefHeading: context.briefHeading,
     sources: options.sources,

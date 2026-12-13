@@ -1,12 +1,14 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { RecordId, SectionAccess } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
+import { readAllReopenRequests } from "../../shared/item-store/reopen-requests.ts";
+import type { ReopenRequest } from "../../shared/item-store/reopen-requests/rules.ts";
 import {
   type StoreRefusalInfo,
   storeRefusalFromFault,
 } from "../../shared/item-store/store-refusals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
-import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import { generatedBlockKeysOf } from "../chapter-apply/generated/rules.ts";
 import {
   type RelationshipPlanCommandOptions,
@@ -21,6 +23,7 @@ import {
 import { eligibleItemsOf } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { todayEntriesOf } from "../today/rules.ts";
+import type { WeeklyLogRow } from "../weekly-log/rules.ts";
 import { uncitedItemCounts } from "../weekly-log/uncited/rules.ts";
 import type { RhythmRecordsAnswer, RhythmRun } from "./read.ts";
 import {
@@ -90,94 +93,72 @@ function rebuiltOnRunDay(
   });
 }
 
-export async function readRhythmRecords(
-  options: RhythmRecordsOptions,
-  wikiRoot: string,
-  run: RhythmRun,
-): Promise<RhythmRecordsAnswer> {
-  const calendar = {
-    timeZone: options.calendar.timeZone,
-    read: () => ({ ok: true as const, instant: run.now, day: run.today }),
-  };
-  const loaded = readPlanInputs({
-    ...options,
-    wikiRoot,
-    calendar,
-    readOnly: true,
-  });
-  if (!loaded.ok) {
-    return loaded.storeRefusal === undefined
-      ? refusalOf(loaded.outcome)
-      : {
-          kind: "store-refused",
-          reason: loaded.storeRefusal.reason,
-          message: loaded.storeRefusal.message,
-        };
-  }
-  const weeklyLog = readWeeklyLogForContext(
-    { wikiRoot },
-    loaded.value.archetypeTable,
-  );
-  if (!weeklyLog.ok) return refusalOf(weeklyLog.outcome);
-  const access = options.sectionAccessFor(wikiRoot);
-  const sources = scheduledSourcesOf(options.sources);
-  const seen = new Set<RecordId>();
-  const contexts: RelationshipPlanContext[] = [];
-  const recordFaults: string[] = [];
-  const sectionStore: { refusal: StoreRefusalInfo | null } = { refusal: null };
-  const readSection: RhythmRecordsOptions["readSection"] = async (...args) => {
-    const section = await options.readSection(...args);
-    sectionStore.refusal =
-      section.kind === "refused" ? storeRefusalFromFault(section.fault) : null;
-    return section;
-  };
-  const controller = new AbortController();
-  try {
-    for await (const entry of access.surface.list({
-      signal: controller.signal,
-    })) {
-      if (entry.kind === "refused") {
-        recordFaults.push(surfaceRefusalMessage(entry.fault));
-        continue;
-      }
-      if (seen.has(entry.recordId)) continue;
-      seen.add(entry.recordId);
-      const outcome = await relationshipPlanContextFor({
-        request: { ...options, readSection },
-        inputs: { ...loaded.value, recordId: entry.recordId },
-        weeklyLog: () => weeklyLog,
-        access,
-        filed: {
-          records: new Map([[entry.recordId, entry]]),
-          shared: new Set(),
-          refused: new Map(),
-        },
-        listedFamily: entry.family,
-        readOptions: { signal: controller.signal },
-      });
-      if (outcome.kind === "ok") contexts.push(outcome.context);
-      else if (outcome.kind === "surface-fault") {
-        recordFaults.push(surfaceRefusalMessage(outcome.fault));
-      } else if (sectionStore.refusal !== null) {
-        return {
-          kind: "store-refused",
-          reason: sectionStore.refusal.reason,
-          message: sectionStore.refusal.message,
-        };
-      } else return refusalOf(outcome);
+function reopenRequestsByRecordOf(
+  selection: Parameters<typeof readAllReopenRequests>[0]["selection"],
+):
+  | {
+      readonly ok: true;
+      readonly byRecord: ReadonlyMap<RecordId, readonly ReopenRequest[]>;
     }
-  } finally {
-    controller.abort();
+  | {
+      readonly ok: false;
+      readonly answer: Extract<
+        RhythmRecordsAnswer,
+        { readonly kind: "store-refused" }
+      >;
+    } {
+  const outcome = readAllReopenRequests({ selection });
+  if (outcome.kind === "refused") {
+    return {
+      ok: false,
+      answer: {
+        kind: "store-refused",
+        reason: outcome.reason,
+        message: outcome.message,
+      },
+    };
   }
-  const rows =
-    weeklyLog.weeklyLog.kind === "valid" ? weeklyLog.weeklyLog.rows : [];
+  const byRecord = new Map<RecordId, ReopenRequest[]>();
+  if (outcome.kind === "ok") {
+    for (const request of outcome.value) {
+      const list = byRecord.get(request.recordId) ?? [];
+      list.push(request);
+      byRecord.set(request.recordId, list);
+    }
+  }
+  return { ok: true, byRecord };
+}
+
+type LoadedPlanInputs = Extract<
+  ReturnType<typeof readPlanInputs>,
+  { readonly ok: true }
+>["value"];
+
+type WeeklyLogPlanRead = ReturnType<typeof readWeeklyLogForContext>;
+
+function buildRhythmRecordLists(input: {
+  readonly contexts: readonly RelationshipPlanContext[];
+  readonly sources: ReadonlySet<string>;
+  readonly options: RhythmRecordsOptions;
+  readonly run: RhythmRun;
+  readonly rows: readonly WeeklyLogRow[];
+  readonly loaded: LoadedPlanInputs;
+  readonly reopenByRecord: ReadonlyMap<RecordId, readonly ReopenRequest[]>;
+}): RhythmRecordLists {
+  const { contexts, sources, options, run, rows, loaded, reopenByRecord } =
+    input;
   const owner = needsOwnerOf(
     contexts.map((context) => ({
       record: context.recordId,
-      ...ownerCountsOf({ context, scheduledSources: sources }),
+      ...ownerCountsOf({
+        context,
+        scheduledSources: sources,
+        reopenRequests: reopenByRecord.get(context.recordId) ?? [],
+        today: run.today,
+      }),
     })),
   );
-  const lists: RhythmRecordLists = {
+  return {
     today: contexts
       .flatMap((context) =>
         todayEntriesOf(context, sources).map((entry) => ({
@@ -213,11 +194,8 @@ export async function readRhythmRecords(
         title: recordTitleOf(context),
         noteLevel: context.noteLevel,
       })),
-      eligibleItems: eligibleItemsOf(
-        loaded.value.store.items,
-        loaded.value.peopleListRows,
-      ),
-      reflectionSource: loaded.value.reflectionSource,
+      eligibleItems: eligibleItemsOf(loaded.store.items, loaded.peopleListRows),
+      reflectionSource: loaded.reflectionSource,
       rows,
       scheduledSources: sources,
       kinds: options.kinds,
@@ -232,12 +210,136 @@ export async function readRhythmRecords(
     needsOwner: owner.needsOwner,
     pendingSuggestions: owner.pendingSuggestions,
   };
+}
+
+type CollectedRhythmContexts =
+  | {
+      readonly ok: true;
+      readonly contexts: readonly RelationshipPlanContext[];
+      readonly recordFaults: readonly string[];
+    }
+  | { readonly ok: false; readonly answer: RhythmRecordsAnswer };
+
+async function collectRhythmContexts(input: {
+  readonly options: RhythmRecordsOptions;
+  readonly loaded: LoadedPlanInputs;
+  readonly weeklyLog: Extract<WeeklyLogPlanRead, { readonly ok: true }>;
+  readonly reopenByRecord: ReadonlyMap<RecordId, readonly ReopenRequest[]>;
+  readonly access: ReturnType<RhythmRecordsOptions["sectionAccessFor"]>;
+}): Promise<CollectedRhythmContexts> {
+  const seen = new Set<RecordId>();
+  const contexts: RelationshipPlanContext[] = [];
+  const recordFaults: string[] = [];
+  const sectionStore: { refusal: StoreRefusalInfo | null } = { refusal: null };
+  const readSection: RhythmRecordsOptions["readSection"] = async (...args) => {
+    const section = await input.options.readSection(...args);
+    sectionStore.refusal =
+      section.kind === "refused" ? storeRefusalFromFault(section.fault) : null;
+    return section;
+  };
+  const controller = new AbortController();
+  try {
+    for await (const entry of input.access.surface.list({
+      signal: controller.signal,
+    })) {
+      if (entry.kind === "refused") {
+        recordFaults.push(surfaceRefusalMessage(entry.fault));
+        continue;
+      }
+      if (seen.has(entry.recordId)) continue;
+      seen.add(entry.recordId);
+      const outcome = await relationshipPlanContextFor({
+        request: { ...input.options, readSection },
+        inputs: { ...input.loaded, recordId: entry.recordId },
+        weeklyLog: () => input.weeklyLog,
+        reopenRequests: input.reopenByRecord.get(entry.recordId) ?? [],
+        access: input.access,
+        filed: {
+          records: new Map([[entry.recordId, entry]]),
+          shared: new Set(),
+          refused: new Map(),
+        },
+        listedFamily: entry.family,
+        readOptions: { signal: controller.signal },
+      });
+      if (outcome.kind === "ok") contexts.push(outcome.context);
+      else if (outcome.kind === "surface-fault") {
+        recordFaults.push(surfaceRefusalMessage(outcome.fault));
+      } else if (sectionStore.refusal !== null) {
+        return {
+          ok: false,
+          answer: {
+            kind: "store-refused",
+            reason: sectionStore.refusal.reason,
+            message: sectionStore.refusal.message,
+          },
+        };
+      } else return { ok: false, answer: refusalOf(outcome) };
+    }
+  } finally {
+    controller.abort();
+  }
+  return { ok: true, contexts, recordFaults };
+}
+
+export async function readRhythmRecords(
+  options: RhythmRecordsOptions,
+  wikiRoot: string,
+  run: RhythmRun,
+): Promise<RhythmRecordsAnswer> {
+  const calendar = {
+    timeZone: options.calendar.timeZone,
+    read: () => ({ ok: true as const, instant: run.now, day: run.today }),
+  };
+  const loaded = readPlanInputs({
+    ...options,
+    wikiRoot,
+    calendar,
+    readOnly: true,
+  });
+  if (!loaded.ok) {
+    return loaded.storeRefusal === undefined
+      ? refusalOf(loaded.outcome)
+      : {
+          kind: "store-refused",
+          reason: loaded.storeRefusal.reason,
+          message: loaded.storeRefusal.message,
+        };
+  }
+  const weeklyLog = readWeeklyLogForContext(
+    { wikiRoot },
+    loaded.value.archetypeTable,
+  );
+  if (!weeklyLog.ok) return refusalOf(weeklyLog.outcome);
+  const reopenMapOutcome = reopenRequestsByRecordOf(
+    loaded.value.store.selection,
+  );
+  if (!reopenMapOutcome.ok) return reopenMapOutcome.answer;
+  const collected = await collectRhythmContexts({
+    options,
+    loaded: loaded.value,
+    weeklyLog,
+    reopenByRecord: reopenMapOutcome.byRecord,
+    access: options.sectionAccessFor(wikiRoot),
+  });
+  if (!collected.ok) return collected.answer;
+  const rows =
+    weeklyLog.weeklyLog.kind === "valid" ? weeklyLog.weeklyLog.rows : [];
+  const lists = buildRhythmRecordLists({
+    contexts: collected.contexts,
+    sources: scheduledSourcesOf(options.sources),
+    options,
+    run,
+    rows,
+    loaded: loaded.value,
+    reopenByRecord: reopenMapOutcome.byRecord,
+  });
   return {
     kind: "read",
     value: lists,
-    recordFaults,
+    recordFaults: collected.recordFaults,
     noteTitles: new Map(
-      contexts.map((context) => [
+      collected.contexts.map((context) => [
         context.section.note.location.label,
         recordTitleOf(context),
       ]),

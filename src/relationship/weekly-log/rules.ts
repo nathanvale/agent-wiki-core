@@ -1,11 +1,17 @@
 import { z } from "zod";
 import type { RecordId } from "../../note-surface/rules.ts";
 import {
+  type LogRowNumber,
+  initialLogRowNumber,
+  parseLogRowNumber,
+} from "../../shared/item-store/rules.ts";
+import {
   type LocalDay,
   type LogWeek,
   type WeeklyLogFileKey,
   parseLocalDay,
 } from "../../shared/local-day/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 import type {
   ArchetypeKindName,
   ArchetypeName,
@@ -79,8 +85,30 @@ export function parseLogRowId(value: unknown): LogRowId | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function logRowNumberOf(id: LogRowId): number {
-  return Number.parseInt(id.slice(1), 10);
+export function logRowNumberOf(id: LogRowId): LogRowNumber | null {
+  return parseLogRowNumber(Number(id.slice(1)));
+}
+
+export function logRowIdOrder(left: LogRowId, right: LogRowId): number {
+  const leftNumber = logRowNumberOf(left);
+  const rightNumber = logRowNumberOf(right);
+  if (leftNumber !== null && rightNumber !== null) {
+    return leftNumber - rightNumber;
+  }
+  if (leftNumber !== null) return -1;
+  if (rightNumber !== null) return 1;
+  return left.length - right.length || textOrder(left, right);
+}
+
+export function maxLogRowNumberOf(
+  rows: readonly Pick<WeeklyLogRow, "id">[],
+): LogRowNumber {
+  let maxRow = initialLogRowNumber;
+  for (const row of rows) {
+    const num = logRowNumberOf(row.id);
+    if (num !== null && num > maxRow) maxRow = num;
+  }
+  return maxRow;
 }
 
 export function parseLogRowSummaryText(

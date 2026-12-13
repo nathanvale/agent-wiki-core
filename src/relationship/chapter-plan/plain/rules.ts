@@ -3,6 +3,7 @@ import {
   cuesPlainLines,
   lensesPlainLines,
 } from "./archetype/rules.ts";
+import { chapterPlanRevisionPlainLines } from "./revision/rules.ts";
 
 export function readPlainRecord(
   value: unknown,
@@ -463,14 +464,11 @@ export function chapterPlanPlainLines(envelope: {
     lines.push(`Draft level: ${draftLevel}`);
   }
   const summaryStem = readStringField(data, "summaryStem");
-  if (summaryStem !== null) {
-    lines.push(`Summary stem: ${summaryStem}`);
-  }
+  if (summaryStem !== null) lines.push(`Summary stem: ${summaryStem}`);
   const provenanceStem = readStringField(data, "provenanceStem");
-  if (provenanceStem !== null) {
-    lines.push(`Provenance stem: ${provenanceStem}`);
-  }
+  if (provenanceStem !== null) lines.push(`Provenance stem: ${provenanceStem}`);
   lines.push(
+    ...chapterPlanRevisionPlainLines({ data: envelope.result.data }),
     ...skippedSpanPlainLines(data["skippedSpan"]),
     ...coverageGapPlainLines(data["coverageGaps"]),
     ...danglingLocatorPlainLines(data["danglingLocators"]),

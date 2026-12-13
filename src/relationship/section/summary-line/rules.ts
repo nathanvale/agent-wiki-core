@@ -1,26 +1,14 @@
 import { blockKeyMark } from "../../../note-surface/rules.ts";
 import { isRealIsoDay } from "../../../shared/rules.ts";
+import {
+  type SummaryRevision,
+  isSummaryRevisionPart,
+  monthNumberByName,
+  parseSummaryRevisionPart,
+  summaryMonthNames,
+} from "../revision/rules.ts";
 
-const shortMonths = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-
-const monthNumberByName: Readonly<Record<string, string>> = Object.fromEntries(
-  shortMonths.map((name, index) => [name, String(index + 1).padStart(2, "0")]),
-);
-
-const monthAlternation = shortMonths.join("|");
+const monthAlternation = summaryMonthNames.join("|");
 const dayShape = "(?:[1-9]|[12]\\d|3[01])";
 const sameYearRangePattern = new RegExp(
   `^(${dayShape}) (${monthAlternation}) to (${dayShape}) (${monthAlternation}) (\\d{4})$`,
@@ -61,6 +49,7 @@ export type ParsedSummaryLine =
       readonly counted: ParsedCountedSummary | null;
       readonly gapCount: number | null;
       readonly attribution: string | null;
+      readonly revision: SummaryRevision;
     }
   | {
       readonly ok: false;
@@ -285,6 +274,43 @@ function parseMiddleParts(
   return { ok: true, counted, gapCount };
 }
 
+type SplitRevisionOutcome =
+  | {
+      readonly ok: true;
+      readonly parts: readonly string[];
+      readonly revision: SummaryRevision;
+    }
+  | { readonly ok: false; readonly reason: string };
+
+function splitSummaryRevisionPart(
+  allParts: readonly string[],
+  isDraft: boolean,
+): SplitRevisionOutcome {
+  const lastPart = allParts.at(-1) ?? "";
+  if (allParts.length < 2 || !isSummaryRevisionPart({ raw: lastPart })) {
+    return { ok: true, parts: allParts, revision: { kind: "none" } };
+  }
+  if (isDraft) {
+    return {
+      ok: false,
+      reason: "a draft summary line must not carry a revised date",
+    };
+  }
+  const revisedDate = parseSummaryRevisionPart({ raw: lastPart });
+  if (revisedDate === null) {
+    return {
+      ok: false,
+      reason:
+        'the summary line\'s revised part must be "revised <day> <Mon> <year>"',
+    };
+  }
+  return {
+    ok: true,
+    parts: allParts.slice(0, -1),
+    revision: { kind: "revised", revisedDate },
+  };
+}
+
 export function parseSummaryLine(
   line: string,
   options: {
@@ -304,7 +330,9 @@ export function parseSummaryLine(
       reason: "the summary line must be plain text with no emphasis marks",
     };
   }
-  const parts = line.split(blockKeyMark);
+  const split = splitSummaryRevisionPart(line.split(blockKeyMark), isDraft);
+  if (!split.ok) return split;
+  const { parts, revision } = split;
   const validPartCount =
     parts.length === 2 ||
     parts.length === 4 ||
@@ -343,6 +371,7 @@ export function parseSummaryLine(
     counted: middle.counted,
     gapCount: middle.gapCount,
     attribution: approval.attribution,
+    revision,
   };
 }
 
@@ -353,7 +382,7 @@ function formatFriendlyDateParts(isoDay: string): {
   const year = isoDay.slice(0, 4);
   const monthIndex = Number.parseInt(isoDay.slice(5, 7), 10) - 1;
   const day = String(Number.parseInt(isoDay.slice(8, 10), 10));
-  const monthName = shortMonths[monthIndex] ?? "";
+  const monthName = summaryMonthNames[monthIndex] ?? "";
   return { year, dayAndMonth: `${day} ${monthName}` };
 }
 

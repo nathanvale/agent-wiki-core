@@ -285,7 +285,8 @@ function parseSingleRefPart(input: {
   if (targetRecord === undefined) {
     const refNum = logRowNumberOf(refId);
     const message =
-      currentRowNumber !== null && refNum >= currentRowNumber
+      currentRowNumber !== null &&
+      (refNum === null || refNum >= currentRowNumber)
         ? `Ref "${refId}" does not name an earlier row.`
         : `Ref "${refId}" names a missing row.`;
     return {

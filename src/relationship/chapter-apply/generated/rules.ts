@@ -134,7 +134,7 @@ function readThroughStateOf(
   let latestNumber = -1;
   for (const row of weeklyLogRows) {
     const rowNumber = logRowNumberOf(row.id);
-    if (rowNumber > latestNumber) {
+    if (rowNumber !== null && rowNumber > latestNumber) {
       latestNumber = rowNumber;
       latestRow = row;
     }

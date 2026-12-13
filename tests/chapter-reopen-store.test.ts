@@ -11,7 +11,9 @@ import { join } from "node:path";
 import {
   closeReopenRequest,
   openReopenRequest,
+  readAllReopenRequests,
   readReopenRequest,
+  readReopenRequestsForRecord,
   recordProposedReopenLines,
 } from "../src/shared/item-store/reopen-requests.ts";
 import {
@@ -24,7 +26,6 @@ import {
   parseBlockSeal,
   parseChapterKey,
 } from "../src/shared/item-store/rules.ts";
-import type { FixtureStateHandle } from "./fixtures/consumer.ts";
 import {
   createChapterApplyCli,
   overwriteNoteFile,
@@ -33,6 +34,7 @@ import {
   readRawReopenRows,
   runChapterReopenInProcess,
   setupApprovedChapterForReopen,
+  stateHandleInjectingBeforeRecord,
   writeReasonFile,
 } from "./support/chapter-reopen.ts";
 import {
@@ -150,39 +152,20 @@ function reopenArgs(
   ];
 }
 
-function stateHandleInjectingBeforeRecord(
-  inject: () => void,
-): (state: FixtureStateHandle) => FixtureStateHandle {
-  return (state) => ({
-    descriptor: state.descriptor,
-    report: state.report,
-    history: state.history,
-    transaction: (context, declaration, work) =>
-      state.transaction(
-        context,
-        declaration,
-        async (transaction, published) => {
-          await work(
-            {
-              ...transaction,
-              record: (effect, operation, readBack) =>
-                transaction.record(
-                  effect,
-                  async (recorded) => {
-                    inject();
-                    return await operation(recorded);
-                  },
-                  readBack,
-                ),
-            },
-            published,
-          );
-        },
-      ),
-  });
-}
-
 describe("reopen_requests direct SQLite rollback, partial unique index, and store refusal causes", () => {
+  test("readReopenRequestsForRecord and readAllReopenRequests return empty on format-seven-store without modifying bytes or PRAGMA user_version", () => {
+    const copy = copyFormatSevenStore();
+    const bytesBefore = readFileSync(copy.storePath);
+    const forRecord = readReopenRequestsForRecord({
+      selection: copy.selection,
+      recordId: "person_ada",
+    });
+    const all = readAllReopenRequests({ selection: copy.selection });
+    expect(forRecord).toEqual({ kind: "ok", value: [] });
+    expect(all).toEqual({ kind: "ok", value: [] });
+    expect(Buffer.compare(readFileSync(copy.storePath), bytesBefore)).toBe(0);
+    expect(readPragmaUserVersion(copy.storePath)).toBe(7);
+  });
   test("direct store refusals roll back format-seven-store byte-identically keeping PRAGMA user_version 7", () => {
     const closeCopy = copyFormatSevenStore();
     const closeBytesBefore = readFileSync(closeCopy.storePath);

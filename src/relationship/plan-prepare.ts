@@ -14,6 +14,7 @@ import type {
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
+import type { ReopenRequest } from "../shared/item-store/reopen-requests/rules.ts";
 import {
   type StoreRefusalAnswer,
   storeRefusalFromFault,
@@ -52,8 +53,9 @@ export { resolveRecordForPlan };
 import {
   type PlanInputs,
   type PlanInputsRefusal,
-  readPlanInputs,
   mapStoreRefusal,
+  readPlanInputs,
+  readReopenRequestsForPlan,
   readWeeklyLogForContext,
 } from "./plan-prepare/inputs.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
@@ -125,6 +127,7 @@ export type RelationshipPlanContext = {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly plan: ChapterPlanWindow;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly reopenRequests: readonly ReopenRequest[];
   readonly familyTable: FamilyTable | null;
   readonly effectiveFamily: Family | null;
   readonly archetypeTable: ArchetypeTable | null;
@@ -152,6 +155,7 @@ function buildPlanContext(input: {
   readonly section: SectionRead;
   readonly relationship: RelationshipSettings;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly reopenRequests: readonly ReopenRequest[];
   readonly effectiveFamily: Family | null;
   readonly composedArchetype: ComposedArchetype | null;
   readonly archetypes: readonly ArchetypeName[];
@@ -167,6 +171,7 @@ function buildPlanContext(input: {
     section,
     relationship,
     weeklyLog,
+    reopenRequests,
     effectiveFamily,
     composedArchetype,
     archetypes,
@@ -221,6 +226,7 @@ function buildPlanContext(input: {
     heldSourceLocators,
     plan,
     weeklyLog,
+    reopenRequests,
     familyTable: inputs.familyTable,
     effectiveFamily,
     archetypeTable: inputs.archetypeTable,
@@ -239,6 +245,7 @@ export async function relationshipPlanContextFor(input: {
   >;
   readonly inputs: RecordPlanInputs;
   readonly weeklyLog: () => ReturnType<typeof readWeeklyLogForContext>;
+  readonly reopenRequests?: readonly ReopenRequest[];
   readonly access: SectionAccess;
   readonly filed: FiledRecords;
   readonly listedFamily: string;
@@ -282,6 +289,7 @@ export async function relationshipPlanContextFor(input: {
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog: weeklyLogResult.weeklyLog,
+      reopenRequests: input.reopenRequests ?? [],
       listedFamily: input.listedFamily,
       ...noteConfig,
     }),
@@ -321,6 +329,11 @@ export async function prepareRelationshipPlanContext(
   if (!head.ok) return { kind: "precondition", message: head.message };
   const loaded = readPlanInputs(request);
   if (!loaded.ok) return loaded.outcome;
+  const reopenOutcome = readReopenRequestsForPlan({
+    selection: loaded.value.store.selection,
+    recordId: head.recordId,
+  });
+  if (!reopenOutcome.ok) return reopenOutcome.outcome;
   const inputs: RecordPlanInputs = {
     ...loaded.value,
     recordId: head.recordId,
@@ -342,6 +355,7 @@ export async function prepareRelationshipPlanContext(
     request,
     inputs,
     weeklyLog: () => readWeeklyLogForContext(request, inputs.archetypeTable),
+    reopenRequests: reopenOutcome.reopenRequests,
     access,
     filed: recordOutcome.filed,
     listedFamily: recordOutcome.listedFamily,

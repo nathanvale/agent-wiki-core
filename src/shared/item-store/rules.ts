@@ -39,6 +39,8 @@ const logRowNumberSchema = z.int().min(0).brand<"LogRowNumber">();
 
 export type LogRowNumber = z.infer<typeof logRowNumberSchema>;
 
+export const initialLogRowNumber: LogRowNumber = logRowNumberSchema.parse(0);
+
 export function parseLogRowNumber(raw: number): LogRowNumber | null {
   const parsed = logRowNumberSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;

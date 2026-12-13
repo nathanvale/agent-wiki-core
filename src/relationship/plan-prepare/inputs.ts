@@ -1,11 +1,15 @@
 import type { FamilyTable } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
+import type { RecordId } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
 import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import {
   type PeopleListRow,
   readPeopleList,
 } from "../../shared/item-store/people-list.ts";
+import { readReopenRequestsForRecord } from "../../shared/item-store/reopen-requests.ts";
+import type { ReopenRequest } from "../../shared/item-store/reopen-requests/rules.ts";
 import {
   type StoreRefusalAnswer,
   type StoreRefusalInfo,
@@ -159,4 +163,32 @@ export function readWeeklyLogForContext(
   return weeklyLogOutcome.ok
     ? { ok: true, weeklyLog: weeklyLogOutcome.weeklyLog }
     : preconditionFailure(weeklyLogOutcome.message);
+}
+
+export function readReopenRequestsForPlan(input: {
+  readonly selection: ItemStoreSelection;
+  readonly recordId: RecordId;
+}):
+  | { readonly ok: true; readonly reopenRequests: readonly ReopenRequest[] }
+  | PlanInputFailure {
+  const outcome = readReopenRequestsForRecord({
+    selection: input.selection,
+    recordId: input.recordId,
+  });
+  switch (outcome.kind) {
+    case "missing":
+      return { ok: true, reopenRequests: [] };
+    case "ok":
+      return { ok: true, reopenRequests: outcome.value };
+    case "refused":
+      return {
+        ok: false,
+        outcome: mapStoreRefusal(outcome, outcome.message),
+        storeRefusal: outcome,
+      };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }

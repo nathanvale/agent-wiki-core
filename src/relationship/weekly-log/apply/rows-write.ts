@@ -28,7 +28,7 @@ import {
   type LogRowId,
   type WeeklyLogRelativePath,
   type WeeklyLogRow,
-  logRowNumberOf,
+  maxLogRowNumberOf,
   parseLogRowId,
   parseWeeklyLogRelativePath,
   weeklyLogFileLimitBytes,
@@ -119,9 +119,7 @@ function hasOwnerNoteCiting(
 }
 
 function nextRowNumber(rows: readonly WeeklyLogRow[]): number {
-  return (
-    rows.reduce((max, row) => Math.max(max, logRowNumberOf(row.id)), 0) + 1
-  );
+  return maxLogRowNumberOf(rows) + 1;
 }
 
 const writeRepairStep =

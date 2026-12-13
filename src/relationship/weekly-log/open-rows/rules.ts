@@ -5,6 +5,7 @@ import { parseSuggestionKind } from "../kind-rules/rules.ts";
 import {
   type LogRowId,
   type WeeklyLogRow,
+  logRowIdOrder,
   logRowNumberOf,
   openableLogKinds,
 } from "../rules.ts";
@@ -59,6 +60,16 @@ export function isOpenableLogKind(kindName: string): boolean {
   return openableLogKindSet.has(kindName);
 }
 
+function isEarlierLogRow(earlier: LogRowId, later: LogRowId): boolean {
+  const earlierNumber = logRowNumberOf(earlier);
+  const laterNumber = logRowNumberOf(later);
+  return (
+    earlierNumber !== null &&
+    laterNumber !== null &&
+    earlierNumber < laterNumber
+  );
+}
+
 function closedRowIdsOf(
   rows: readonly WeeklyLogRow[],
   withdrawn: ReadonlySet<LogRowId>,
@@ -70,13 +81,12 @@ function closedRowIdsOf(
   for (const row of rows) {
     if (row.kind.kind !== "core" || row.kind.name !== "done") continue;
     if (withdrawn.has(row.id)) continue;
-    const doneNumber = logRowNumberOf(row.id);
     for (const refId of row.refs) {
       const target = rowsById.get(refId);
       if (
         target !== undefined &&
         target.record === row.record &&
-        logRowNumberOf(target.id) < doneNumber
+        isEarlierLogRow(target.id, row.id)
       ) {
         closed.add(refId);
       }
@@ -100,9 +110,7 @@ export function openRowsFor(input: {
         !withdrawn.has(row.id) &&
         !closed.has(row.id),
     )
-    .toSorted(
-      (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
-    );
+    .toSorted((left, right) => logRowIdOrder(left.id, right.id));
 }
 
 function earliestFutureScheduledDay(
@@ -213,9 +221,7 @@ export function dueNextTimeNotes(input: {
       dueDate: status.dueDate,
     });
   }
-  return notes.toSorted(
-    (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
-  );
+  return notes.toSorted((left, right) => logRowIdOrder(left.id, right.id));
 }
 
 function settleSuggestion(input: {
@@ -224,10 +230,9 @@ function settleSuggestion(input: {
   readonly orderedRows: readonly WeeklyLogRow[];
   readonly withdrawn: ReadonlySet<LogRowId>;
 }): SuggestionState {
-  const suggestionNumber = logRowNumberOf(input.suggestion.id);
   for (const candidate of input.orderedRows) {
     if (candidate.record !== input.suggestion.record) continue;
-    if (logRowNumberOf(candidate.id) <= suggestionNumber) continue;
+    if (!isEarlierLogRow(input.suggestion.id, candidate.id)) continue;
     if (!candidate.refs.includes(input.suggestion.id)) continue;
     if (input.withdrawn.has(candidate.id)) continue;
     if (
@@ -263,11 +268,11 @@ export function suggestionStatesFor(input: {
 }): readonly SuggestionState[] {
   const stateRows = input.allRecordRows ?? input.rows;
   const withdrawn = withdrawnLogRowIds(stateRows);
-  const orderedStateRows = stateRows.toSorted(
-    (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
+  const orderedStateRows = stateRows.toSorted((left, right) =>
+    logRowIdOrder(left.id, right.id),
   );
-  const orderedVisibleRows = input.rows.toSorted(
-    (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
+  const orderedVisibleRows = input.rows.toSorted((left, right) =>
+    logRowIdOrder(left.id, right.id),
   );
   const states: SuggestionState[] = [];
   for (const row of orderedVisibleRows) {

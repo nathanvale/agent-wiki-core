@@ -56,7 +56,7 @@ describe("spec I check 1: valid first chapter, append replacing draft chapter, d
     const optionNames = options.map(
       (entry: unknown) => readObject(entry, "option", (r) => r)["name"],
     );
-    expect(optionNames).toEqual(["--wiki", "--record", "--draft"]);
+    expect(optionNames).toEqual(["--wiki", "--record", "--draft", "--revise"]);
   });
 
   test("valid first chapter and valid append replacing a same-key draft chapter pass in process and as a real process", async () => {

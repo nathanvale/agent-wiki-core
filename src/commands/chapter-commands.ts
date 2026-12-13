@@ -125,6 +125,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       noteSurface: options.noteSurface,
       sectionAccessFor: accessFor,
       readSection,
+      matchedEntriesOf: matchedSectionEntriesOf,
     }),
     chapterApplyFor(cli, applyOptions),
     chapterReopenFor(cli, {

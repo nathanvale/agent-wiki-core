@@ -49,6 +49,7 @@ export const emptyFactLists = {
   archetypesFrom: "none",
   patternCandidates: [],
   confirmedPatterns: [],
+  reconfirm: [],
   sharedKinds: [],
   draftLevel: "normal",
   cues: [

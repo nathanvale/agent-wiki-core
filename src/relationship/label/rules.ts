@@ -1,3 +1,4 @@
+import type { BlockBodyItem } from "../section/body/rules.ts";
 import type { ParsedRelationshipBlock } from "../section/rules.ts";
 
 type LabelFinding = {
@@ -5,6 +6,29 @@ type LabelFinding = {
   readonly detail: string;
   readonly itemIndex: number;
 };
+
+function labelCheckedTextOf(item: BlockBodyItem): string | null {
+  switch (item.kind) {
+    case "brief-line":
+    case "chapter-claim":
+    case "prose":
+    case "wrapped-claim":
+    case "draft-line":
+    case "draft-line-invalid":
+    case "revision-reason":
+    case "revision-reason-invalid":
+      return item.text;
+    case "blockquote":
+    case "fenced-block":
+    case "unknown-heading":
+    case "provenance":
+      return null;
+    default: {
+      const unhandled: never = item;
+      return unhandled;
+    }
+  }
+}
 
 export function labelFindingsForBlock(
   block: ParsedRelationshipBlock,
@@ -15,15 +39,7 @@ export function labelFindingsForBlock(
   for (let index = 0; index < block.items.length; index += 1) {
     const item = block.items[index];
     if (item === undefined) continue;
-    const text =
-      item.kind === "brief-line" ||
-      item.kind === "chapter-claim" ||
-      item.kind === "prose" ||
-      item.kind === "wrapped-claim" ||
-      item.kind === "draft-line" ||
-      item.kind === "draft-line-invalid"
-        ? item.text
-        : null;
+    const text = labelCheckedTextOf(item);
     if (text !== null && pattern.test(text)) {
       findings.push({
         kind: "label-word",

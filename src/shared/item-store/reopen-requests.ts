@@ -93,6 +93,59 @@ export function readOpenReopenRequestForRecord(input: {
   );
 }
 
+function parseReopenRows(
+  rawRows: readonly unknown[],
+): readonly ReopenRequest[] {
+  const rows: ReopenRequest[] = [];
+  for (const raw of rawRows) {
+    const parsed = parseReopenRequestRow(raw);
+    if (parsed === null) {
+      refuseStoreLayout(
+        'the store table "reopen_requests" holds an invalid row',
+      );
+    }
+    rows.push(parsed);
+  }
+  return rows;
+}
+
+export function readReopenRequestsForRecord(input: {
+  readonly selection: ItemStoreSelection;
+  readonly recordId: RecordId;
+}): StoreOutcome<readonly ReopenRequest[]> {
+  return readingStore(
+    input.selection,
+    (database) => {
+      if (!hasTable(database, "reopen_requests")) return [];
+      const rawRows = database
+        .query<unknown, [string]>(
+          `SELECT ${reopenSelectColumns} FROM reopen_requests WHERE record_id = ? ORDER BY chapter_key ASC`,
+        )
+        .all(input.recordId);
+      return parseReopenRows(rawRows);
+    },
+    { readOnly: true },
+  );
+}
+
+export function readAllReopenRequests(input: {
+  readonly selection: ItemStoreSelection;
+}): StoreOutcome<readonly ReopenRequest[]> {
+  return readingStore(
+    input.selection,
+    (database) => {
+      if (!hasTable(database, "reopen_requests")) return [];
+      const rawRows = database
+        .query<unknown, []>(
+          `SELECT ${reopenSelectColumns} FROM reopen_requests ORDER BY record_id ASC, chapter_key ASC`,
+        )
+        .all();
+      return parseReopenRows(rawRows);
+    },
+    { readOnly: true },
+  );
+}
+
 export function openReopenRequest(input: {
   readonly selection: ItemStoreSelection;
   readonly recordId: RecordId;

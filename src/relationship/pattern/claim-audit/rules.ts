@@ -1,6 +1,13 @@
 import type { RecordId, SectionRead } from "../../../note-surface/rules.ts";
+import type { ReopenRequest } from "../../../shared/item-store/reopen-requests/rules.ts";
+import type { ChapterKey } from "../../../shared/item-store/rules.ts";
+import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import { approvedChaptersOf } from "../../chapter-plan/rules.ts";
 import type { ParsedDraftBlock } from "../../draft-audit/parse/rules.ts";
+import {
+  type RevisedChapterReference,
+  reconfirmationItemsFor,
+} from "../../revisions/reconfirmation/rules.ts";
 import type { EvidenceEntry } from "../../section/claim-evidence/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import { parseChapterProvenance } from "../../section/provenance/rules.ts";
@@ -20,6 +27,16 @@ type PatternClaimAuditFinding = {
   readonly line: number;
   readonly detail: string;
 };
+
+type ConfirmedPatternRowStatus =
+  | { readonly kind: "in-force" }
+  | {
+      readonly kind: "invalidated-by-revision";
+      readonly rowId: LogRowId;
+      readonly revisedChapterKey: ChapterKey;
+      readonly revisedDate: LocalDay;
+    }
+  | { readonly kind: "not-in-force" };
 
 function citedLogIdsOf(entries: readonly EvidenceEntry[]): readonly LogRowId[] {
   const ids: LogRowId[] = [];
@@ -58,7 +75,7 @@ function hasOtherRecordLogRef(
   return false;
 }
 
-function isInForceConfirmationRow(input: {
+function confirmedPatternRowStatusOf(input: {
   readonly rowId: LogRowId;
   readonly recordId: RecordId;
   readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
@@ -66,19 +83,23 @@ function isInForceConfirmationRow(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
-}): boolean {
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
+}): ConfirmedPatternRowStatus {
   if (
     input.withheldIds.has(input.rowId) ||
     input.withdrawnIds.has(input.rowId)
   ) {
-    return false;
+    return { kind: "not-in-force" };
   }
   const row = input.rowsById.get(input.rowId);
   if (row === undefined || !isPatternDecisionLogRow({ row })) {
-    return false;
+    return { kind: "not-in-force" };
   }
   if (row.kind.kind !== "core" || row.kind.name !== "pattern-confirmed") {
-    return false;
+    return { kind: "not-in-force" };
   }
   const outcome = patternDecisionKindOf({
     recordId: input.recordId,
@@ -90,14 +111,26 @@ function isInForceConfirmationRow(input: {
   });
   switch (outcome.kind) {
     case "invalid":
-      return false;
+      return { kind: "not-in-force" };
     case "decided": {
       const winning = input.latestByKind.get(outcome.logKind);
-      return (
-        winning !== undefined &&
-        winning.decision === "confirmed" &&
-        winning.rowId === row.id
-      );
+      if (
+        winning === undefined ||
+        winning.decision !== "confirmed" ||
+        winning.rowId !== row.id
+      ) {
+        return { kind: "not-in-force" };
+      }
+      const invalidated = input.invalidatedByRowId.get(row.id)?.[0];
+      if (invalidated !== undefined) {
+        return {
+          kind: "invalidated-by-revision",
+          rowId: row.id,
+          revisedChapterKey: invalidated.chapterKey,
+          revisedDate: invalidated.revisedDate,
+        };
+      }
+      return { kind: "in-force" };
     }
     default: {
       const unhandled: never = outcome;
@@ -117,6 +150,10 @@ function patternClaimFindingForLine(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 }): PatternClaimAuditFinding | null {
   if (input.entries === undefined || input.entries.length === 0) return null;
   const logIds = citedLogIdsOf(input.entries);
@@ -126,8 +163,12 @@ function patternClaimFindingForLine(input: {
   if (logIds.some((id) => input.withheldIds.has(id))) {
     return null;
   }
-  const backed = logIds.some((id) =>
-    isInForceConfirmationRow({
+  let invalidatedStatus: Extract<
+    ConfirmedPatternRowStatus,
+    { readonly kind: "invalidated-by-revision" }
+  > | null = null;
+  for (const id of logIds) {
+    const status = confirmedPatternRowStatusOf({
       rowId: id,
       recordId: input.recordId,
       rowsById: input.rowsById,
@@ -135,14 +176,35 @@ function patternClaimFindingForLine(input: {
       withheldIds: input.withheldIds,
       withdrawnIds: input.withdrawnIds,
       latestByKind: input.latestByKind,
-    }),
-  );
-  if (backed) return null;
+      invalidatedByRowId: input.invalidatedByRowId,
+    });
+    switch (status.kind) {
+      case "in-force":
+        return null;
+      case "invalidated-by-revision":
+        invalidatedStatus ??= status;
+        break;
+      case "not-in-force":
+        break;
+      default: {
+        const unhandled: never = status;
+        return unhandled;
+      }
+    }
+  }
   const position = input.index + 1;
   const line =
     input.chapter.claimLines[input.index] ??
     input.chapter.provenanceLine ??
     input.chapter.headingLine;
+  if (invalidatedStatus !== null) {
+    return {
+      check: "draft-audit",
+      kind: "pattern-not-in-force",
+      line,
+      detail: `Chapter "${input.chapter.heading}" pattern line ${String(position)} cites pattern-confirmed row "${invalidatedStatus.rowId}", which rested on chapter "${invalidatedStatus.revisedChapterKey}" revised on ${invalidatedStatus.revisedDate}. Repair: append a new pattern-confirmed weekly log row after the chapter revision via weekly-log apply and cite it in claim evidence, or remove the Pattern: claim.`,
+    };
+  }
   return {
     check: "draft-audit",
     kind: "pattern-not-in-force",
@@ -159,6 +221,7 @@ export function patternClaimAuditFindings(input: {
   readonly recordId: RecordId;
   readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
   readonly recordLogRows: readonly WeeklyLogRow[];
+  readonly reopenRequests: readonly ReopenRequest[];
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
 }): readonly PatternClaimAuditFinding[] {
@@ -186,6 +249,16 @@ export function patternClaimAuditFindings(input: {
     rows: input.recordLogRows,
     spans,
   });
+  const { invalidatedByRowId } = reconfirmationItemsFor({
+    recordId: input.recordId,
+    parsedSection,
+    leftNote: input.section.leftNote,
+    recordRows: input.recordLogRows,
+    spans,
+    reopenRequests: input.reopenRequests,
+    withheldIds: input.withheldIds,
+    withdrawnIds: input.withdrawnIds,
+  });
   const rowsById = new Map<LogRowId, WeeklyLogRow>(
     input.recordLogRows.map((row) => [row.id, row]),
   );
@@ -204,6 +277,7 @@ export function patternClaimAuditFindings(input: {
       withheldIds: input.withheldIds,
       withdrawnIds: input.withdrawnIds,
       latestByKind,
+      invalidatedByRowId,
     });
     if (finding !== null) findings.push(finding);
   }
