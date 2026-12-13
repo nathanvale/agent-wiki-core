@@ -41,13 +41,12 @@ import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { assertCalendars } from "../shared/calendar/rules.ts";
-import type { Calendars } from "../shared/calendar/rules.ts";
+import type { CalendarSettings, Calendars } from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import { unattendedCauses } from "../shared/unattended/causes.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import {
-  calendarSettingsFrom,
   chapterCommandsFor,
   commandOwnedSectionsFor,
 } from "./chapter-commands.ts";
@@ -76,6 +75,31 @@ type ResolvedWikiCoreOptions = WikiCoreOptions & {
   readonly noteSurface: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
+
+function calendarSettingsFrom(options: WikiCoreOptions): CalendarSettings {
+  if (
+    options.calendar !== undefined &&
+    (typeof options.calendar !== "object" ||
+      options.calendar === null ||
+      Array.isArray(options.calendar))
+  ) {
+    throw new Error(
+      "Invalid calendar option: calendar must be an object. Repair: pass an object with optional timeZone and clock fields as calendar, or omit it.",
+    );
+  }
+  return {
+    calendarTimeZone: options.calendar?.timeZone,
+    relationshipTimeZone: options.relationship?.timeZone,
+    calendarClock: options.calendar?.clock,
+    familyClock: options.family?.clock,
+    ingestionClock: options.ingestion?.clock,
+    relationshipClock: options.relationship?.clock,
+    zone:
+      options.ingestion !== undefined && options.relationship !== undefined
+        ? "required"
+        : "optional",
+  };
+}
 
 function declaredIngestionFor(
   ingestion: IngestionOption | undefined,

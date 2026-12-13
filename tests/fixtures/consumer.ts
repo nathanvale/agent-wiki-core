@@ -441,11 +441,30 @@ function ingestionFixture(settings: FixtureSettings) {
     stateHandle,
     commandOwnedSections[0] ?? defaultFixtureSection,
   );
-  const seamApply = chapterApplyWithReopenSeam({
-    cli: cliName,
-    coreOptions,
-    chapterReopenStoreSeam: settings.chapterReopenStoreSeam,
-  });
+  const seamApply =
+    settings.chapterReopenStoreSeam === undefined ||
+    coreOptions.relationship === undefined
+      ? null
+      : chapterApplyWithReopenSeam({
+          cli: cliName,
+          environment: coreOptions.environment,
+          ingestion: coreOptions.ingestion,
+          relationship: coreOptions.relationship,
+          calendarSettings: {
+            calendarTimeZone: settings.calendar?.timeZone,
+            relationshipTimeZone: coreOptions.relationship.timeZone,
+            calendarClock: settings.calendar?.clock,
+            familyClock: settings.familyClock,
+            ingestionClock: settings.ingestionClock,
+            relationshipClock: coreOptions.relationship.clock,
+            zone: "required",
+          },
+          ...(coreOptions.noteSurface === undefined
+            ? {}
+            : { noteSurface: coreOptions.noteSurface }),
+          commandOwnedSections,
+          chapterReopenStoreSeam: settings.chapterReopenStoreSeam,
+        });
   const allCommands = [...coreCommands, ...readerCommands, blockPutCommand];
   const contract = contractFor({
     cli: cliName,
