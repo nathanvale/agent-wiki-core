@@ -55,6 +55,25 @@ function chapterShapeFindings(block: ParsedChapterBlock): ShapeFinding[] {
       isSummaryLine: true,
     });
   }
+  const isRevised =
+    !block.isDraft &&
+    (block.provenance?.revision.kind === "revised" ||
+      (block.summaryLine?.ok === true &&
+        block.summaryLine.revision.kind === "revised"));
+  const hasInvalidRevisionReason = block.items.some(
+    (item) => item.kind === "revision-reason-invalid",
+  );
+  if (
+    isRevised &&
+    block.revisionReason.kind === "absent" &&
+    !hasInvalidRevisionReason
+  ) {
+    findings.push({
+      kind: "shape-revision-reason",
+      detail: `Chapter "${block.heading}" is revised and must carry a "Revised because: <reason>" line directly under its summary line.`,
+      isSummaryLine: true,
+    });
+  }
   if (block.hasSpacingFault) {
     findings.push({
       kind: "shape-blank-line",

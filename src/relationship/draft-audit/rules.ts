@@ -1,11 +1,13 @@
 import type {
-  PrivacyLevel,
   ObservedBlock,
+  PrivacyLevel,
   RecordId,
   SectionRead,
 } from "../../note-surface/rules.ts";
+import type { ReopenRequest } from "../../shared/item-store/reopen-requests/rules.ts";
 import { archetypeSectionPrivacyFindings } from "../archetypes/sections/evidence/rules.ts";
 import type { ArchetypeSection } from "../archetypes/table/rules.ts";
+import type { ChapterPlanRevisionContext } from "../chapter-plan/revision/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
 import type {
   StaleFactEntry,
@@ -31,7 +33,6 @@ import {
   foldAuditFindings,
 } from "./fold/rules.ts";
 import { draftGeneratedBlockFindings } from "./generated/rules.ts";
-import { newChapterFindings } from "./new-chapter/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { DraftHeaderParseOutcome } from "./parse/rules.ts";
 import {
@@ -39,6 +40,12 @@ import {
   type RecalledIdeasAuditFindingKind,
   recalledIdeasAuditFindings,
 } from "./recalled-ideas/rules.ts";
+import {
+  type RevisionAuditFindingKind,
+  chapterModeAuditFindings,
+  draftChapterBlockOf,
+  draftChapterKeyFor,
+} from "./revision/rules.ts";
 import { draftAuditSection } from "./section/rules.ts";
 import type { DraftChangedLine } from "./section/rules.ts";
 import {
@@ -75,6 +82,7 @@ type DraftAuditFindingKind =
   | "link-only-claim"
   | "row-withheld"
   | "pattern-not-in-force"
+  | RevisionAuditFindingKind
   | RecalledIdeasAuditFindingKind
   | FoldAuditFindingKind
   | "view-drafted"
@@ -123,6 +131,7 @@ export type DraftAuditAnswer = {
 type AuditChapterDraftInput = {
   readonly draftText: string;
   readonly section: SectionRead;
+  readonly mode: ChapterPlanRevisionContext;
   readonly plan: ChapterPlanWindow;
   readonly summaryStem: string;
   readonly provenanceStem: string;
@@ -138,6 +147,7 @@ type AuditChapterDraftInput = {
   readonly archetypeSections?: readonly ArchetypeSection[];
   readonly activeLenses?: readonly LensBook[];
   readonly weeklyLog?: DraftAuditWeeklyLog;
+  readonly reopenRequests: readonly ReopenRequest[];
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
   readonly noteName: string | null;
@@ -173,25 +183,38 @@ function weeklyLogAuditInputs(
       }
     | { readonly kind: "unavailable" }
     | undefined;
+  readonly readyLogRowRecords: ReadonlyMap<LogRowId, RecordId> | null;
+  readonly rows: readonly WeeklyLogRow[];
   readonly findings: readonly DraftAuditFinding[];
 } {
   if (weeklyLog === undefined) {
-    return { logRowRecords: undefined, findings: [] };
+    return {
+      logRowRecords: undefined,
+      readyLogRowRecords: null,
+      rows: [],
+      findings: [],
+    };
   }
   switch (weeklyLog.kind) {
     case "no-folder":
       return {
         logRowRecords: { kind: "available", records: new Map() },
+        readyLogRowRecords: null,
+        rows: [],
         findings: [],
       };
     case "ready":
       return {
         logRowRecords: { kind: "available", records: weeklyLog.logRowRecords },
+        readyLogRowRecords: weeklyLog.logRowRecords,
+        rows: weeklyLog.rows,
         findings: [],
       };
     case "invalid":
       return {
         logRowRecords: { kind: "unavailable" },
+        readyLogRowRecords: null,
+        rows: [],
         findings: [
           auditFinding(
             "weekly-log-invalid",
@@ -203,6 +226,8 @@ function weeklyLogAuditInputs(
     case "unreadable":
       return {
         logRowRecords: { kind: "unavailable" },
+        readyLogRowRecords: null,
+        rows: [],
         findings: [
           auditFinding(
             "weekly-log-unreadable",
@@ -218,61 +243,235 @@ function weeklyLogAuditInputs(
   }
 }
 
-function relationshipRulesForDraft(
-  input: AuditChapterDraftInput,
-  logRowRecords: ReturnType<typeof weeklyLogAuditInputs>["logRowRecords"],
-  auditedChapterKey: string | undefined,
-  briefHeading: string,
-) {
-  return relationshipAuditRulesFor(input.relationship, {
-    sealOf: input.sealOf,
-    declaredSources: input.declaredSources,
-    briefHeading,
-    ...(logRowRecords === undefined ? {} : { logRowRecords }),
-    ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
-    ...(input.archetypeSections === undefined
+function relationshipRulesForDraft(input: {
+  readonly audit: AuditChapterDraftInput;
+  readonly logRowRecords: ReturnType<
+    typeof weeklyLogAuditInputs
+  >["logRowRecords"];
+  readonly auditedChapterKey: string | undefined;
+  readonly briefHeading: string;
+}): ReturnType<typeof relationshipAuditRulesFor> {
+  return relationshipAuditRulesFor(input.audit.relationship, {
+    sealOf: input.audit.sealOf,
+    declaredSources: input.audit.declaredSources,
+    briefHeading: input.briefHeading,
+    ...(input.logRowRecords === undefined
       ? {}
-      : { archetypeSections: input.archetypeSections }),
+      : { logRowRecords: input.logRowRecords }),
+    ...(input.auditedChapterKey === undefined
+      ? {}
+      : { auditedChapterKey: input.auditedChapterKey }),
+    ...(input.audit.archetypeSections === undefined
+      ? {}
+      : { archetypeSections: input.audit.archetypeSections }),
   });
 }
 
-function patternClaimFindingsForDraft(input: {
-  readonly weeklyLog: DraftAuditWeeklyLog | undefined;
-  readonly singleNewChapter: ReturnType<
-    typeof draftAuditSection
-  >["singleNewChapter"];
-  readonly section: SectionRead;
-  readonly sectionHeading: string;
-  readonly openWindow: ChapterPlanWindow["window"];
-  readonly recordLogRows: readonly WeeklyLogRow[];
-  readonly withheldIds: ReadonlySet<LogRowId>;
-  readonly withdrawnIds: ReadonlySet<LogRowId>;
-}): readonly DraftAuditFinding[] {
-  if (input.weeklyLog === undefined) {
-    return [];
-  }
-  switch (input.weeklyLog.kind) {
-    case "no-folder":
-    case "invalid":
-    case "unreadable":
-      return [];
-    case "ready":
-      return patternClaimAuditFindings({
-        singleNewChapter: input.singleNewChapter,
-        section: input.section,
-        sectionHeading: input.sectionHeading,
-        openWindow: input.openWindow,
-        recordId: input.section.note.recordId,
-        logRowRecords: input.weeklyLog.logRowRecords,
-        recordLogRows: input.recordLogRows,
-        withheldIds: input.withheldIds,
-        withdrawnIds: input.withdrawnIds,
-      });
-    default: {
-      const unhandled: never = input.weeklyLog;
-      return unhandled;
-    }
-  }
+function evaluateHeaderOrSectionFailure(
+  parsedDraft: Exclude<
+    ReturnType<typeof parseDraftSection>,
+    { readonly kind: "ok" }
+  >,
+  input: AuditChapterDraftInput,
+): DraftAuditAnswer {
+  const isHeader = parsedDraft.kind === "invalid-header";
+  return {
+    status: "findings",
+    findings: [
+      auditFinding(
+        isHeader ? "header-field-invalid" : "draft-without-section",
+        1,
+        isHeader
+          ? `Draft front matter could not be parsed: ${parsedDraft.detail}. Repair: fix the YAML front matter at the top of the draft file.`
+          : `Draft file is missing the "## ${input.relationship.sectionHeading}" heading line. Repair: start the draft section with "## ${input.relationship.sectionHeading}" after any front matter.`,
+      ),
+    ],
+    changedLines: [],
+    proposedSummary: draftThroughLineChangeForSection(
+      input.section,
+      isHeader ? null : parsedDraft.header,
+    ),
+  };
+}
+
+async function evaluateParsedDraft(input: {
+  readonly audit: AuditChapterDraftInput;
+  readonly parsedDraft: Extract<
+    ReturnType<typeof parseDraftSection>,
+    { readonly kind: "ok" }
+  >;
+  readonly briefHeading: string;
+}): Promise<DraftAuditAnswer> {
+  const { audit, parsedDraft, briefHeading } = input;
+  const spliced = draftAuditSection({
+    section: audit.section,
+    sectionHeading: audit.relationship.sectionHeading,
+    sectionHeadingLine: parsedDraft.sectionHeadingLine,
+    draftBlocks: parsedDraft.blocks,
+    unmarkedBlocks: parsedDraft.unmarkedBlocks,
+    due: audit.plan.due,
+    briefHeading,
+    sealForText: audit.sealForText,
+  });
+  const {
+    logRowRecords,
+    readyLogRowRecords,
+    rows: weeklyLogRows,
+    findings: weeklyLogFindings,
+  } = weeklyLogAuditInputs(audit.weeklyLog, parsedDraft.sectionHeadingLine);
+  const relationshipRules = relationshipRulesForDraft({
+    audit,
+    logRowRecords,
+    auditedChapterKey: draftChapterKeyFor({
+      mode: audit.mode,
+      singleNewChapter: spliced.singleNewChapter,
+    }),
+    briefHeading,
+  });
+  const relationshipFindings: DraftAuditFinding[] = relationshipRules(
+    spliced.stepOneSection,
+  ).map((finding) => ({
+    check: "relationship",
+    kind: finding.kind,
+    line: spliced.resolveLine(finding.location),
+    detail: finding.detail,
+  }));
+  const recordLogRows = weeklyLogRows.filter(
+    (row) => row.record === audit.section.note.recordId,
+  );
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordLogRows,
+    noteLevel: audit.noteLevel,
+  });
+  const auditedChapter = draftChapterBlockOf({
+    mode: audit.mode,
+    due: audit.plan.due,
+    spliced,
+  });
+  const foldedChapterKeys = draftFoldedChapterKeys(
+    parsedDraft.blocks,
+    audit.section,
+  );
+  const linkAuditFindings = await chapterLinkAuditFindings({
+    singleNewChapter: auditedChapter,
+    citingRecord: audit.section.note.recordId,
+    heldSourceLocators: audit.heldSourceLocators,
+    reflectionSource: audit.relationship.reflectionSource,
+    linkGuard: audit.relationship.linkGuard,
+    linkGuardTimeoutMs: audit.relationship.linkGuardTimeoutMs,
+  });
+  const findings: DraftAuditFinding[] = [
+    ...weeklyLogFindings,
+    ...draftGeneratedBlockFindings({
+      draftBlocks: parsedDraft.blocks,
+      briefHeading,
+    }),
+    ...relationshipFindings,
+    ...earlierChapterFindings({
+      spliced,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      foldedChapterKeys,
+      revisedChapterKey:
+        audit.mode.kind === "revise" ? audit.mode.chapterKey : null,
+    }),
+    ...foldAuditFindings({
+      spliced,
+      draftBlocks: parsedDraft.blocks,
+      section: audit.section,
+      sectionHeading: audit.relationship.sectionHeading,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      today: audit.today,
+      foldDue: audit.foldDue ?? [],
+      recordLogRows: logProjection.visible,
+      ordinaryWords: audit.relationship.ordinaryWords ?? [],
+      ...(audit.relationship.healthWords === undefined
+        ? {}
+        : { healthWords: audit.relationship.healthWords }),
+    }),
+    ...chapterModeAuditFindings({
+      mode: audit.mode,
+      spliced,
+      header: parsedDraft.header,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      plan: audit.plan,
+      summaryStem: audit.summaryStem,
+      provenanceStem: audit.provenanceStem,
+      today: audit.today,
+      healthWords: audit.relationship.healthWords,
+      summaryMaxLength: audit.summaryMaxLength,
+      isPersonRecord: audit.isPersonRecord,
+      noteName: audit.noteName,
+    }),
+    ...factTableAuditFindings({
+      staleFacts: audit.staleFacts,
+      uncitedFactRows: audit.uncitedFactRows,
+      singleNewChapter: auditedChapter,
+      draftBlocks: parsedDraft.blocks,
+      section: audit.section,
+      sectionHeading: audit.relationship.sectionHeading,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      weeklyLogRows,
+      noteLevel: audit.noteLevel,
+    }),
+    ...factRetentionAuditFindings({
+      singleNewChapter: auditedChapter,
+      header: parsedDraft.header,
+      draftBlocks: parsedDraft.blocks,
+      recordLogRows: logProjection.visible,
+      ordinaryWords: audit.relationship.ordinaryWords ?? [],
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+    }),
+    ...archetypeSectionPrivacyFindings({
+      draftBlocks: parsedDraft.blocks,
+      composedSections: audit.archetypeSections ?? [],
+      weeklyLogRows,
+      noteLevel: audit.noteLevel,
+    }),
+    ...evidenceLocatorFindings({
+      singleNewChapter: auditedChapter,
+      draftBlocks: parsedDraft.blocks,
+      section: audit.section,
+      sectionHeading: audit.relationship.sectionHeading,
+      briefHeading,
+      heldSourceLocators: audit.heldSourceLocators,
+      ...(audit.archetypeSections === undefined
+        ? {}
+        : { archetypeSections: audit.archetypeSections }),
+    }),
+    ...linkAuditFindings,
+    ...withheldRowClaimFindings({
+      singleNewChapter: auditedChapter,
+      withheldRowIds: logProjection.withheldIds,
+      noteLevel: audit.noteLevel,
+    }),
+    ...(readyLogRowRecords === null
+      ? []
+      : patternClaimAuditFindings({
+          singleNewChapter: auditedChapter,
+          section: audit.section,
+          sectionHeading: audit.relationship.sectionHeading,
+          openWindow: audit.plan.window,
+          recordId: audit.section.note.recordId,
+          logRowRecords: readyLogRowRecords,
+          recordLogRows,
+          reopenRequests: audit.reopenRequests,
+          withheldIds: logProjection.withheldIds,
+          withdrawnIds: logProjection.withdrawnIds,
+        })),
+    ...recalledIdeasAuditFindings({
+      singleNewChapter: auditedChapter,
+      activeLenses: audit.activeLenses ?? [],
+    }),
+  ];
+  return {
+    status: findings.length === 0 ? "awaiting-approval" : "findings",
+    findings,
+    changedLines: spliced.changedLines,
+    proposedSummary: draftThroughLineChangeForSection(
+      audit.section,
+      parsedDraft.header,
+    ),
+  };
 }
 
 export async function auditChapterDraft(
@@ -286,198 +485,8 @@ export async function auditChapterDraft(
     input.parseHeader,
     { briefHeading },
   );
-  if (parsedDraft.kind === "invalid-header") {
-    return {
-      status: "findings",
-      findings: [
-        auditFinding(
-          "header-field-invalid",
-          1,
-          `Draft front matter could not be parsed: ${parsedDraft.detail}. Repair: fix the YAML front matter at the top of the draft file.`,
-        ),
-      ],
-      changedLines: [],
-      proposedSummary: draftThroughLineChangeForSection(input.section, null),
-    };
+  if (parsedDraft.kind !== "ok") {
+    return evaluateHeaderOrSectionFailure(parsedDraft, input);
   }
-  if (parsedDraft.kind === "missing-section") {
-    return {
-      status: "findings",
-      findings: [
-        auditFinding(
-          "draft-without-section",
-          1,
-          `Draft file is missing the "## ${input.relationship.sectionHeading}" heading line. Repair: start the draft section with "## ${input.relationship.sectionHeading}" after any front matter.`,
-        ),
-      ],
-      changedLines: [],
-      proposedSummary: draftThroughLineChangeForSection(
-        input.section,
-        parsedDraft.header,
-      ),
-    };
-  }
-
-  const spliced = draftAuditSection({
-    section: input.section,
-    sectionHeading: input.relationship.sectionHeading,
-    sectionHeadingLine: parsedDraft.sectionHeadingLine,
-    draftBlocks: parsedDraft.blocks,
-    unmarkedBlocks: parsedDraft.unmarkedBlocks,
-    due: input.plan.due,
-    briefHeading,
-    sealForText: input.sealForText,
-  });
-
-  const { logRowRecords, findings: weeklyLogFindings } = weeklyLogAuditInputs(
-    input.weeklyLog,
-    parsedDraft.sectionHeadingLine,
-  );
-  const auditedChapterKey =
-    spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
-  const relationshipRules = relationshipRulesForDraft(
-    input,
-    logRowRecords,
-    auditedChapterKey,
-    briefHeading,
-  );
-
-  const relationshipFindings: DraftAuditFinding[] = relationshipRules(
-    spliced.stepOneSection,
-  ).map((finding) => ({
-    check: "relationship",
-    kind: finding.kind,
-    line: spliced.resolveLine(finding.location),
-    detail: finding.detail,
-  }));
-
-  const weeklyLogRows =
-    input.weeklyLog?.kind === "ready" ? input.weeklyLog.rows : [];
-  const recordLogRows = weeklyLogRows.filter(
-    (row) => row.record === input.section.note.recordId,
-  );
-  const logProjection = projectLogRowsByPrivacy({
-    rows: recordLogRows,
-    noteLevel: input.noteLevel,
-  });
-
-  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
-  const foldedChapterKeys = draftFoldedChapterKeys(
-    parsedDraft.blocks,
-    input.section,
-  );
-  const linkAuditFindings = await chapterLinkAuditFindings({
-    singleNewChapter: dueNewChapter,
-    citingRecord: input.section.note.recordId,
-    heldSourceLocators: input.heldSourceLocators,
-    reflectionSource: input.relationship.reflectionSource,
-    linkGuard: input.relationship.linkGuard,
-    linkGuardTimeoutMs: input.relationship.linkGuardTimeoutMs,
-  });
-  const findings: DraftAuditFinding[] = [
-    ...weeklyLogFindings,
-    ...draftGeneratedBlockFindings({
-      draftBlocks: parsedDraft.blocks,
-      briefHeading,
-    }),
-    ...relationshipFindings,
-    ...earlierChapterFindings(
-      spliced,
-      parsedDraft.sectionHeadingLine,
-      foldedChapterKeys,
-    ),
-    ...foldAuditFindings({
-      spliced,
-      draftBlocks: parsedDraft.blocks,
-      section: input.section,
-      sectionHeading: input.relationship.sectionHeading,
-      sectionHeadingLine: parsedDraft.sectionHeadingLine,
-      today: input.today,
-      foldDue: input.foldDue ?? [],
-      recordLogRows: logProjection.visible,
-      ordinaryWords: input.relationship.ordinaryWords ?? [],
-      ...(input.relationship.healthWords === undefined
-        ? {}
-        : { healthWords: input.relationship.healthWords }),
-    }),
-    ...newChapterFindings({
-      spliced,
-      header: parsedDraft.header,
-      sectionHeadingLine: parsedDraft.sectionHeadingLine,
-      plan: input.plan,
-      summaryStem: input.summaryStem,
-      provenanceStem: input.provenanceStem,
-      today: input.today,
-      healthWords: input.relationship.healthWords,
-      summaryMaxLength: input.summaryMaxLength,
-      isPersonRecord: input.isPersonRecord,
-      noteName: input.noteName,
-    }),
-    ...factTableAuditFindings({
-      staleFacts: input.staleFacts,
-      uncitedFactRows: input.uncitedFactRows,
-      singleNewChapter: dueNewChapter,
-      draftBlocks: parsedDraft.blocks,
-      section: input.section,
-      sectionHeading: input.relationship.sectionHeading,
-      sectionHeadingLine: parsedDraft.sectionHeadingLine,
-      weeklyLogRows,
-      noteLevel: input.noteLevel,
-    }),
-    ...factRetentionAuditFindings({
-      singleNewChapter: dueNewChapter,
-      header: parsedDraft.header,
-      draftBlocks: parsedDraft.blocks,
-      recordLogRows: logProjection.visible,
-      ordinaryWords: input.relationship.ordinaryWords ?? [],
-      sectionHeadingLine: parsedDraft.sectionHeadingLine,
-    }),
-    ...archetypeSectionPrivacyFindings({
-      draftBlocks: parsedDraft.blocks,
-      composedSections: input.archetypeSections ?? [],
-      weeklyLogRows,
-      noteLevel: input.noteLevel,
-    }),
-    ...evidenceLocatorFindings({
-      singleNewChapter: dueNewChapter,
-      draftBlocks: parsedDraft.blocks,
-      section: input.section,
-      sectionHeading: input.relationship.sectionHeading,
-      briefHeading,
-      heldSourceLocators: input.heldSourceLocators,
-      ...(input.archetypeSections === undefined
-        ? {}
-        : { archetypeSections: input.archetypeSections }),
-    }),
-    ...linkAuditFindings,
-    ...withheldRowClaimFindings({
-      singleNewChapter: dueNewChapter,
-      withheldRowIds: logProjection.withheldIds,
-      noteLevel: input.noteLevel,
-    }),
-    ...patternClaimFindingsForDraft({
-      weeklyLog: input.weeklyLog,
-      singleNewChapter: dueNewChapter,
-      section: input.section,
-      sectionHeading: input.relationship.sectionHeading,
-      openWindow: input.plan.window,
-      recordLogRows,
-      withheldIds: logProjection.withheldIds,
-      withdrawnIds: logProjection.withdrawnIds,
-    }),
-    ...recalledIdeasAuditFindings({
-      singleNewChapter: dueNewChapter,
-      activeLenses: input.activeLenses ?? [],
-    }),
-  ];
-
-  return {
-    status: findings.length === 0 ? "awaiting-approval" : "findings",
-    findings,
-    changedLines: spliced.changedLines,
-    proposedSummary: draftThroughLineChangeForSection(
-      input.section,
-      parsedDraft.header,
-    ),
-  };
+  return evaluateParsedDraft({ audit: input, parsedDraft, briefHeading });
 }

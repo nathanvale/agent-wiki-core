@@ -173,15 +173,6 @@ export function parseApprovedField(
     : null;
 }
 
-export function isValidReservedProvenanceField(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.trim() === value &&
-    !value.includes(";") &&
-    !hasControlCharacter(value)
-  );
-}
-
 export type ProvenanceCoverageGap = {
   readonly source: string;
   readonly firstLocalDate: string;

@@ -14,6 +14,7 @@ import {
   readFamilyTable,
 } from "../shared/family-table.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
+import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import {
@@ -48,6 +49,7 @@ import { wikiHighestLevelOf } from "./privacy/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
 export type LoadedPlanStore = {
+  readonly selection: ItemStoreSelection;
   readonly storeId: string;
   readonly storePath: string;
   readonly storeEpoch: StoreEpoch;
@@ -93,6 +95,7 @@ export function readItemStoreForPlan(input: {
   const value = stored.kind === "ok" ? stored.value : null;
   return {
     ok: true,
+    selection: resolved.selection,
     storeId: resolved.selection.storeId,
     storePath: resolved.selection.path,
     storeEpoch: value?.storeEpoch ?? initialStoreEpoch,

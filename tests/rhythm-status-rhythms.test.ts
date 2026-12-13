@@ -287,7 +287,13 @@ const acceptingRow =
   "L3\t2026-05-12\t2026-W20\tperson_ada\tcare\tBrought soup round.\t-\tchat:c1\tL2\t-\tnormal\t-";
 
 async function ownerOracle(cli: Cli, wiki: string) {
-  const counts = { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 };
+  const counts = {
+    suggestions: 0,
+    dueNextTimeNotes: 0,
+    staleFacts: 0,
+    reconfirmations: 0,
+    proposedReopens: 0,
+  };
   const pending: unknown[] = [];
   for (const record of ["person_ada", "person_bea"]) {
     const log = await rhythmDataOf(cli, [
@@ -315,6 +321,9 @@ async function ownerOracle(cli: Cli, wiki: string) {
       : Number.NaN;
     counts.staleFacts += Array.isArray(plan["staleFacts"])
       ? plan["staleFacts"].length
+      : Number.NaN;
+    counts.reconfirmations += Array.isArray(plan["reconfirm"])
+      ? plan["reconfirm"].length
       : Number.NaN;
     if (suggestions > 0) pending.push({ record, count: suggestions });
   }
@@ -348,7 +357,13 @@ describe("rhythm status needsOwner", () => {
     const open = await statusOf(cli, wiki);
     expect(open["problems"]).toEqual([]);
     const expected = {
-      needsOwner: { suggestions: 1, dueNextTimeNotes: 1, staleFacts: 1 },
+      needsOwner: {
+        suggestions: 1,
+        dueNextTimeNotes: 1,
+        staleFacts: 1,
+        reconfirmations: 0,
+        proposedReopens: 0,
+      },
       pendingSuggestions: [{ record: "person_ada", count: 1 }],
     };
     expect({
@@ -369,7 +384,13 @@ describe("rhythm status needsOwner", () => {
       needsOwner: accepted["needsOwner"],
       pendingSuggestions: accepted["pendingSuggestions"],
     }).toEqual({
-      needsOwner: { suggestions: 0, dueNextTimeNotes: 1, staleFacts: 1 },
+      needsOwner: {
+        suggestions: 0,
+        dueNextTimeNotes: 1,
+        staleFacts: 1,
+        reconfirmations: 0,
+        proposedReopens: 0,
+      },
       pendingSuggestions: [],
     });
   });

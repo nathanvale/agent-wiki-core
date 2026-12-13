@@ -153,6 +153,7 @@ function liveSummaryLineLabels(): readonly FormatReferenceLabel[] {
         counted: { kinds: [], otherCount: 0 },
         gapCount: 0,
         attribution: null,
+        revision: { kind: "none" as const },
       },
     },
     {
@@ -165,6 +166,7 @@ function liveSummaryLineLabels(): readonly FormatReferenceLabel[] {
         counted: { kinds: [{ count: 1, name: "text" }], otherCount: 0 },
         gapCount: 1,
         attribution: "Owner",
+        revision: { kind: "none" as const },
       },
     },
     {
@@ -184,6 +186,7 @@ function liveSummaryLineLabels(): readonly FormatReferenceLabel[] {
         },
         gapCount: 2,
         attribution: "Owner",
+        revision: { kind: "none" as const },
       },
     },
   ];

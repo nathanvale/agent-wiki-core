@@ -23,6 +23,8 @@ export type NeedsOwner = {
   readonly suggestions: number;
   readonly dueNextTimeNotes: number;
   readonly staleFacts: number;
+  readonly reconfirmations: number;
+  readonly proposedReopens: number;
 };
 
 export function countOf(count: number, one: string, many: string): string {
@@ -34,12 +36,18 @@ const needsOwnerWords = {
   dueNextTimeNotes: (count) =>
     countOf(count, "due next-time note", "due next-time notes"),
   staleFacts: (count) => countOf(count, "stale fact", "stale facts"),
+  reconfirmations: (count) =>
+    countOf(count, "reconfirmation", "reconfirmations"),
+  proposedReopens: (count) =>
+    countOf(count, "proposed reopen", "proposed reopens"),
 } as const satisfies Record<keyof NeedsOwner, (count: number) => string>;
 
 const needsOwnerOrder = [
   "suggestions",
   "dueNextTimeNotes",
   "staleFacts",
+  "reconfirmations",
+  "proposedReopens",
 ] as const satisfies readonly (keyof NeedsOwner)[];
 
 export type MorningLineLists = {
@@ -116,8 +124,11 @@ function needsYouItemsOf(lists: MorningLineLists): readonly string[] | null {
       `${countOf(lists.chapters.length, "chapter", "chapters")} to close`,
     );
   }
+  const orderedNeeds: Record<(typeof needsOwnerOrder)[number], number> =
+    lists.needsOwner;
+  const verifiedNeeds: NeedsOwner = orderedNeeds;
   for (const key of needsOwnerOrder) {
-    const count = lists.needsOwner[key];
+    const count = verifiedNeeds[key];
     if (count > 0) items.push(needsOwnerWords[key](count));
   }
   return items;

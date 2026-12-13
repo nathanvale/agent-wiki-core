@@ -1,5 +1,6 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PrivacyLevel, RecordId } from "../../note-surface/rules.ts";
+import type { ReopenRequest } from "../../shared/item-store/reopen-requests/rules.ts";
 import {
   type LocalDay,
   type LogWeek,
@@ -17,7 +18,10 @@ import {
 import type { StoredChapterPlanItem } from "../chapter-plan/evidence-mix/rules.ts";
 import { staleFactsForSection } from "../fact-tables/plan/rules.ts";
 import { generatedBlockMatch } from "../generated-blocks/match/rules.ts";
+import { detectorSpansFor } from "../pattern/decisions/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
+import { projectLogRowsByPrivacy } from "../privacy/rules.ts";
+import { reconfirmationItemsFor } from "../revisions/reconfirmation/rules.ts";
 import { generatedBlockReadStateOf } from "../section/provenance/read-state/rules.ts";
 import { standingFactsBlockOf } from "../section/rules.ts";
 import {
@@ -84,18 +88,48 @@ export function chapterToCloseOf(
 export function ownerCountsOf(input: {
   readonly context: RelationshipPlanContext;
   readonly scheduledSources: ReadonlySet<string>;
+  readonly reopenRequests: readonly ReopenRequest[];
+  readonly today: LocalDay;
 }): NeedsOwner {
   const { context } = input;
   const plan = weeklyLogPlanOf(context, input.scheduledSources);
   const standingFacts = standingFactsBlockOf(context.parsedSection);
+  const recordRows =
+    context.weeklyLog.kind === "valid"
+      ? context.weeklyLog.rows.filter((row) => row.record === context.recordId)
+      : [];
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordRows,
+    noteLevel: context.noteLevel,
+  });
+  const spans = detectorSpansFor({
+    approvedChapters: context.approvedChapters,
+    openWindow: context.plan.window,
+  });
+  const reconfirmations = reconfirmationItemsFor({
+    recordId: context.recordId,
+    parsedSection: context.parsedSection,
+    leftNote: context.section.leftNote,
+    recordRows,
+    spans,
+    reopenRequests: input.reopenRequests,
+    withheldIds: logProjection.withheldIds,
+    withdrawnIds: logProjection.withdrawnIds,
+  }).items.length;
+  const proposedReopens = input.reopenRequests.filter(
+    (request) =>
+      request.recordId === context.recordId && request.state === "proposed",
+  ).length;
   return {
     suggestions: plan.pendingSuggestions.length,
     dueNextTimeNotes: plan.dueNotes.length,
     staleFacts: staleFactsForSection({
       standingFacts: standingFacts?.table ?? null,
       blockEntry: standingFacts?.blockEntry ?? null,
-      today: context.today,
+      today: input.today,
     }).length,
+    reconfirmations,
+    proposedReopens,
   };
 }
 
@@ -120,6 +154,14 @@ export function needsOwnerOf(
         0,
       ),
       staleFacts: counts.reduce((sum, entry) => sum + entry.staleFacts, 0),
+      reconfirmations: counts.reduce(
+        (sum, entry) => sum + entry.reconfirmations,
+        0,
+      ),
+      proposedReopens: counts.reduce(
+        (sum, entry) => sum + entry.proposedReopens,
+        0,
+      ),
     },
     pendingSuggestions,
   };

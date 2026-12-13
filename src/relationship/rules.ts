@@ -110,6 +110,30 @@ export function hasRelationshipWordRun(text: string): boolean {
   return false;
 }
 
+function quoteCheckedTextOf(item: BlockBodyItem): string | null {
+  switch (item.kind) {
+    case "brief-line":
+    case "chapter-claim":
+      return item.raw;
+    case "prose":
+    case "wrapped-claim":
+    case "draft-line":
+    case "draft-line-invalid":
+    case "provenance":
+    case "revision-reason":
+    case "revision-reason-invalid":
+      return item.text;
+    case "blockquote":
+    case "fenced-block":
+    case "unknown-heading":
+      return null;
+    default: {
+      const unhandled: never = item;
+      return unhandled;
+    }
+  }
+}
+
 function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
   const findings: Reported[] = [];
   for (let index = 0; index < items.length; index += 1) {
@@ -123,16 +147,7 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
       });
       continue;
     }
-    const text =
-      item.kind === "brief-line" || item.kind === "chapter-claim"
-        ? item.raw
-        : item.kind === "prose" ||
-            item.kind === "wrapped-claim" ||
-            item.kind === "draft-line" ||
-            item.kind === "draft-line-invalid" ||
-            item.kind === "provenance"
-          ? item.text
-          : null;
+    const text = quoteCheckedTextOf(item);
     if (text !== null && hasRelationshipWordRun(text)) {
       findings.push({
         kind: "quote-run",
@@ -191,23 +206,20 @@ function locateShapeFindings(
   block: ParsedRelationshipBlock,
   findings: readonly ShapeFinding[],
 ): Reported[] {
-  const blockHeading = blockHeadingOf(block);
-  return findings.map((finding) => {
-    const looseLine = looseLineFor(block, finding.itemIndex);
-    return {
+  return locateOnBlock(
+    block,
+    findings.map((finding) => ({
       kind: finding.kind,
       detail: finding.detail,
       location: {
-        ...(blockHeading === undefined ? {} : { blockHeading }),
-        ...(looseLine === undefined ? {} : { line: looseLine }),
         ...(finding.isProvenance === undefined ? {} : { isProvenance: true }),
         ...(finding.isSummaryLine === undefined ? {} : { isSummaryLine: true }),
         ...(finding.itemIndex === undefined
           ? {}
           : { itemIndex: finding.itemIndex }),
       },
-    };
-  });
+    })),
+  );
 }
 
 function locateFactTableFindings(
@@ -255,52 +267,40 @@ function factTableFindingsForBlock(input: {
 }): Reported[] {
   const { block, recordId, declaredSources, logRowRecords, labelPattern } =
     input;
-  const declaredOption =
-    declaredSources === undefined ? {} : { declaredSources };
-  if (block.kind === "standing-facts") {
-    return locateFactTableFindings(
-      block.heading,
-      standingFactsFindings({
-        parsed: block.table,
-        headingLine: block.headingLine,
-        recordId,
-        source: factTableSourceOf(block.heading, block.blockEntry),
-        ...declaredOption,
-        logRowRecords,
-        hasQuoteRun: hasRelationshipWordRun,
-      }),
-    );
-  }
-  if (block.kind === "plans") {
-    return locateFactTableFindings(
-      block.heading,
-      plansFindings({
-        parsed: block.table,
-        headingLine: block.headingLine,
-        recordId,
-        source: factTableSourceOf(block.heading, block.blockEntry),
-        ...declaredOption,
-        logRowRecords,
-        hasQuoteRun: hasRelationshipWordRun,
-        labelPattern,
-      }),
-    );
-  }
-  if (block.kind === "superseded-facts") {
-    return locateFactTableFindings(
-      block.heading,
-      supersededFactsFindings({
-        parsed: block.table,
-        headingLine: block.headingLine,
-        recordId,
-        source: factTableSourceOf(block.heading, block.blockEntry),
-        ...declaredOption,
-        logRowRecords,
-        hasQuoteRun: hasRelationshipWordRun,
-      }),
-    );
-  }
-  return [];
+  const common = {
+    recordId,
+    ...(declaredSources === undefined ? {} : { declaredSources }),
+    logRowRecords,
+    hasQuoteRun: hasRelationshipWordRun,
+  };
+  if (block.kind === "loose") return [];
+  const findings =
+    block.kind === "standing-facts"
+      ? standingFactsFindings({
+          ...common,
+          parsed: block.table,
+          headingLine: block.headingLine,
+          source: factTableSourceOf(block.heading, block.blockEntry),
+        })
+      : block.kind === "plans"
+        ? plansFindings({
+            ...common,
+            parsed: block.table,
+            headingLine: block.headingLine,
+            source: factTableSourceOf(block.heading, block.blockEntry),
+            labelPattern,
+          })
+        : block.kind === "superseded-facts"
+          ? supersededFactsFindings({
+              ...common,
+              parsed: block.table,
+              headingLine: block.headingLine,
+              source: factTableSourceOf(block.heading, block.blockEntry),
+            })
+          : null;
+  return findings === null
+    ? []
+    : locateFactTableFindings(block.heading, findings);
 }
 
 function evaluateRelationshipSection(input: {

@@ -1,4 +1,9 @@
 import { isRealIsoDay, nextFence } from "../../../shared/rules.ts";
+import {
+  type ParsedRevisionReason,
+  isRevisionReasonLine,
+  readChapterRevisionReasonLine,
+} from "../revision/rules.ts";
 import { isValidMomentTitle } from "../title/rules.ts";
 
 export const relationshipSectionWords = {
@@ -69,6 +74,19 @@ export type BlockBodyItem =
     }
   | {
       readonly kind: "draft-line-invalid";
+      readonly text: string;
+      readonly detail: string;
+      readonly line: number;
+    }
+  | {
+      readonly kind: "revision-reason";
+      readonly reason: string;
+      readonly raw: string;
+      readonly text: string;
+      readonly line: number;
+    }
+  | {
+      readonly kind: "revision-reason-invalid";
       readonly text: string;
       readonly detail: string;
       readonly line: number;
@@ -290,6 +308,19 @@ function classifyBodyLine(
       isBullet: false,
     };
   }
+  if (mode === "chapter-body" && isRevisionReasonLine(line)) {
+    return {
+      item: {
+        kind: "revision-reason-invalid",
+        text: line,
+        detail:
+          'A "Revised because: <reason>" line belongs directly after a revised approved chapter\'s summary line.',
+        line: lineNumber,
+      },
+      countsAsContent: false,
+      isBullet: false,
+    };
+  }
   if (mode !== "plain-lines" && line.startsWith("- ")) {
     return {
       item:
@@ -362,7 +393,8 @@ export function isNonSummaryLine(line: string): boolean {
     blockquotePattern.test(line) ||
     provenanceLinePattern.test(line) ||
     nextFence(null, line) !== null ||
-    isDraftDetailLine(line)
+    isDraftDetailLine(line) ||
+    isRevisionReasonLine(line)
   );
 }
 
@@ -404,4 +436,60 @@ export function readDraftChapterLines(
     cursor += 1;
   }
   return { nextCursor: cursor, items };
+}
+
+export function readRevisionReasonLine(input: {
+  readonly bodyLines: readonly SectionBodyLine[];
+  readonly start: number;
+  readonly isDraft: boolean;
+  readonly isRevised: boolean;
+}): {
+  readonly nextCursor: number;
+  readonly revisionReason: ParsedRevisionReason;
+  readonly items: readonly BlockBodyItem[];
+} {
+  const outcome = readChapterRevisionReasonLine({
+    entry: input.bodyLines[input.start],
+    isDraft: input.isDraft,
+    isRevised: input.isRevised,
+  });
+  switch (outcome.kind) {
+    case "absent":
+      return {
+        nextCursor: input.start,
+        revisionReason: { kind: "absent" },
+        items: [],
+      };
+    case "invalid":
+      return {
+        nextCursor: input.start + 1,
+        revisionReason: { kind: "absent" },
+        items: [
+          {
+            kind: "revision-reason-invalid",
+            text: outcome.text,
+            detail: outcome.detail,
+            line: outcome.line,
+          },
+        ],
+      };
+    case "present":
+      return {
+        nextCursor: input.start + 1,
+        revisionReason: outcome,
+        items: [
+          {
+            kind: "revision-reason",
+            reason: outcome.reason,
+            raw: outcome.raw,
+            text: outcome.reason,
+            line: outcome.line,
+          },
+        ],
+      };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }

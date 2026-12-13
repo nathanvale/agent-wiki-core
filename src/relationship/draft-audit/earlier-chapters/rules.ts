@@ -1,4 +1,5 @@
 import type { BlockKey } from "../../../note-surface/rules.ts";
+import type { ParsedDraftBlock } from "../parse/rules.ts";
 import type { DraftAuditSection } from "../section/rules.ts";
 
 type EarlierChapterFindingKind =
@@ -21,53 +22,69 @@ function earlierFinding(
   return { check: "draft-audit", kind, line, detail };
 }
 
-function earlierChapterContentFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-  foldedChapterKeys: ReadonlySet<string>,
-): EarlierChapterFinding[] {
-  const findings: EarlierChapterFinding[] = [];
-  for (const chapter of spliced.earlierApproved) {
-    const matched = spliced.earlierMatchByNoteKey.get(chapter.blockKey);
-    if (matched === undefined) {
-      if (
-        chapter.chapterKey !== null &&
-        foldedChapterKeys.has(chapter.chapterKey)
-      ) {
-        continue;
-      }
-      findings.push(
-        earlierFinding(
+function earlierChapterContentFindingOf(input: {
+  readonly chapter: DraftAuditSection["earlierApproved"][number];
+  readonly matched: ParsedDraftBlock | undefined;
+  readonly sectionHeadingLine: number;
+  readonly foldedChapterKeys: ReadonlySet<string>;
+  readonly revisedChapterKey: string | null;
+}): EarlierChapterFinding | null {
+  const { chapter, matched, sectionHeadingLine } = input;
+  if (matched === undefined) {
+    const isFolded =
+      chapter.chapterKey !== null &&
+      input.foldedChapterKeys.has(chapter.chapterKey);
+    return isFolded
+      ? null
+      : earlierFinding(
           "earlier-chapter-missing",
           sectionHeadingLine,
           `Earlier approved chapter "${chapter.blockKey}" is missing from the draft. Repair: include every earlier approved chapter unchanged.`,
-        ),
-      );
-      continue;
-    }
-    if (matched.plain !== chapter.plain) {
-      findings.push(
-        earlierFinding(
-          "earlier-chapter-changed",
-          matched.headingLine,
-          `Earlier approved chapter "${chapter.blockKey}" differs from the note's plain form. Repair: keep earlier approved chapters byte for byte unchanged.`,
-        ),
-      );
-      continue;
-    }
-    if (
-      matched.provenanceRaw !== null &&
-      chapter.entry !== null &&
-      matched.provenanceRaw !== chapter.entry.fields
-    ) {
-      findings.push(
-        earlierFinding(
-          "earlier-chapter-changed",
-          matched.provenanceLine ?? matched.headingLine,
-          `Earlier approved chapter "${chapter.blockKey}" carries a provenance line that differs from its recorded block entry. Repair: omit the provenance line on unchanged earlier chapters or match its recorded fields.`,
-        ),
-      );
-    }
+        );
+  }
+  if (
+    input.revisedChapterKey !== null &&
+    chapter.chapterKey === input.revisedChapterKey
+  ) {
+    return null;
+  }
+  if (matched.plain !== chapter.plain) {
+    return earlierFinding(
+      "earlier-chapter-changed",
+      matched.headingLine,
+      `Earlier approved chapter "${chapter.blockKey}" differs from the note's plain form. Repair: keep earlier approved chapters byte for byte unchanged.`,
+    );
+  }
+  if (
+    matched.provenanceRaw !== null &&
+    chapter.entry !== null &&
+    matched.provenanceRaw !== chapter.entry.fields
+  ) {
+    return earlierFinding(
+      "earlier-chapter-changed",
+      matched.provenanceLine ?? matched.headingLine,
+      `Earlier approved chapter "${chapter.blockKey}" carries a provenance line that differs from its recorded block entry. Repair: omit the provenance line on unchanged earlier chapters or match its recorded fields.`,
+    );
+  }
+  return null;
+}
+
+function earlierChapterContentFindings(input: {
+  readonly spliced: DraftAuditSection;
+  readonly sectionHeadingLine: number;
+  readonly foldedChapterKeys: ReadonlySet<string>;
+  readonly revisedChapterKey: string | null;
+}): EarlierChapterFinding[] {
+  const findings: EarlierChapterFinding[] = [];
+  for (const chapter of input.spliced.earlierApproved) {
+    const finding = earlierChapterContentFindingOf({
+      chapter,
+      matched: input.spliced.earlierMatchByNoteKey.get(chapter.blockKey),
+      sectionHeadingLine: input.sectionHeadingLine,
+      foldedChapterKeys: input.foldedChapterKeys,
+      revisedChapterKey: input.revisedChapterKey,
+    });
+    if (finding !== null) findings.push(finding);
   }
   return findings;
 }
@@ -100,17 +117,19 @@ function earlierChapterOrderFindings(
   return findings;
 }
 
-export function earlierChapterFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-  foldedChapterKeys: ReadonlySet<string> = new Set(),
-): EarlierChapterFinding[] {
+export function earlierChapterFindings(input: {
+  readonly spliced: DraftAuditSection;
+  readonly sectionHeadingLine: number;
+  readonly foldedChapterKeys?: ReadonlySet<string>;
+  readonly revisedChapterKey?: string | null;
+}): EarlierChapterFinding[] {
   return [
-    ...earlierChapterContentFindings(
-      spliced,
-      sectionHeadingLine,
-      foldedChapterKeys,
-    ),
-    ...earlierChapterOrderFindings(spliced, sectionHeadingLine),
+    ...earlierChapterContentFindings({
+      spliced: input.spliced,
+      sectionHeadingLine: input.sectionHeadingLine,
+      foldedChapterKeys: input.foldedChapterKeys ?? new Set(),
+      revisedChapterKey: input.revisedChapterKey ?? null,
+    }),
+    ...earlierChapterOrderFindings(input.spliced, input.sectionHeadingLine),
   ];
 }

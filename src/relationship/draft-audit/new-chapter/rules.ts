@@ -94,10 +94,17 @@ function newChapterSummaryFindings(
   ];
 }
 
+type ProvenanceStemFinding = {
+  readonly check: "draft-audit";
+  readonly kind: "provenance-malformed" | "provenance-differs";
+  readonly line: number;
+  readonly detail: string;
+};
+
 function chapterLinksProvenanceFindings(
   parsed: ReturnType<typeof parseChapterProvenance>,
   provenanceLine: number,
-): NewChapterAuditFinding[] {
+): ProvenanceStemFinding[] {
   const distinctLinks = new Set<string>();
   for (const entries of parsed.claimEvidence?.values() ?? []) {
     for (const entry of entries) {
@@ -113,12 +120,52 @@ function chapterLinksProvenanceFindings(
       ? 'remove the "links" field from the provenance line'
       : `set "links ${expectedLinks}" at the end of the provenance line`;
   return [
-    auditFinding(
-      "provenance-differs",
-      provenanceLine,
-      `Provenance field "links" differs from the drafted chapter's distinct link references (draft has "${actualLinks ?? "none"}", claims cite "${expectedLinks ?? "none"}"). Repair: ${repair}.`,
-    ),
+    {
+      check: "draft-audit",
+      kind: "provenance-differs",
+      line: provenanceLine,
+      detail: `Provenance field "links" differs from the drafted chapter's distinct link references (draft has "${actualLinks ?? "none"}", claims cite "${expectedLinks ?? "none"}"). Repair: ${repair}.`,
+    },
   ];
+}
+
+export function chapterProvenanceStemFindings(input: {
+  readonly parsed: ReturnType<typeof parseChapterProvenance>;
+  readonly provenanceStem: string;
+  readonly provenanceLine: number;
+  readonly label: string;
+  readonly repairSource: string;
+}): readonly ProvenanceStemFinding[] {
+  if (input.parsed.faults.length > 0) {
+    const firstDetail =
+      input.parsed.faults[0]?.detail ?? "Provenance line is malformed.";
+    return [
+      {
+        check: "draft-audit",
+        kind: "provenance-malformed",
+        line: input.provenanceLine,
+        detail: `${input.label} provenance line is malformed: ${firstDetail} Repair: spell the provenance line from ${input.repairSource}.`,
+      },
+    ];
+  }
+  const findings: ProvenanceStemFinding[] = [];
+  const expectedStemFields = parseProvenanceStemFields(input.provenanceStem);
+  for (const fieldKey of provenanceStemFieldKeys) {
+    const expected = expectedStemFields.get(fieldKey);
+    const actual = input.parsed.fields.get(fieldKey);
+    if (actual !== expected) {
+      findings.push({
+        check: "draft-audit",
+        kind: "provenance-differs",
+        line: input.provenanceLine,
+        detail: `Provenance field "${fieldKey}" differs from the chapter plan (draft has "${actual ?? "none"}", plan expects "${expected ?? "none"}"). Repair: copy provenanceStem from ${input.repairSource}.`,
+      });
+    }
+  }
+  findings.push(
+    ...chapterLinksProvenanceFindings(input.parsed, input.provenanceLine),
+  );
+  return findings;
 }
 
 function newChapterProvenanceFindings(
@@ -137,36 +184,16 @@ function newChapterProvenanceFindings(
   }
   const provenanceLine = chapter.provenanceLine ?? chapter.headingLine;
   const parsed = parseChapterProvenance(chapter.provenanceRaw, false);
-  if (parsed.faults.length > 0) {
-    const firstDetail =
-      parsed.faults[0]?.detail ?? "Provenance line is malformed.";
-    return [
-      auditFinding(
-        "provenance-malformed",
-        provenanceLine,
-        `New chapter provenance line is malformed: ${firstDetail} Repair: spell the provenance line from chapter plan's provenanceStem.`,
-      ),
-    ];
-  }
-
-  const findings: NewChapterAuditFinding[] = [];
-  const expectedStemFields = parseProvenanceStemFields(provenanceStem);
-  for (const fieldKey of provenanceStemFieldKeys) {
-    const expected = expectedStemFields.get(fieldKey);
-    const actual = parsed.fields.get(fieldKey);
-    if (actual !== expected) {
-      findings.push(
-        auditFinding(
-          "provenance-differs",
-          provenanceLine,
-          `Provenance field "${fieldKey}" differs from the chapter plan (draft has "${actual ?? "none"}", plan expects "${expected ?? "none"}"). Repair: copy provenanceStem from chapter plan.`,
-        ),
-      );
-    }
-  }
-
-  findings.push(...chapterLinksProvenanceFindings(parsed, provenanceLine));
-
+  const findings: NewChapterAuditFinding[] = [
+    ...chapterProvenanceStemFindings({
+      parsed,
+      provenanceStem,
+      provenanceLine,
+      label: "New chapter",
+      repairSource: "chapter plan's provenanceStem",
+    }),
+  ];
+  if (parsed.faults.length > 0) return findings;
   if (parsed.approvedDate !== null && parsed.approvedDate !== today) {
     findings.push(
       auditFinding(
@@ -176,7 +203,6 @@ function newChapterProvenanceFindings(
       ),
     );
   }
-
   return findings;
 }
 

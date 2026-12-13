@@ -15,7 +15,13 @@ export const emptyRecordLists = {
   uncited: [],
   checkIn: { week: logWeekOf("2026-W19"), done: true },
   chapters: [],
-  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+  needsOwner: {
+    suggestions: 0,
+    dueNextTimeNotes: 0,
+    staleFacts: 0,
+    reconfirmations: 0,
+    proposedReopens: 0,
+  },
   pendingSuggestions: [],
 };
 export const readLists: RhythmRecordsAnswer = {
@@ -30,7 +36,13 @@ export const emptyStatusLists = {
   uncited: [],
   checkIn: { week: logWeekOf("2026-W19"), done: true },
   chapters: [],
-  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+  needsOwner: {
+    suggestions: 0,
+    dueNextTimeNotes: 0,
+    staleFacts: 0,
+    reconfirmations: 0,
+    proposedReopens: 0,
+  },
   pendingSuggestions: [],
 };
 

@@ -1,28 +1,31 @@
 import { hasControlCharacter } from "../../../shared/text/rules.ts";
 import { parseClaimEvidence } from "../claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../claim-evidence/rules.ts";
+import {
+  type ProvenanceRevision,
+  isValidProvenanceReplacesValue,
+  isValidProvenanceRevisedValue,
+  parseProvenanceRevisionFields,
+} from "../revision/rules.ts";
 import type { CountedKindEntry } from "../summary-line/rules.ts";
 import {
+  type ArchetypeVersionEntry,
+  type ChapterWindowSpan,
+  type ParsedProvenanceWindow,
+  type ProvenanceCoverageGap,
   formatArchetypeVersions,
   formatProvenanceCountedPart,
   formatProvenanceCoverageGap,
-  isValidProvenanceCount,
   isValidEvidenceBasis,
   isValidLinksProvenanceCount,
+  isValidProvenanceCount,
   isValidRecalledIdeas,
-  isValidReservedProvenanceField,
   parseApprovedField,
   parseArchetypeVersions,
   parseCoverageGapCount,
   parseProvenanceCounted,
   parseProvenanceSkipped,
   parseProvenanceWindow,
-} from "./fields/rules.ts";
-import type {
-  ArchetypeVersionEntry,
-  ChapterWindowSpan,
-  ParsedProvenanceWindow,
-  ProvenanceCoverageGap,
 } from "./fields/rules.ts";
 import {
   formatLogRowsProvenance,
@@ -58,6 +61,7 @@ export type ParsedProvenance = {
   readonly approvedDate: string | null;
   readonly claimEvidence: ClaimEvidenceMap | null;
   readonly approved: boolean;
+  readonly revision: ProvenanceRevision;
 };
 
 export const provenanceStemFieldKeys = [
@@ -83,102 +87,49 @@ type ProvenanceFieldSpec = {
   readonly validate: (value: string) => boolean;
 };
 
+function fieldSpec(
+  key: string,
+  order: number,
+  validate: (value: string) => boolean,
+  mode: "optional" | "required" | "disallowed" = "optional",
+): ProvenanceFieldSpec {
+  return {
+    key,
+    order,
+    required: mode === "required",
+    disallowed: mode === "disallowed",
+    validate,
+  };
+}
+
+const alwaysValid = (): boolean => true;
+
 function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
+  const approvedMode = isDraft ? "disallowed" : "required";
+  const revisionMode = isDraft ? "disallowed" : "optional";
   return [
-    { key: "window", order: 0, required: true, validate: () => true },
-    {
-      key: "skipped",
-      order: 1,
-      required: false,
-      validate: (value) => parseProvenanceSkipped(value) !== null,
-    },
-    { key: "counted", order: 2, required: true, validate: () => true },
-    {
-      key: "written episodes",
-      order: 3,
-      required: true,
-      validate: isValidProvenanceCount,
-    },
-    {
-      key: "other episodes",
-      order: 4,
-      required: true,
-      validate: isValidProvenanceCount,
-    },
-    {
-      key: "reflections",
-      order: 5,
-      required: true,
-      validate: isValidProvenanceCount,
-    },
-    {
-      key: "remembered later",
-      order: 6,
-      required: false,
-      validate: isValidProvenanceCount,
-    },
-    {
-      key: "log rows",
-      order: 7,
-      required: false,
-      validate: (value) => parseLogRowsProvenance(value).kind === "ok",
-    },
-    {
-      key: "archetype versions",
-      order: 8,
-      required: false,
-      validate: (value) => parseArchetypeVersions(value).kind === "ok",
-    },
-    {
-      key: "coverage gaps",
-      order: 9,
-      required: true,
-      validate: () => true,
-    },
-    {
-      key: "read-through",
-      order: 10,
-      required: true,
-      validate: isValidProvenanceCount,
-    },
-    {
-      key: "evidence basis",
-      order: 11,
-      required: true,
-      validate: isValidEvidenceBasis,
-    },
-    { key: "claim evidence", order: 12, required: true, validate: () => true },
-    {
-      key: "recalled ideas",
-      order: 13,
-      required: false,
-      validate: isValidRecalledIdeas,
-    },
-    {
-      key: "approved",
-      order: 14,
-      required: !isDraft,
-      disallowed: isDraft,
-      validate: () => true,
-    },
-    {
-      key: "revised",
-      order: 15,
-      required: false,
-      validate: isValidReservedProvenanceField,
-    },
-    {
-      key: "replaces",
-      order: 16,
-      required: false,
-      validate: isValidReservedProvenanceField,
-    },
-    {
-      key: "links",
-      order: 17,
-      required: false,
-      validate: isValidLinksProvenanceCount,
-    },
+    fieldSpec("window", 0, alwaysValid, "required"),
+    fieldSpec("skipped", 1, (v) => parseProvenanceSkipped(v) !== null),
+    fieldSpec("counted", 2, alwaysValid, "required"),
+    fieldSpec("written episodes", 3, isValidProvenanceCount, "required"),
+    fieldSpec("other episodes", 4, isValidProvenanceCount, "required"),
+    fieldSpec("reflections", 5, isValidProvenanceCount, "required"),
+    fieldSpec("remembered later", 6, isValidProvenanceCount),
+    fieldSpec("log rows", 7, (v) => parseLogRowsProvenance(v).kind === "ok"),
+    fieldSpec(
+      "archetype versions",
+      8,
+      (v) => parseArchetypeVersions(v).kind === "ok",
+    ),
+    fieldSpec("coverage gaps", 9, alwaysValid, "required"),
+    fieldSpec("read-through", 10, isValidProvenanceCount, "required"),
+    fieldSpec("evidence basis", 11, isValidEvidenceBasis, "required"),
+    fieldSpec("claim evidence", 12, alwaysValid, "required"),
+    fieldSpec("recalled ideas", 13, isValidRecalledIdeas),
+    fieldSpec("approved", 14, alwaysValid, approvedMode),
+    fieldSpec("revised", 15, isValidProvenanceRevisedValue, revisionMode),
+    fieldSpec("replaces", 16, isValidProvenanceReplacesValue, revisionMode),
+    fieldSpec("links", 17, isValidLinksProvenanceCount),
   ];
 }
 
@@ -233,6 +184,7 @@ type ProvenanceScanState = {
   approvedDate: string | null;
   claimEvidence: ClaimEvidenceMap | null;
   approved: boolean;
+  revision: ProvenanceRevision;
 };
 
 function recordFieldOrder(
@@ -396,6 +348,7 @@ function parseProvenanceWithSpecs(
     approvedDate: null,
     claimEvidence: null,
     approved: false,
+    revision: { kind: "none" },
   };
   if (raw.length === 0 || raw.trim() !== raw || hasControlCharacter(raw)) {
     state.faults.push({
@@ -418,6 +371,13 @@ function parseProvenanceWithSpecs(
       });
     }
   }
+
+  const parsedRevision = parseProvenanceRevisionFields({
+    revisedRaw: state.fields.get("revised"),
+    replacesRaw: state.fields.get("replaces"),
+  });
+  state.revision = parsedRevision.revision;
+  state.faults.push(...parsedRevision.faults);
 
   return state;
 }

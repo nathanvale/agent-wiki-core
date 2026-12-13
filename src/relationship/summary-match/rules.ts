@@ -2,6 +2,10 @@ import type {
   ParsedProvenance,
   ParsedProvenanceWindow,
 } from "../section/provenance/rules.ts";
+import type {
+  ProvenanceRevision,
+  SummaryRevision,
+} from "../section/revision/rules.ts";
 import type { ParsedChapterBlock } from "../section/rules.ts";
 import type {
   CountedKindEntry,
@@ -207,6 +211,61 @@ function dateFindings(
   return findings;
 }
 
+function revisionDateFindings(input: {
+  readonly heading: string;
+  readonly summaryRevision: SummaryRevision;
+  readonly provenance: ParsedProvenance;
+}): SummaryMatchFinding[] {
+  const { heading, summaryRevision, provenance } = input;
+  const provenanceRevision: ProvenanceRevision = provenance.revision;
+  const hasMalformedProvenanceRevision =
+    provenanceRevision.kind === "none" &&
+    (provenance.fields.has("revised") || provenance.fields.has("replaces"));
+  if (hasMalformedProvenanceRevision) return [];
+  switch (summaryRevision.kind) {
+    case "none":
+      switch (provenanceRevision.kind) {
+        case "none":
+          return [];
+        case "revised":
+          return [
+            mismatch(
+              `Chapter "${heading}" provenance carries revised date (${provenanceRevision.revisedDate}) but its summary line has no revised part. Repair: append " · revised <day> <Mon> <year>" matching "${provenanceRevision.revisedDate}" to the summary line.`,
+            ),
+          ];
+        default: {
+          const unhandled: never = provenanceRevision;
+          return unhandled;
+        }
+      }
+    case "revised":
+      switch (provenanceRevision.kind) {
+        case "none":
+          return [
+            mismatch(
+              `Chapter "${heading}" summary line carries revised date (${summaryRevision.revisedDate}) but provenance has no revised field. Repair: add "revised ${summaryRevision.revisedDate}; replaces <seal>" to provenance or remove the revised part from the summary line.`,
+            ),
+          ];
+        case "revised":
+          return summaryRevision.revisedDate === provenanceRevision.revisedDate
+            ? []
+            : [
+                mismatch(
+                  `Chapter "${heading}" summary line revised date (${summaryRevision.revisedDate}) does not match provenance revised date (${provenanceRevision.revisedDate}). Repair: update the summary line or provenance revised field so both name the same local day.`,
+                ),
+              ];
+        default: {
+          const unhandled: never = provenanceRevision;
+          return unhandled;
+        }
+      }
+    default: {
+      const unhandled: never = summaryRevision;
+      return unhandled;
+    }
+  }
+}
+
 function summaryLineFindings(
   block: ParsedChapterBlock,
   summaryLine: ValidSummaryLine,
@@ -261,6 +320,15 @@ function summaryLineFindings(
       mismatch(
         `Chapter "${block.heading}" summary line attribution ("${summaryLine.attribution}") does not match provenance approved attribution ("${provenance.attribution}"). Repair: update the summary line or provenance approved field so both name the same attribution.`,
       ),
+    );
+  }
+  if (!block.isDraft) {
+    findings.push(
+      ...revisionDateFindings({
+        heading: block.heading,
+        summaryRevision: summaryLine.revision,
+        provenance,
+      }),
     );
   }
   return findings;

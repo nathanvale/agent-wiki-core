@@ -1,6 +1,18 @@
-import type { PrivacyLevel } from "../note-surface/rules.ts";
+import type { PrivacyLevel, SectionRead } from "../note-surface/rules.ts";
+import type {
+  ProposedReopenLine,
+  ReopenReason,
+} from "../shared/item-store/reopen-requests/rules.ts";
+import { parseChapterKey } from "../shared/item-store/rules.ts";
 import type { StoreRefusalAnswer } from "../shared/item-store/store-refusals.ts";
-import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
+import {
+  type LocalDay,
+  formatInstantInTimeZone,
+} from "../shared/local-day/rules.ts";
+import {
+  type MatchedSectionEntries,
+  sealOfBlock,
+} from "../shared/section-seals.ts";
 import {
   noInput,
   stringOption,
@@ -20,6 +32,11 @@ import {
   buildChapterPlan,
   sharedKindsForPlan,
 } from "./chapter-plan/prepare.ts";
+import {
+  type ChapterPlanMode,
+  type ChapterPlanRevisionContext,
+  resolveChapterPlanRevision,
+} from "./chapter-plan/revision/rules.ts";
 import type {
   ChapterPlanWindow,
   DanglingLocatorChapter,
@@ -39,6 +56,7 @@ import {
   preparePlanCommandContext,
 } from "./plan-prepare.ts";
 import type { WithheldRowSummary } from "./privacy/rules.ts";
+import type { ReconfirmationItem } from "./revisions/reconfirmation/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import type { VolumeStem } from "./volume/plan/rules.ts";
 
@@ -54,6 +72,18 @@ const draftOption = stringOption(
   false,
 );
 
+const reviseOption = stringOption(
+  "--revise",
+  "Chapter key (yyyy-mm) of one approved chapter with an open reopen request to plan or audit a revision for.",
+  false,
+);
+
+type ChapterPlanCommandOptions = RelationshipPlanCommandOptions & {
+  readonly matchedEntriesOf: (
+    section: SectionRead,
+  ) => MatchedSectionEntries | null;
+};
+
 type ChapterPlanData = ChapterPlanWindow &
   ChapterPlanEvidenceMix & {
     readonly summaryNow: string | null;
@@ -67,11 +97,17 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly volumeStems: readonly VolumeStem[];
     readonly patternCandidates: readonly PatternCandidate[];
     readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
+    readonly reconfirm: readonly ReconfirmationItem[];
     readonly sharedKinds: readonly SharedKindEntry[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
+    readonly summaryRevisionTail?: string;
+    readonly provenanceRevisionTail?: string;
+    readonly revisionReason?: ReopenReason;
+    readonly originalApprovedDate?: LocalDay;
+    readonly proposedLines?: readonly ProposedReopenLine[];
     readonly archetypes: readonly ArchetypeName[];
     readonly archetypesFrom: ArchetypeSelectionSource;
     readonly draftLevel: PrivacyLevel;
@@ -103,63 +139,146 @@ function readSummaryNow(
   return typeof raw === "string" ? raw : null;
 }
 
-function planMessageFor(recordId: string, plan: ChapterPlanWindow): string {
-  const span = `${plan.window.firstLocalDate} to ${plan.window.lastLocalDate}`;
-  const status = plan.due ? "due" : `not due; due on ${plan.dueOn}`;
-  return `Chapter plan for ${recordId}: ${plan.chapterKey} (${span}, ${status}).`;
+function planMessageFor(input: {
+  readonly recordId: string;
+  readonly plan: ChapterPlanWindow;
+  readonly revision: ChapterPlanRevisionContext;
+}): string {
+  const span = `${input.plan.window.firstLocalDate} to ${input.plan.window.lastLocalDate}`;
+  switch (input.revision.kind) {
+    case "revise":
+      return `Chapter revision plan for ${input.recordId}: ${input.plan.chapterKey} (${span}).`;
+    case "next-chapter": {
+      const status = input.plan.due
+        ? "due"
+        : `not due; due on ${input.plan.dueOn}`;
+      return `Chapter plan for ${input.recordId}: ${input.plan.chapterKey} (${span}, ${status}).`;
+    }
+    default: {
+      const unhandled: never = input.revision;
+      return unhandled;
+    }
+  }
 }
 
-async function runChapterPlan(
-  cli: string,
-  wikiRoot: string,
-  rawRecordId: string,
-  rawDraftPath: string | undefined,
-  options: RelationshipPlanCommandOptions,
-): Promise<ChapterPlanAnswer> {
+function parsePlanMode(
+  rawRevise: string | undefined,
+):
+  | { readonly ok: true; readonly mode: ChapterPlanMode }
+  | { readonly ok: false; readonly message: string } {
+  if (rawRevise === undefined) {
+    return { ok: true, mode: { kind: "next-chapter" } };
+  }
+  const chapterKey = parseChapterKey(rawRevise.trim());
+  if (chapterKey === null) {
+    return {
+      ok: false,
+      message:
+        "Chapter revision key must be a yyyy-mm chapter key. Repair: pass --revise <yyyy-mm> and run chapter plan again.",
+    };
+  }
+  return { ok: true, mode: { kind: "revise", chapterKey } };
+}
+
+function wireRevisionFieldsOf(revision: ChapterPlanRevisionContext): {
+  readonly summaryRevisionTail?: string;
+  readonly provenanceRevisionTail?: string;
+  readonly revisionReason?: ReopenReason;
+  readonly originalApprovedDate?: LocalDay;
+  readonly proposedLines?: readonly ProposedReopenLine[];
+} {
+  switch (revision.kind) {
+    case "next-chapter":
+      return {};
+    case "revise":
+      return {
+        summaryRevisionTail: revision.summaryRevisionTail,
+        provenanceRevisionTail: revision.provenanceRevisionTail,
+        revisionReason: revision.revisionReason,
+        originalApprovedDate: revision.originalApprovedDate,
+        ...(revision.proposedLines.length > 0
+          ? { proposedLines: revision.proposedLines }
+          : {}),
+      };
+    default: {
+      const unhandled: never = revision;
+      return unhandled;
+    }
+  }
+}
+
+async function runChapterPlan(input: {
+  readonly cli: string;
+  readonly wikiRoot: string;
+  readonly rawRecordId: string;
+  readonly rawDraftPath: string | undefined;
+  readonly rawReviseKey: string | undefined;
+  readonly options: ChapterPlanCommandOptions;
+}): Promise<ChapterPlanAnswer> {
+  const modeOutcome = parsePlanMode(input.rawReviseKey);
+  if (!modeOutcome.ok) {
+    return { kind: "refused", message: modeOutcome.message };
+  }
   const prepared = await preparePlanCommandContext({
-    cli,
-    wikiRoot,
-    rawRecordId,
+    cli: input.cli,
+    wikiRoot: input.wikiRoot,
+    rawRecordId: input.rawRecordId,
     draftMode:
-      rawDraftPath === undefined
+      input.rawDraftPath === undefined
         ? { kind: "plan-only" }
-        : { kind: "audit-draft", draftPath: rawDraftPath },
-    environment: options.environment,
-    sources: options.sources,
-    families: options.families,
-    relationship: options.relationship,
-    calendar: options.calendar,
-    sectionAccessFor: options.sectionAccessFor,
-    readSection: options.readSection,
+        : { kind: "audit-draft", draftPath: input.rawDraftPath },
+    environment: input.options.environment,
+    sources: input.options.sources,
+    families: input.options.families,
+    relationship: input.options.relationship,
+    calendar: input.options.calendar,
+    sectionAccessFor: input.options.sectionAccessFor,
+    readSection: input.options.readSection,
   });
   if (prepared.kind !== "ok") return prepared;
   const { context } = prepared;
+  const revisionOutcome = resolveChapterPlanRevision({
+    mode: modeOutcome.mode,
+    recordId: context.recordId,
+    section: context.section,
+    matched: input.options.matchedEntriesOf(context.section),
+    reopenRequests: context.reopenRequests,
+    today: context.today,
+    chapterLength: context.plan.chapterLength,
+    sealOf: sealOfBlock,
+  });
+  if (!revisionOutcome.ok) {
+    return { kind: "refused", message: revisionOutcome.message };
+  }
   const projection = buildChapterPlan({
-    wikiRoot,
+    wikiRoot: input.wikiRoot,
     context,
-    relationship: options.relationship,
-    sources: options.sources,
+    relationship: input.options.relationship,
+    sources: input.options.sources,
+    revision: revisionOutcome.revision,
+    planOverride: revisionOutcome.planOverride,
   });
   const sharedKinds = await sharedKindsForPlan({
     context,
     projection,
-    relationship: options.relationship,
-    readSection: options.readSection,
+    relationship: input.options.relationship,
+    readSection: input.options.readSection,
   });
   const draft =
     context.draftText === undefined
       ? undefined
       : await auditDraftForPlan({
-          wikiRoot,
+          wikiRoot: input.wikiRoot,
           draftText: context.draftText,
           section: context.section,
           familyTable: context.familyTable,
           effectiveFamily: context.effectiveFamily,
           projection,
           weeklyLog: context.weeklyLog,
-          relationship: options.relationship,
+          reopenRequests: context.reopenRequests,
+          relationship: input.options.relationship,
           briefHeading: context.briefHeading,
-          sources: options.sources,
+          sources: input.options.sources,
         });
   const data: ChapterPlanData = {
     ...projection.plan,
@@ -175,11 +294,13 @@ async function runChapterPlan(
     volumeStems: projection.volumeStems,
     patternCandidates: projection.patternCandidates,
     confirmedPatterns: projection.confirmedPatterns,
+    reconfirm: projection.reconfirm,
     sharedKinds,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,
     provenanceStem: projection.provenanceStem,
+    ...wireRevisionFieldsOf(projection.revision),
     archetypes: context.archetypes,
     archetypesFrom: context.archetypesFrom,
     draftLevel: projection.draftLevel,
@@ -193,14 +314,18 @@ async function runChapterPlan(
   };
   return {
     kind: "ok",
-    message: planMessageFor(context.recordId, projection.plan),
+    message: planMessageFor({
+      recordId: context.recordId,
+      plan: projection.plan,
+      revision: projection.revision,
+    }),
     data,
   };
 }
 
 export function chapterPlanFor<const Cli extends string>(
   cli: Cli,
-  options: RelationshipPlanCommandOptions,
+  options: ChapterPlanCommandOptions,
 ) {
   const identity: `${Cli}.chapter.plan` = `${cli}.chapter.plan`;
   return wikiStoreReadCommand(
@@ -208,18 +333,22 @@ export function chapterPlanFor<const Cli extends string>(
       identity,
       route: ["chapter", "plan"],
       summary:
-        "Plan the next chapter window for one record without changing the wiki or item store.",
+        "Plan the next chapter window or a reopened chapter revision for one record without changing the wiki or item store.",
       noteSurface: options.noteSurface,
       plain: chapterPlanPlainLines,
     },
-    { ...noInput, options: [wikiOption, recordOption, draftOption] } as const,
+    {
+      ...noInput,
+      options: [wikiOption, recordOption, draftOption, reviseOption],
+    } as const,
     (wikiRoot, parsed) =>
-      runChapterPlan(
+      runChapterPlan({
         cli,
         wikiRoot,
-        parsed["--record"],
-        parsed["--draft"],
+        rawRecordId: parsed["--record"],
+        rawDraftPath: parsed["--draft"],
+        rawReviseKey: parsed["--revise"],
         options,
-      ),
+      }),
   );
 }

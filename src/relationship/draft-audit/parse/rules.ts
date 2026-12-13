@@ -14,6 +14,7 @@ import type {
   BlockBodyItem,
   SectionBodyLine,
 } from "../../section/body/rules.ts";
+import type { ParsedRevisionReason } from "../../section/revision/rules.ts";
 import { chapterClaimsOf, parseBlockLines } from "../../section/rules.ts";
 import type { ChapterClaimItem } from "../../section/rules.ts";
 import type { ParsedSummaryLine } from "../../section/summary-line/rules.ts";
@@ -61,6 +62,7 @@ export type ParsedDraftBlock = {
   readonly summaryLineRaw: string | null;
   readonly summaryLineNumber: number | null;
   readonly summaryLine: ParsedSummaryLine | null;
+  readonly revisionReason: ParsedRevisionReason;
   readonly claims: readonly ChapterClaimItem[];
   readonly claimLines: readonly number[];
   readonly briefLines: readonly BriefLineItem[];
@@ -172,6 +174,7 @@ function parsedBlockFields(parsed: ReturnType<typeof parseBlockLines>): {
   readonly summaryLineRaw: string | null;
   readonly summaryLineNumber: number | null;
   readonly summaryLine: ParsedSummaryLine | null;
+  readonly revisionReason: ParsedRevisionReason;
   readonly claims: readonly ChapterClaimItem[];
   readonly briefLines: readonly BriefLineItem[];
 } {
@@ -182,6 +185,7 @@ function parsedBlockFields(parsed: ReturnType<typeof parseBlockLines>): {
       summaryLineRaw: parsed.summaryLineRaw,
       summaryLineNumber: parsed.summaryLineNumber,
       summaryLine: parsed.summaryLine,
+      revisionReason: parsed.revisionReason,
       claims: chapterClaimsOf(parsed),
       briefLines: [],
     };
@@ -193,6 +197,7 @@ function parsedBlockFields(parsed: ReturnType<typeof parseBlockLines>): {
       summaryLineRaw: parsed.summaryLineRaw,
       summaryLineNumber: parsed.summaryLineNumber,
       summaryLine: null,
+      revisionReason: { kind: "absent" },
       claims: parsed.claims,
       briefLines: [],
     };
@@ -209,6 +214,7 @@ function parsedBlockFields(parsed: ReturnType<typeof parseBlockLines>): {
     summaryLineRaw: null,
     summaryLineNumber: null,
     summaryLine: null,
+    revisionReason: { kind: "absent" },
     claims: [],
     briefLines,
   };

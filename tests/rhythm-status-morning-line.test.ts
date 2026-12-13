@@ -45,6 +45,13 @@ function codePoints(text: string): number {
 }
 
 const problemLine120 = `${"p".repeat(118)}ok`;
+const zeroNeedsOwner = {
+  suggestions: 0,
+  dueNextTimeNotes: 0,
+  staleFacts: 0,
+  reconfirmations: 0,
+  proposedReopens: 0,
+} as const;
 
 function worstLists(
   overrides: Partial<MorningLineLists> = {},
@@ -57,7 +64,13 @@ function worstLists(
     briefs: { rebuiltToday: 1234 },
     checkIn: { done: false },
     chapters: Array.from({ length: 12 }, () => ({})),
-    needsOwner: { suggestions: 345, dueNextTimeNotes: 67, staleFacts: 89 },
+    needsOwner: {
+      suggestions: 345,
+      dueNextTimeNotes: 67,
+      staleFacts: 89,
+      reconfirmations: 0,
+      proposedReopens: 0,
+    },
     problems: [
       { line: problemLine120 },
       { line: "Second." },
@@ -96,7 +109,7 @@ describe("morning line, pure", () => {
         briefs: { rebuiltToday: 0 },
         checkIn: { done: true },
         chapters: [],
-        needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+        needsOwner: zeroNeedsOwner,
         problems: [],
       }),
     ).toBe(
@@ -169,7 +182,7 @@ describe("morning line, pure", () => {
     const line = builtLine(
       worstLists({
         problems: [],
-        needsOwner: { suggestions: 1, dueNextTimeNotes: 0, staleFacts: 0 },
+        needsOwner: { ...zeroNeedsOwner, suggestions: 1 },
         chapters: [],
         checkIn: { done: true },
         today: Array.from({ length: 12 }, (_, index) => ({
@@ -203,7 +216,7 @@ describe("morning line, pure", () => {
         problems: [],
         checkIn: { done: true },
         chapters: [],
-        needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+        needsOwner: zeroNeedsOwner,
         today: titles.map((title, index) => ({
           record: `person_${String(index)}`,
           title,
@@ -298,6 +311,8 @@ function generatedLists(random: () => number): MorningLineLists {
           suggestions: count(100_000),
           dueNextTimeNotes: count(100_000),
           staleFacts: count(100_000),
+          reconfirmations: count(100_000),
+          proposedReopens: count(100_000),
         }
       : null,
     problems: Array.from({ length: count(20) }, () => ({

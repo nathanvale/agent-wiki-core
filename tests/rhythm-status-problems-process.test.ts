@@ -372,6 +372,8 @@ describe("rhythm status store problems beside a missed night", () => {
                 suggestions: 0,
                 dueNextTimeNotes: 0,
                 staleFacts: 0,
+                reconfirmations: 0,
+                proposedReopens: 0,
               },
               pendingSuggestions: [],
             },

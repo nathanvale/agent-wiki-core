@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { RecordId } from "../../note-surface/rules.ts";
 import {
+  type LogRowNumber,
+  initialLogRowNumber,
+  parseLogRowNumber,
+} from "../../shared/item-store/rules.ts";
+import {
   type LocalDay,
   type LogWeek,
   type WeeklyLogFileKey,
@@ -79,8 +84,21 @@ export function parseLogRowId(value: unknown): LogRowId | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function logRowNumberOf(id: LogRowId): number {
-  return Number.parseInt(id.slice(1), 10);
+export function logRowNumberOf(id: LogRowId): LogRowNumber {
+  return (
+    parseLogRowNumber(Number.parseInt(id.slice(1), 10)) ?? initialLogRowNumber
+  );
+}
+
+export function maxLogRowNumberOf(
+  rows: readonly Pick<WeeklyLogRow, "id">[],
+): LogRowNumber {
+  let maxRow = initialLogRowNumber;
+  for (const row of rows) {
+    const num = logRowNumberOf(row.id);
+    if (num > maxRow) maxRow = num;
+  }
+  return maxRow;
 }
 
 export function parseLogRowSummaryText(

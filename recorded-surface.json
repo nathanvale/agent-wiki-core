@@ -2849,7 +2849,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.chapter.plan",
               "route": ["chapter", "plan"],
-              "summary": "Plan the next chapter window for one record without changing the wiki or item store.",
+              "summary": "Plan the next chapter window or a reopened chapter revision for one record without changing the wiki or item store.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
@@ -2889,6 +2889,20 @@
                   "name": "--draft",
                   "aliases": [],
                   "summary": "Path to a draft relationship section file in plain form to audit against the plan.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--revise",
+                  "aliases": [],
+                  "summary": "Chapter key (yyyy-mm) of one approved chapter with an open reopen request to plan or audit a revision for.",
                   "required": false,
                   "repeatable": false,
                   "value": {

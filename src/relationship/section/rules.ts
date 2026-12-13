@@ -31,6 +31,7 @@ import {
   isNonSummaryLine,
   nextContentLineIndex,
   readDraftChapterLines,
+  readRevisionReasonLine,
   relationshipSectionWords,
   scanBodyItems,
 } from "./body/rules.ts";
@@ -41,6 +42,7 @@ import {
   parseChapterProvenance,
 } from "./provenance/rules.ts";
 import type { ParsedProvenance } from "./provenance/rules.ts";
+import type { ParsedRevisionReason } from "./revision/rules.ts";
 import { parseSummaryLine } from "./summary-line/rules.ts";
 import type { ParsedSummaryLine } from "./summary-line/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "./title/rules.ts";
@@ -93,6 +95,7 @@ export type ParsedChapterBlock = {
   readonly summaryLineRaw: string | null;
   readonly summaryLineNumber: number | null;
   readonly summaryLine: ParsedSummaryLine | null;
+  readonly revisionReason: ParsedRevisionReason;
   readonly hasSpacingFault: boolean;
   readonly items: readonly BlockBodyItem[];
 };
@@ -244,7 +247,22 @@ function parseChapterBlock(
     : null;
   if (hasSummaryLine) cursor += 1;
 
-  const draftDetails = readDraftChapterLines(bodyLines, cursor, isDraft);
+  const isRevised =
+    !isDraft &&
+    (provenance?.revision.kind === "revised" ||
+      (summaryLine?.ok === true && summaryLine.revision.kind === "revised"));
+  const revisionDetails = hasSummaryLine
+    ? readRevisionReasonLine({ bodyLines, start: cursor, isDraft, isRevised })
+    : {
+        nextCursor: cursor,
+        revisionReason: { kind: "absent" as const },
+        items: [],
+      };
+  const draftDetails = readDraftChapterLines(
+    bodyLines,
+    revisionDetails.nextCursor,
+    isDraft,
+  );
   const blankCount = countLeadingBlankLines(bodyLines, draftDetails.nextCursor);
   const remainingScan = scanBodyItems(
     bodyLines.slice(draftDetails.nextCursor + blankCount),
@@ -264,9 +282,14 @@ function parseChapterBlock(
     summaryLineRaw: hasSummaryLine ? firstEntry.text : null,
     summaryLineNumber: hasSummaryLine ? firstEntry.line : null,
     summaryLine,
+    revisionReason: revisionDetails.revisionReason,
     hasSpacingFault:
       hasSummaryLine && remainingScan.items.length > 0 && blankCount !== 1,
-    items: [...draftDetails.items, ...remainingScan.items],
+    items: [
+      ...revisionDetails.items,
+      ...draftDetails.items,
+      ...remainingScan.items,
+    ],
   };
 }
 
