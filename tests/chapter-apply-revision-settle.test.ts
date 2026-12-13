@@ -5,12 +5,13 @@ import {
   assertUnfinishedApplyInStateReport,
   buildNovRevisionDraft,
   createRevisionCli,
-  extractMarkedBlockText,
   independentSealOfBlockKey,
   openReopenForChapter,
   readRawBlockEntriesForKey,
+  removeMarkedBlock,
   revisionProcessEnv,
   runChapterApplyReviseInProcess,
+  runRevisionCrashProcess,
   setupTwoChapterWiki,
 } from "./support/chapter-apply-revision.ts";
 import {
@@ -159,25 +160,12 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
         claim: "- Observed: Different text that does not match.",
       });
 
-      const argv = [
-        "chapter",
-        "apply",
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--draft",
-        exactDraft,
-        "--revise",
-        fixture.novKey,
-      ];
-      const crash = await runFixtureCliProcess({
-        script: "crash-consumer-cli.ts",
-        argv,
-        env: revisionProcessEnv(fixture.stateHome, {
-          FIXTURE_CRASH_AT: "after-revision-publish",
-        }),
-        timeoutMilliseconds: commandTimeoutMilliseconds,
+      const crash = await runRevisionCrashProcess({
+        stateHome: fixture.stateHome,
+        wiki: fixture.wiki,
+        draftPath: exactDraft,
+        chapterKey: fixture.novKey,
+        crashAt: "after-revision-publish",
       });
       expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
       expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("open");
@@ -206,7 +194,19 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
 
       const retry = await runFixtureCliProcess({
         script: "consumer-cli.ts",
-        argv: [...argv, "--json"],
+        argv: [
+          "chapter",
+          "apply",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+          "--draft",
+          exactDraft,
+          "--revise",
+          fixture.novKey,
+          "--json",
+        ],
         env: revisionProcessEnv(fixture.stateHome),
         timeoutMilliseconds: commandTimeoutMilliseconds,
       });
@@ -242,24 +242,12 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
         momentTitle: "Seal guarded recovery",
         claim: "- Observed: Published text guarded by seal check.",
       });
-      const crash = await runFixtureCliProcess({
-        script: "crash-consumer-cli.ts",
-        argv: [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          exactDraft,
-          "--revise",
-          fixture.novKey,
-        ],
-        env: revisionProcessEnv(fixture.stateHome, {
-          FIXTURE_CRASH_AT: "after-revision-publish",
-        }),
-        timeoutMilliseconds: commandTimeoutMilliseconds,
+      const crash = await runRevisionCrashProcess({
+        stateHome: fixture.stateHome,
+        wiki: fixture.wiki,
+        draftPath: exactDraft,
+        chapterKey: fixture.novKey,
+        crashAt: "after-revision-publish",
       });
       expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
       const cleanPublishedNote = readFileSync(fixture.notePath, "utf8");
@@ -282,13 +270,9 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
       expect(brokenRefusal.envelope.message).toContain("--from-edit");
       expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("open");
 
-      const blockText = extractMarkedBlockText(
+      const missingBlockNote = removeMarkedBlock(
         cleanPublishedNote,
         `${fixture.novKey} November`,
-      );
-      const missingBlockNote = cleanPublishedNote.replace(
-        `<!-- BEGIN:agent-wiki-core-block ${fixture.novKey} November -->\n${blockText}\n<!-- END:agent-wiki-core-block ${fixture.novKey} November -->`,
-        "",
       );
       overwriteNoteFile(fixture.notePath, missingBlockNote);
       const missingRefusal = await runChapterApplyReviseInProcess({
@@ -390,24 +374,12 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
         claim: "- Observed: Different landed text.",
       });
 
-      const crash = await runFixtureCliProcess({
-        script: "crash-consumer-cli.ts",
-        argv: [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          exactDraft,
-          "--revise",
-          fixture.novKey,
-        ],
-        env: revisionProcessEnv(fixture.stateHome, {
-          FIXTURE_CRASH_AT: "after-rename",
-        }),
-        timeoutMilliseconds: commandTimeoutMilliseconds,
+      const crash = await runRevisionCrashProcess({
+        stateHome: fixture.stateHome,
+        wiki: fixture.wiki,
+        draftPath: exactDraft,
+        chapterKey: fixture.novKey,
+        crashAt: "after-rename",
       });
       expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
       expect(readPendingPublicationsCount(fixture.storePath)).toBe(1);
@@ -479,6 +451,35 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
       expect(landedBroken.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
+
+      const landedMissingNote = removeMarkedBlock(
+        landedNote,
+        `${fixture.novKey} November`,
+      );
+      overwriteNoteFile(fixture.notePath, landedMissingNote);
+      const landedMissing = await runChapterApplyReviseInProcess({
+        cli: fixture.cli,
+        wiki: fixture.wiki,
+        draftPath: exactDraft,
+        chapterKey: fixture.novKey,
+      });
+      expect(
+        {
+          exitCode: landedMissing.exitCode,
+          causeCode: landedMissing.envelope.result.causeCode,
+          transactionState: landedMissing.envelope.result.transactionState,
+        },
+        landedMissing.envelope.message,
+      ).toEqual({
+        exitCode: 3,
+        causeCode: "DOMAIN_WIKI_WRITE_REFUSED",
+        transactionState: "unchanged",
+      });
+      expect(landedMissing.envelope.message).toContain(
+        "chapter apply --repair",
+      );
+      expect(readFileSync(fixture.notePath, "utf8")).toBe(landedMissingNote);
+      expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("closed");
     },
     testTimeoutForCommands(8),
   );

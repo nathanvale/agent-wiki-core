@@ -186,10 +186,11 @@ export function declaredFamilyHeaderKeys(
   );
 }
 
-export function approvedChapterSealFindings(
-  section: SectionRead,
-  options: ChapterApplyCommandOptions,
-): readonly SealFindingView[] {
+export function approvedChapterSealFindings(input: {
+  readonly section: SectionRead;
+  readonly options: ChapterApplyCommandOptions;
+}): readonly SealFindingView[] {
+  const { section, options } = input;
   const matched = options.matchedEntriesOf(section);
   if (matched === null) return [];
   const approvedMatched = matched.matched.filter(
@@ -276,7 +277,7 @@ async function auditAndPlanApply(
 ): Promise<PrepareApplyOutcome> {
   const { identity, wikiRoot, context, draftText, options } = input;
   const { access, section } = context;
-  const approvedSealFaults = approvedChapterSealFindings(section, options);
+  const approvedSealFaults = approvedChapterSealFindings({ section, options });
   if (approvedSealFaults.length > 0) {
     const label = `${String(approvedSealFaults.length)} finding${approvedSealFaults.length === 1 ? "" : "s"}`;
     return {

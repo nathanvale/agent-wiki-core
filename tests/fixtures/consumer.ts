@@ -41,10 +41,10 @@ import {
   readTextIfExists,
   readWikiMarkdownTexts,
 } from "agent-wiki-core/notes";
+import { chapterApplyWithReopenSeam } from "../../src/commands/chapter-commands.ts";
 import { familyDriftFor } from "../../src/family/drift.ts";
 import type { ChapterReopenStoreSeam } from "../../src/relationship/chapter-apply/prepare.ts";
 import { exampleDeclarationsOracle } from "../support/ingestion.ts";
-import { chapterApplyWithReopenSeam } from "./chapter-apply-seam.ts";
 import { fixtureCrossRecordRules, fixtureNoteRules } from "./consumer-rules.ts";
 import { fixtureBlockPutFor } from "./fixture-block-put.ts";
 

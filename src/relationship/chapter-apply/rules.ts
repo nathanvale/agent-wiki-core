@@ -102,12 +102,12 @@ export function isDraftLanded(input: {
       const noteBlock = noteBlocks[index];
       return (
         noteBlock !== undefined &&
-        singleBlockMatchesNote(
+        singleBlockMatchesNote({
           draftBlock,
           noteBlock,
-          input.section,
-          input.sealOf,
-        )
+          section: input.section,
+          sealOf: input.sealOf,
+        })
       );
     })
   ) {
@@ -181,7 +181,7 @@ function recordBrokenSealReplacement(
   const existing = acc.noteBlocksByKey.get(blockKey);
   if (
     existing === undefined ||
-    isApprovedChapterBlock(existing, section).isApproved
+    isApprovedChapterBlock({ block: existing, section }).isApproved
   ) {
     return;
   }
@@ -278,11 +278,11 @@ function applyDraftOtherBlock(
     acc.edit.push({ kind: "keep", block: existing });
     return;
   }
-  const { isVolumeBlock, fields } = otherDraftBlockProvenanceFields(
+  const { isVolumeBlock, fields } = otherDraftBlockProvenanceFields({
     draftBlock,
     existing,
     section,
-  );
+  });
   putDraftBlock(
     draftBlock,
     isVolumeBlock

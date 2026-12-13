@@ -19,7 +19,11 @@ import {
   prepareRelationshipPlanContext,
 } from "../plan-prepare.ts";
 import { prepareGeneratedBlocksPlan } from "./generated/prepare.ts";
-import { type ViewFinding, hasDraftGeneratedBlock } from "./generated/rules.ts";
+import {
+  type GeneratedBlocksApplyPlan,
+  type ViewFinding,
+  hasDraftGeneratedBlock,
+} from "./generated/rules.ts";
 import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
@@ -185,7 +189,7 @@ export async function planGeneratedForParsedDraft(input: {
   readonly context: RelationshipPlanContext;
   readonly roundedNow: Date;
   readonly options: ChapterApplyCommandOptions;
-}) {
+}): Promise<GeneratedBlocksApplyPlan | null> {
   const canPlan =
     input.parsedDraft.kind === "ok" &&
     !hasDraftGeneratedBlock(

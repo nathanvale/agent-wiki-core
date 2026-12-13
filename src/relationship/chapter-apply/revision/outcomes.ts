@@ -123,10 +123,10 @@ export function refusedNonSealedChapter(input: {
   readonly options: ChapterApplyCommandOptions;
 }): Extract<PrepareApplyOutcome, { readonly kind: "refused" }> | null {
   if (input.noteState.kind === "sealed") return null;
-  const sealFindings = approvedChapterSealFindings(
-    input.section,
-    input.options,
-  );
+  const sealFindings = approvedChapterSealFindings({
+    section: input.section,
+    options: input.options,
+  });
   const message = revisionNoteStateRefusalText({
     recordId: input.recordId,
     chapterKey: input.chapterKey,

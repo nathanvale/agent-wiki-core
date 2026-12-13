@@ -57,7 +57,7 @@ function refusedApprovedSeals(
   section: SectionRead,
   options: ChapterApplyCommandOptions,
 ): Extract<PrepareApplyOutcome, { readonly kind: "refused" }> | null {
-  const faults = approvedChapterSealFindings(section, options);
+  const faults = approvedChapterSealFindings({ section, options });
   if (faults.length === 0) return null;
   const label = `${String(faults.length)} finding${faults.length === 1 ? "" : "s"}`;
   return {

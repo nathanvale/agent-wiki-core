@@ -31,13 +31,14 @@ export function isDraftChapterHeading(heading: string): boolean {
   );
 }
 
-export function isApprovedChapterBlock(
-  block: ObservedBlock,
-  section: SectionRead,
-): {
+export function isApprovedChapterBlock(input: {
+  readonly block: ObservedBlock;
+  readonly section: SectionRead;
+}): {
   readonly isApproved: boolean;
   readonly chapterKey: string | null;
 } {
+  const { block, section } = input;
   const heading = blockHeadingOf(block);
   if (heading === null || !isChapterHeading(heading)) {
     return { isApproved: false, chapterKey: null };
@@ -52,12 +53,13 @@ export function isApprovedChapterBlock(
   return { isApproved: approved, chapterKey: title.key };
 }
 
-export function singleBlockMatchesNote(
-  draftBlock: ParsedDraftBlock,
-  noteBlock: ObservedBlock,
-  section: SectionRead,
-  sealOf: (block: ObservedBlock) => string | null,
-): boolean {
+export function singleBlockMatchesNote(input: {
+  readonly draftBlock: ParsedDraftBlock;
+  readonly noteBlock: ObservedBlock;
+  readonly section: SectionRead;
+  readonly sealOf: (block: ObservedBlock) => string | null;
+}): boolean {
+  const { draftBlock, noteBlock, section, sealOf } = input;
   if (noteBlock.plain === null || noteBlock.key !== draftBlock.key) {
     return false;
   }
@@ -83,7 +85,7 @@ export function matchingNoteApprovedChapter(input: {
   const draftKey = input.draftBlock.chapterTitle?.key ?? null;
   for (const block of input.noteBlocks) {
     if (input.claimed.has(block.key)) continue;
-    const info = isApprovedChapterBlock(block, input.section);
+    const info = isApprovedChapterBlock({ block, section: input.section });
     if (!info.isApproved) continue;
     if (block.key === input.draftBlock.key) return block;
     if (
@@ -120,11 +122,12 @@ export function canKeepExistingOtherBlock(input: {
   );
 }
 
-export function otherDraftBlockProvenanceFields(
-  draftBlock: ParsedDraftBlock,
-  existing: ObservedBlock | undefined,
-  section: SectionRead,
-): { readonly isVolumeBlock: boolean; readonly fields: string } {
+export function otherDraftBlockProvenanceFields(input: {
+  readonly draftBlock: ParsedDraftBlock;
+  readonly existing: ObservedBlock | undefined;
+  readonly section: SectionRead;
+}): { readonly isVolumeBlock: boolean; readonly fields: string } {
+  const { draftBlock, existing, section } = input;
   const isFactTableBlock =
     draftBlock.heading === standingFactsHeading ||
     draftBlock.heading === plansHeading ||

@@ -4,6 +4,7 @@ import { formatSectionFindingLine } from "../family/section-finding-line.ts";
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { runPreparedBatchPush } from "../ingestion/push-batch.ts";
+import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import type {
   NoteSurfaceFactory,
   SectionHeading,
@@ -32,8 +33,63 @@ import { readRhythmRecords } from "../relationship/rhythm-status/records.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
-import type { Calendars, DeclaredCalendar } from "../shared/calendar/rules.ts";
+import {
+  assertCalendars,
+  type CalendarSettings,
+  type Calendars,
+  type DeclaredCalendar,
+} from "../shared/calendar/rules.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+
+type CalendarSourceOptions = {
+  readonly calendar?: {
+    readonly timeZone?: string;
+    readonly clock?: () => Date;
+  };
+  readonly family?: { readonly clock?: () => Date };
+  readonly ingestion?: { readonly clock?: () => Date };
+  readonly relationship?: Pick<
+    RelationshipSettings,
+    "timeZone" | "clock" | "sectionHeading"
+  >;
+};
+
+export function calendarSettingsFrom(
+  options: CalendarSourceOptions,
+): CalendarSettings {
+  if (
+    options.calendar !== undefined &&
+    (typeof options.calendar !== "object" ||
+      options.calendar === null ||
+      Array.isArray(options.calendar))
+  ) {
+    throw new Error(
+      "Invalid calendar option: calendar must be an object. Repair: pass an object with optional timeZone and clock fields as calendar, or omit it.",
+    );
+  }
+  return {
+    calendarTimeZone: options.calendar?.timeZone,
+    relationshipTimeZone: options.relationship?.timeZone,
+    calendarClock: options.calendar?.clock,
+    familyClock: options.family?.clock,
+    ingestionClock: options.ingestion?.clock,
+    relationshipClock: options.relationship?.clock,
+    zone:
+      options.ingestion !== undefined && options.relationship !== undefined
+        ? "required"
+        : "optional",
+  };
+}
+
+export function commandOwnedSectionsFor(options: {
+  readonly relationship?: Pick<RelationshipSettings, "sectionHeading">;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+}): readonly SectionHeading[] | undefined {
+  if (options.relationship === undefined) return options.commandOwnedSections;
+  const heading = options.relationship.sectionHeading;
+  const existing = options.commandOwnedSections ?? [];
+  return existing.includes(heading) ? existing : [...existing, heading];
+}
 
 type ChapterMountOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -44,7 +100,15 @@ type ChapterMountOptions = {
   readonly chapterReopenStoreSeam?: ChapterReopenStoreSeam;
 };
 
-export function chapterApplyOptionsFor(input: {
+type ChapterApplySeamCoreOptions = CalendarSourceOptions & {
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly ingestion: IngestionOption;
+  readonly relationship?: RelationshipSettings;
+  readonly noteSurface?: NoteSurfaceFactory;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+};
+
+function chapterApplyOptionsFor(input: {
   readonly options: ChapterMountOptions;
   readonly ingestion: IngestionOption;
   readonly relationship: RelationshipSettings;
@@ -225,4 +289,36 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       runPreparedBatchPush,
     }),
   ] as const;
+}
+
+export function chapterApplyWithReopenSeam<const Cli extends string>(input: {
+  readonly cli: Cli;
+  readonly coreOptions: ChapterApplySeamCoreOptions;
+  readonly chapterReopenStoreSeam: ChapterReopenStoreSeam | undefined;
+}): ReturnType<typeof chapterApplyFor<Cli>> | null {
+  const { cli, coreOptions, chapterReopenStoreSeam } = input;
+  if (
+    chapterReopenStoreSeam === undefined ||
+    coreOptions.relationship === undefined
+  ) {
+    return null;
+  }
+  const calendars = assertCalendars(calendarSettingsFrom(coreOptions));
+  if (calendars.zone !== "declared") {
+    throw new Error("Expected declared calendar zone for chapter apply seam.");
+  }
+  const commandOwnedSections = commandOwnedSectionsFor(coreOptions);
+  const applyOptions = chapterApplyOptionsFor({
+    options: {
+      environment: coreOptions.environment,
+      noteSurface: coreOptions.noteSurface ?? obsidianNoteSurface,
+      calendars,
+      ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
+      chapterReopenStoreSeam,
+    },
+    ingestion: coreOptions.ingestion,
+    relationship: coreOptions.relationship,
+    calendar: calendars.relationship,
+  });
+  return chapterApplyFor(cli, applyOptions);
 }

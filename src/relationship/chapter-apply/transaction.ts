@@ -1,5 +1,10 @@
 import type { StateCapability } from "agent-cli-kernel";
 import type { SectionCommitOutcome } from "../../note-surface/rules.ts";
+import type {
+  IsoInstant,
+  OperationId,
+} from "../../shared/item-store/reopen-requests/rules.ts";
+import type { LogRowNumber } from "../../shared/item-store/rules.ts";
 import type { ChapterApplyCommandOptions } from "./prepare.ts";
 import { verifyChapterApplyReadBack } from "./read-back.ts";
 import type { ChapterApplyReadBackPlan } from "./read-back.ts";
@@ -56,11 +61,12 @@ function unconfirmedFallbackRepair(mode: ChapterApplyMode): string {
   }
 }
 
-export function unconfirmedRepairOf(
-  step: TransactionStepState,
-  mode: ChapterApplyMode,
-): string {
-  const rerunInstruction = unconfirmedFallbackRepair(mode);
+export function unconfirmedRepairOf(input: {
+  readonly prepared: ReadyApplyOutcome;
+  readonly step: TransactionStepState;
+}): string {
+  const { prepared, step } = input;
+  const rerunInstruction = unconfirmedFallbackRepair(applyModeOf(prepared));
   switch (step.kind) {
     case "close-failed":
       return `${step.repair} ${rerunInstruction}`;
@@ -83,10 +89,11 @@ function isCommittedPublish(outcome: SectionCommitOutcome): boolean {
   return outcome.kind === "written" || outcome.kind === "unchanged";
 }
 
-export function unconfirmedCommit(
-  prepared: ReadyApplyOutcome,
-  step: TransactionStepState,
-): boolean {
+export function unconfirmedCommit(input: {
+  readonly prepared: ReadyApplyOutcome;
+  readonly step: TransactionStepState;
+}): boolean {
+  const { prepared, step } = input;
   switch (prepared.kind) {
     case "unchanged":
       return false;
@@ -109,7 +116,7 @@ export function unconfirmedCommit(
   }
 }
 
-export function applyModeOf(prepared: ReadyApplyOutcome): ChapterApplyMode {
+function applyModeOf(prepared: ReadyApplyOutcome): ChapterApplyMode {
   switch (prepared.kind) {
     case "unchanged":
     case "unchanged-settle":
@@ -176,13 +183,9 @@ function finishRevisionCloseStep(input: {
     { readonly kind: "ready-revise" | "close-published-revision" }
   >;
   readonly locked: {
-    readonly revisedAfterLogRow: Parameters<
-      typeof closeRevisionReopen
-    >[0]["revisedAfterLogRow"];
-    readonly closedAt: Parameters<typeof closeRevisionReopen>[0]["closedAt"];
-    readonly operationId: Parameters<
-      typeof closeRevisionReopen
-    >[0]["operationId"];
+    readonly revisedAfterLogRow: LogRowNumber;
+    readonly closedAt: IsoInstant;
+    readonly operationId: OperationId;
   };
   readonly options: ChapterApplyCommandOptions;
 }): TransactionStepState {
@@ -201,12 +204,20 @@ function finishRevisionCloseStep(input: {
     : { kind: "close-failed", repair: closed.repair };
 }
 
-export async function runApplyTransaction(
-  identity: string,
-  stateContext: StateCapability<typeof writeEffect>,
-  prepared: ReadyApplyOutcome,
-  options: ChapterApplyCommandOptions,
-) {
+type ApplyTransactionOutcome = {
+  readonly txOutcome: Awaited<
+    ReturnType<ChapterApplyCommandOptions["state"]["transaction"]>
+  >;
+  readonly step: TransactionStepState;
+};
+
+export async function runApplyTransaction(input: {
+  readonly identity: string;
+  readonly stateContext: StateCapability<typeof writeEffect>;
+  readonly prepared: ReadyApplyOutcome;
+  readonly options: ChapterApplyCommandOptions;
+}): Promise<ApplyTransactionOutcome> {
+  const { identity, stateContext, prepared, options } = input;
   let step: TransactionStepState = { kind: "idle" };
   const resources = [{ resource: "wiki", path: prepared.wikiRoot }];
   const readBackCheck = () =>

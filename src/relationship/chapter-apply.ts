@@ -27,7 +27,6 @@ import { chapterApplyStations } from "./chapter-apply/stations.ts";
 import {
   type ReadyApplyOutcome,
   type TransactionStepState,
-  applyModeOf,
   runApplyTransaction,
   unconfirmedCommit,
   unconfirmedRepairOf,
@@ -329,12 +328,12 @@ export function chapterApplyFor<const Cli extends string>(
       }
       const prepared = split.value;
 
-      const { txOutcome, step } = await runApplyTransaction(
+      const { txOutcome, step } = await runApplyTransaction({
         identity,
-        context.state,
+        stateContext: context.state,
         prepared,
         options,
-      );
+      });
       if (txOutcome.kind !== "ran") {
         const causeCode = wikiWriteCauseOf(txOutcome.kind);
         return context.result(
@@ -362,7 +361,7 @@ export function chapterApplyFor<const Cli extends string>(
       }
       if (
         txOutcome.proof.transactionState !== "completed" ||
-        unconfirmedCommit(prepared, step)
+        unconfirmedCommit({ prepared, step })
       ) {
         return context.result(
           {
@@ -370,7 +369,7 @@ export function chapterApplyFor<const Cli extends string>(
             causeCode: "DOMAIN_WIKI_WRITE_UNCONFIRMED",
           },
           {
-            message: `Chapter apply started and did not confirm. Repair: ${unconfirmedRepairOf(step, applyModeOf(prepared))}`,
+            message: `Chapter apply started and did not confirm. Repair: ${unconfirmedRepairOf({ prepared, step })}`,
             data: null,
             transaction: txOutcome.proof,
           },

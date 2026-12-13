@@ -21,9 +21,11 @@ import {
   readPlanStems,
   writeDraftFile,
 } from "./draft-audit.ts";
+import { runFixtureCliProcess } from "./fixture-process.ts";
 import { storePathIn } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
+import { commandTimeoutMilliseconds } from "./wiki.ts";
 
 export const revisionClock = "2026-06-10T12:00:00Z";
 export const revisionDay = "2026-06-10";
@@ -72,6 +74,37 @@ export function extractMarkedBlockText(
     throw new Error(`Missing marked block "${blockKey}" in note.`);
   }
   return noteText.slice(startIdx + start.length, endIdx).trim();
+}
+
+export function removeMarkedBlock(noteText: string, blockKey: string): string {
+  const body = extractMarkedBlockText(noteText, blockKey);
+  return noteText.replace(
+    `<!-- BEGIN:agent-wiki-core-block ${blockKey} -->\n${body}\n<!-- END:agent-wiki-core-block ${blockKey} -->`,
+    "",
+  );
+}
+
+type RevisionInProcessOutcome = Awaited<
+  ReturnType<ReturnType<typeof createRevisionCli>["inProcess"]>
+>;
+type RevisionEnvelopeOutcome = Extract<
+  RevisionInProcessOutcome,
+  { readonly kind: "envelope" }
+>;
+
+export function requireOkEnvelope(
+  outcome: RevisionInProcessOutcome,
+  label: string,
+): RevisionEnvelopeOutcome {
+  if (outcome.kind !== "envelope") {
+    throw new Error(`Expected envelope for ${label}, got ${outcome.kind}.`);
+  }
+  if (outcome.exitCode !== 0) {
+    throw new Error(
+      `Expected exit 0 for ${label}, got ${String(outcome.exitCode)}: ${outcome.envelope.message}`,
+    );
+  }
+  return outcome;
 }
 
 export function independentSealOfBlockKey(
@@ -330,6 +363,34 @@ export async function buildNovRevisionDraft(input: {
       block,
     ]),
   );
+}
+
+export async function runRevisionCrashProcess(input: {
+  readonly stateHome: string;
+  readonly wiki: string;
+  readonly draftPath: string;
+  readonly chapterKey: string;
+  readonly crashAt: "after-revision-publish" | "after-rename";
+}) {
+  return runFixtureCliProcess({
+    script: "crash-consumer-cli.ts",
+    argv: [
+      "chapter",
+      "apply",
+      "--wiki",
+      input.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      input.draftPath,
+      "--revise",
+      input.chapterKey,
+    ],
+    env: revisionProcessEnv(input.stateHome, {
+      FIXTURE_CRASH_AT: input.crashAt,
+    }),
+    timeoutMilliseconds: commandTimeoutMilliseconds,
+  });
 }
 
 export async function assertUnfinishedApplyInStateReport(input: {

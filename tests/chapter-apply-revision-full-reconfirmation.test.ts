@@ -11,6 +11,7 @@ import {
   extractMarkedBlockText,
   openReopenForChapter,
   readRevisionPlanStems,
+  requireOkEnvelope,
   revisionClock,
   revisionDay,
   revisionProcessEnv,
@@ -149,22 +150,22 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
       });
       expect(applied.exitCode, applied.envelope.message).toBe(0);
 
-      const planAfter = await fixture.cli.inProcess([
-        "chapter",
-        "plan",
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-      ]);
-      expect(
-        planAfter.kind === "envelope" ? planAfter.exitCode : -1,
+      const planAfter = requireOkEnvelope(
+        await fixture.cli.inProcess([
+          "chapter",
+          "plan",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+        ]),
         "chapter plan after revise",
-      ).toBe(0);
-      const planData =
-        planAfter.kind === "envelope"
-          ? readObject(planAfter.envelope.result.data, "plan", (v) => v)
-          : {};
+      );
+      const planData = readObject(
+        planAfter.envelope.result.data,
+        "plan",
+        (v) => v,
+      );
       const reconfirmItems = readList(planData["reconfirm"], "reconfirm");
       expect(reconfirmItems).toHaveLength(2);
 
@@ -195,103 +196,107 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
         "",
         "- Observed: Traded heirloom tomato seedlings after market frost.",
       ].join("\n");
-      const janDraft = writeDraftFile(
-        buildDraftWithFrontMatter(revisionThroughLine, [
-          buildChapterBlock({
-            heading: `${janStems.chapterKey} January · New year check`,
-            summaryLine: `${janStems.summaryStem} · approved by Ada`,
-            claims: [
-              "- Pattern: Ada regularly checks in during cold snaps. Owner confirmed 2026-06-10.",
-            ],
-            provenanceLine: `${janStems.provenanceStem}; claim evidence 1: chapter 2025-11, chapter 2025-12, log L3; approved ${revisionDay} by Ada`,
-          }),
-          fixture.decPlainBlock,
-          v2NovPlain,
-        ]),
-      );
-      const auditBeforeClear = await fixture.cli.inProcess([
-        "chapter",
-        "plan",
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-        "--draft",
-        janDraft,
-      ]);
-      expect(
-        auditBeforeClear.kind === "envelope" ? auditBeforeClear.exitCode : -1,
-        "draft audit before reconfirm",
-      ).toBe(0);
-      if (auditBeforeClear.kind === "envelope") {
-        const auditData = readObject(
-          auditBeforeClear.envelope.result.data,
-          "auditData",
-          (v) => v,
+      const buildJanDraft = (
+        stems: Awaited<ReturnType<typeof readPlanStems>>,
+        logRowId: "L3" | "L4",
+      ) =>
+        writeDraftFile(
+          buildDraftWithFrontMatter(revisionThroughLine, [
+            buildChapterBlock({
+              heading: `${stems.chapterKey} January · New year check`,
+              summaryLine: `${stems.summaryStem} · approved by Ada`,
+              claims: [
+                "- Pattern: Ada regularly checks in during cold snaps. Owner confirmed 2026-06-10.",
+              ],
+              provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2025-11, chapter 2025-12, log ${logRowId}; approved ${revisionDay} by Ada`,
+            }),
+            fixture.decPlainBlock,
+            v2NovPlain,
+          ]),
         );
-        const auditDraft = readObject(
-          auditData["draft"],
-          "auditDraft",
-          (v) => v,
+      const readDraftFindingKinds = async (
+        draftPath: string,
+        label: string,
+      ) => {
+        const res = requireOkEnvelope(
+          await fixture.cli.inProcess([
+            "chapter",
+            "plan",
+            "--wiki",
+            fixture.wiki,
+            "--record",
+            "person_ada",
+            "--draft",
+            draftPath,
+          ]),
+          label,
         );
-        const kinds = readList(auditDraft["findings"], "findings").map((f) =>
+        const auditData = readObject(res.envelope.result.data, label, (v) => v);
+        const auditDraft = readObject(auditData["draft"], label, (v) => v);
+        return readList(auditDraft["findings"], "findings").map((f) =>
           readString(readObject(f, "finding", (v) => v)["kind"], "kind"),
         );
-        expect(kinds).toContain("pattern-not-in-force");
-      }
-
-      const rhythmBefore = await fixture.cli.inProcess([
-        "rhythm",
-        "status",
-        "--wiki",
-        fixture.wiki,
-      ]);
+      };
       expect(
-        rhythmBefore.kind === "envelope" ? rhythmBefore.exitCode : -1,
+        await readDraftFindingKinds(
+          buildJanDraft(janStems, "L3"),
+          "draft audit before reconfirm",
+        ),
+      ).toContain("pattern-not-in-force");
+
+      const rhythmBefore = requireOkEnvelope(
+        await fixture.cli.inProcess([
+          "rhythm",
+          "status",
+          "--wiki",
+          fixture.wiki,
+        ]),
         "rhythm status before clear",
-      ).toBe(0);
-      if (rhythmBefore.kind === "envelope") {
-        const rhythmData = readObject(
-          rhythmBefore.envelope.result.data,
-          "rhythmData",
-          (v) => v,
-        );
-        expect(rhythmData["needsOwner"]).toMatchObject({ reconfirmations: 2 });
-        const morningLine = readString(
-          rhythmData["morningLine"],
-          "morningLine",
-        );
-        expect([...morningLine].length).toBeLessThanOrEqual(200);
-      }
+      );
+      const rhythmData = readObject(
+        rhythmBefore.envelope.result.data,
+        "rhythmData",
+        (v) => v,
+      );
+      expect(rhythmData["needsOwner"]).toMatchObject({ reconfirmations: 2 });
+      const morningLine = readString(rhythmData["morningLine"], "morningLine");
+      expect([...morningLine].length).toBeLessThanOrEqual(200);
 
       writeOpenRowsLogFile(fixture.wiki, "2026.tsv", [
         revisionConfirmedSameDayL3,
         postRevisionConfirmL4,
       ]);
-      const planCleared = await fixture.cli.inProcess([
-        "chapter",
-        "plan",
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-      ]);
-      if (planCleared.kind === "envelope") {
-        expect(planCleared.envelope.result.data).toMatchObject({
-          reconfirm: [],
-        });
-      }
-      const rhythmCleared = await fixture.cli.inProcess([
-        "rhythm",
-        "status",
-        "--wiki",
-        fixture.wiki,
-      ]);
-      if (rhythmCleared.kind === "envelope") {
-        expect(rhythmCleared.envelope.result.data).toMatchObject({
-          needsOwner: { reconfirmations: 0 },
-        });
-      }
+      const planCleared = requireOkEnvelope(
+        await fixture.cli.inProcess([
+          "chapter",
+          "plan",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+        ]),
+        "chapter plan after clear",
+      );
+      expect(planCleared.envelope.result.data).toMatchObject({ reconfirm: [] });
+      const janStemsAfter = await readPlanStems(fixture.cli, fixture.wiki);
+      expect(
+        await readDraftFindingKinds(
+          buildJanDraft(janStemsAfter, "L4"),
+          "draft audit after reconfirm",
+        ),
+      ).toEqual([]);
+      const rhythmCleared = requireOkEnvelope(
+        await fixture.cli.inProcess([
+          "rhythm",
+          "status",
+          "--wiki",
+          fixture.wiki,
+        ]),
+        "rhythm status after clear",
+      );
+      expect(rhythmCleared.envelope.result.data).toMatchObject({
+        needsOwner: { reconfirmations: 0 },
+      });
       expect(
         extractMarkedBlockText(
           readFileSync(fixture.notePath, "utf8"),

@@ -182,9 +182,19 @@ describe("spec W AC 4: chapter apply --revise plain output, ordinary-closing iso
         draftPath: dummyDraft,
         chapterKey: fixture.novKey,
       });
-      expect(noReq.exitCode, noReq.envelope.message).toBe(3);
-      expect(noReq.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-      expect(noReq.envelope.result.data).toBeNull();
+      expect(
+        {
+          exitCode: noReq.exitCode,
+          causeCode: noReq.envelope.result.causeCode,
+          data: noReq.envelope.result.data,
+        },
+        noReq.envelope.message,
+      ).toEqual({
+        exitCode: 3,
+        causeCode: "DOMAIN_PRECONDITION_UNMET",
+        data: null,
+      });
+      expect(noReq.envelope.message).toContain("has no open reopen request");
       expect(bytesOfFolders(folders)).toEqual(beforeNoReq);
 
       const tampered = fixture.noteTextBefore.replace(
@@ -209,26 +219,73 @@ describe("spec W AC 4: chapter apply --revise plain output, ordinary-closing iso
         draftPath: dummyDraft,
         chapterKey: fixture.novKey,
       });
-      expect(proposedRefused.exitCode, proposedRefused.envelope.message).toBe(
-        3,
+      expect(
+        {
+          exitCode: proposedRefused.exitCode,
+          causeCode: proposedRefused.envelope.result.causeCode,
+          data: proposedRefused.envelope.result.data,
+        },
+        proposedRefused.envelope.message,
+      ).toEqual({
+        exitCode: 3,
+        causeCode: "DOMAIN_PRECONDITION_UNMET",
+        data: null,
+      });
+      expect(proposedRefused.envelope.message).toContain(
+        "only has a proposed reopen request",
       );
-      expect(proposedRefused.envelope.result.causeCode).toBe(
-        "DOMAIN_PRECONDITION_UNMET",
-      );
-      expect(proposedRefused.envelope.result.data).toBeNull();
       expect(bytesOfFolders(folders)).toEqual(beforeProposed);
 
+      const missingDb = new Database(fixture.storePath, {
+        create: false,
+        readwrite: true,
+      });
+      try {
+        missingDb
+          .query(
+            "INSERT INTO reopen_requests (record_id, chapter_key, state, reason, proposed_lines, target_seal, revised_after_log_row, opened_at, updated_at, closed_at, operation_id) VALUES ('person_ada', '2024-01', 'open', 'Reopen missing chapter.', '', ?, NULL, '2026-06-10T10:00:00.000Z', '2026-06-10T10:00:00.000Z', NULL, 'op_missing_chapter')",
+          )
+          .run(`v1:sha256:${"e".repeat(64)}`);
+      } finally {
+        missingDb.close();
+      }
+      const beforeMissing = bytesOfFolders(folders);
       const unknownChapter = await runChapterApplyReviseInProcess({
         cli: fixture.cli,
         wiki: fixture.wiki,
         draftPath: dummyDraft,
         chapterKey: "2024-01",
       });
-      expect(unknownChapter.exitCode, unknownChapter.envelope.message).toBe(3);
-      expect(unknownChapter.envelope.result.causeCode).toBe(
-        "DOMAIN_PRECONDITION_UNMET",
+      expect(
+        {
+          exitCode: unknownChapter.exitCode,
+          causeCode: unknownChapter.envelope.result.causeCode,
+          data: unknownChapter.envelope.result.data,
+        },
+        unknownChapter.envelope.message,
+      ).toEqual({
+        exitCode: 3,
+        causeCode: "DOMAIN_PRECONDITION_UNMET",
+        data: null,
+      });
+      expect(unknownChapter.envelope.message).toContain(
+        "was not found as an approved chapter",
       );
-      expect(unknownChapter.envelope.result.data).toBeNull();
+      expect(bytesOfFolders(folders)).toEqual(beforeMissing);
+
+      const cleanupDb = new Database(fixture.storePath, {
+        create: false,
+        readwrite: true,
+      });
+      try {
+        cleanupDb
+          .query(
+            "DELETE FROM reopen_requests WHERE record_id = 'person_ada' AND chapter_key = '2024-01'",
+          )
+          .run();
+      } finally {
+        cleanupDb.close();
+      }
 
       await openReopenForChapter({
         cli: fixture.cli,
@@ -253,11 +310,19 @@ describe("spec W AC 4: chapter apply --revise plain output, ordinary-closing iso
         draftPath: dummyDraft,
         chapterKey: fixture.novKey,
       });
-      expect(sealMismatch.exitCode, sealMismatch.envelope.message).toBe(3);
-      expect(sealMismatch.envelope.result.causeCode).toBe(
-        "DOMAIN_PRECONDITION_UNMET",
-      );
-      expect(sealMismatch.envelope.result.data).toBeNull();
+      expect(
+        {
+          exitCode: sealMismatch.exitCode,
+          causeCode: sealMismatch.envelope.result.causeCode,
+          data: sealMismatch.envelope.result.data,
+        },
+        sealMismatch.envelope.message,
+      ).toEqual({
+        exitCode: 3,
+        causeCode: "DOMAIN_PRECONDITION_UNMET",
+        data: null,
+      });
+      expect(sealMismatch.envelope.message).toContain("no longer matches");
       expect(bytesOfFolders(folders)).toEqual(beforeMismatch);
     },
     testTimeoutForCommands(8),

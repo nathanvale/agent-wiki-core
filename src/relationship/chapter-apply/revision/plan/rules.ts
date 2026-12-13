@@ -102,7 +102,12 @@ export function isRevisionDraftLanded(input: {
     const noteBlock = noteBlocks[index];
     return (
       noteBlock !== undefined &&
-      singleBlockMatchesNote(draftBlock, noteBlock, input.section, input.sealOf)
+      singleBlockMatchesNote({
+        draftBlock,
+        noteBlock,
+        section: input.section,
+        sealOf: input.sealOf,
+      })
     );
   });
   if (!allBlocksMatch) return false;
@@ -219,18 +224,18 @@ function applyOtherRevisionBlock(input: {
   }
   if (
     existing !== undefined &&
-    !isApprovedChapterBlock(existing, section).isApproved
+    !isApprovedChapterBlock({ block: existing, section }).isApproved
   ) {
     const entry = section.entries.get(existing.key);
     if (entry !== undefined && sealOf(existing) !== entry.seal) {
       state.replaceBrokenSealKeys.push(existing.key);
     }
   }
-  const { isVolumeBlock, fields } = otherDraftBlockProvenanceFields(
+  const { isVolumeBlock, fields } = otherDraftBlockProvenanceFields({
     draftBlock,
     existing,
     section,
-  );
+  });
   state.claimedKeys.add(draftBlock.key);
   state.edit.push({
     kind: "put",
