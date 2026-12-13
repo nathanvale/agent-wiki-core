@@ -205,9 +205,11 @@ function entryArgumentsOf(argv: readonly string[]): EntryArguments {
   const batchFiles: string[] = [];
   const wikiRoots: string[] = [];
   for (let index = 0; index < options.length; index += 2) {
+    const option = options[index];
     const value = options[index + 1];
-    if (value === undefined || value.startsWith("--")) return usage;
-    switch (options[index]) {
+    if (option === undefined || value === undefined || value.startsWith("--"))
+      return usage;
+    switch (option) {
       case "--wiki":
         wikiRoots.push(value);
         break;

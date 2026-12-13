@@ -136,6 +136,57 @@ describe("the spawn owner stops a group in two stages and awaits the child", () 
   );
 
   test(
+    "a child that handles SIGTERM and exits 0 at its timeout is still named as the holder, since it was running when the limit fired",
+    async () => {
+      const run = await runProcess(
+        shellCommand('trap "exit 0" TERM; sleep 600 & wait', 300),
+      );
+      expect(run).toMatchObject({
+        kind: "timed-out",
+        holder: "child",
+        timeoutMilliseconds: 300,
+      });
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "a timeout past the longest timer delay is held at that delay, so a quick child ends normally instead of being stopped at once",
+    async () => {
+      const run = await runProcess(shellCommand("echo done", 3_000_000_000));
+      expect(run).toEqual({
+        kind: "exited",
+        exitCode: 0,
+        stdout: "done\n",
+        stderr: "",
+      });
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "a running child that writes exactly 1,000,000 bytes on each stream ends whole, at the capture limit and not past it",
+    async () => {
+      const run = await runProcess(
+        shellCommand(
+          "head -c 1000000 /dev/zero; head -c 1000000 /dev/zero >&2",
+          10_000,
+        ),
+      );
+      expect({
+        kind: run.kind,
+        stdoutBytes: run.stdout.length,
+        stderrBytes: run.stderr.length,
+      }).toEqual({
+        kind: "exited",
+        stdoutBytes: 1_000_000,
+        stderrBytes: 1_000_000,
+      });
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
     "a child that handles SIGTERM hears it before the group is killed",
     async () => {
       const running = startProcess(
@@ -225,6 +276,18 @@ describe("a paused child that ends before its barrier is refused with how it end
         error instanceof Error ? error.message : String(error),
     );
     expect(failure).toContain(`Probe shell ended (${ending}) before "paused".`);
+  });
+
+  test("an exit before the barrier is refused with its whole message: ending, Repair and the stderr so far", async () => {
+    const running = startProcess(shellCommand("echo boom >&2; exit 3", 60_000));
+    const failure = await running.untilStderr("paused").then(
+      () => "reached",
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+    );
+    expect(failure).toBe(
+      'Probe shell ended (exit code 3) before "paused". Repair: read its stderr below for what ended it, check that it still writes "paused" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: boom\n',
+    );
   });
 });
 

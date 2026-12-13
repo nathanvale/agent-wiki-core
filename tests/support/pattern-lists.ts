@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { runGit } from "./git-fixture.ts";
+import { runGit } from "./git-command.ts";
 import type { PatternScope } from "./pattern-scopes.ts";
 
 export const patternListsFile = "tests/pattern-lists.test.ts";

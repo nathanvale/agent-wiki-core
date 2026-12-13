@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildPatternRules,
@@ -11,10 +11,12 @@ import {
   type PatternScanContext,
 } from "./support/pattern-lists.ts";
 import {
+  coverTemplateOwnedHits,
   missingEntryProblems,
   scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { root as repositoryRoot } from "./support/wiki.ts";
 
 const allRules = buildPatternRules(emptyPatternLists);
 const noContext: PatternScanContext = {
@@ -384,5 +386,71 @@ describe("pattern-list scope coverage", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("a template-owned file a rule hits is covered from public-surface.json, and a rule that already reads covered entries elsewhere refuses it rather than filing it there", () => {
+    const hit = "await Promise.race([a, b]);\n";
+    const input = {
+      fileContents: new Map([
+        ["tests/support/template-race.ts", hit],
+        ["tests/support/own-race.ts", hit],
+        ["tests/support/template-quiet.ts", "export {};\n"],
+      ]),
+      templateOwnedPaths: new Set([
+        "tests/support/template-race.ts",
+        "tests/support/template-quiet.ts",
+      ]),
+      context: noContext,
+    };
+    const covered = coverTemplateOwnedHits(ruleOf("promise-race"), input);
+    expect({
+      coveredEntries: covered.coveredEntries,
+      coveredSource: covered.coveredSource,
+    }).toEqual({
+      coveredEntries: ["tests/support/template-race.ts"],
+      coveredSource: "public-surface.json",
+    });
+    expect(() =>
+      coverTemplateOwnedHits(
+        {
+          ...ruleOf("promise-race"),
+          coveredSource: "tests/support/elsewhere.ts",
+        },
+        input,
+      ),
+    ).toThrow(
+      "promise-race already reads its covered entries from tests/support/elsewhere.ts, so the template-owned files it hits (tests/support/template-race.ts) cannot be listed beside them. Repair:",
+    );
+  });
+
+  test("the promise-race and bun-sleep rules name tests/support/bounded-wait.ts, the bounded-wait owner that exists, and no other owner", () => {
+    const named = ["promise-race", "bun-sleep"].map((id) => {
+      const { rule, repair } = ruleOf(id);
+      return {
+        id,
+        namesBoundedWait: `${rule} ${repair}`.includes(
+          "tests/support/bounded-wait.ts",
+        ),
+        namesFixtureProcess: `${rule} ${repair}`.includes(
+          "tests/support/fixture-process.ts",
+        ),
+      };
+    });
+    expect({
+      named,
+      ownerExists: existsSync(
+        join(repositoryRoot, "tests/support/bounded-wait.ts"),
+      ),
+    }).toEqual({
+      named: [
+        {
+          id: "promise-race",
+          namesBoundedWait: true,
+          namesFixtureProcess: false,
+        },
+        { id: "bun-sleep", namesBoundedWait: true, namesFixtureProcess: false },
+      ],
+      ownerExists: true,
+    });
   });
 });

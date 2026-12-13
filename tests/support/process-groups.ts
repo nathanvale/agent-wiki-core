@@ -40,10 +40,6 @@ export function trackGroup(pid: number): void {
   liveGroups.add(pid);
 }
 
-export function forgetGroup(pid: number): void {
-  liveGroups.delete(pid);
-}
-
 const outsideTestRunner = "Cannot use afterAll() outside of the test runner";
 
 function stopLiveGroupsWhenTheFileEnds(): void {

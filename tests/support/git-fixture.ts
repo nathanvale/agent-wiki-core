@@ -1,6 +1,6 @@
 import { testFolder } from "./test-folder.ts";
 
-export const gitTimeoutMilliseconds = 4_000;
+const gitMilliseconds = 4_000;
 const repositoryLocation: readonly string[] = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -8,6 +8,9 @@ const repositoryLocation: readonly string[] = [
   "GIT_OBJECT_DIRECTORY",
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR",
+  "GIT_PREFIX",
+  "GIT_SUPER_PREFIX",
+  "GIT_QUARANTINE_PATH",
 ];
 
 const gitEnv = {
@@ -25,102 +28,30 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 };
 
-type GitFixtureEnvOptions = {
-  readonly omit?: readonly string[];
-  readonly omitGitPrefix?: boolean;
-};
-
-function gitFixtureEnv(
-  options: GitFixtureEnvOptions = {},
-): Record<string, string | undefined> {
-  const omit = options.omit ?? [];
-  const omitGitPrefix = options.omitGitPrefix ?? false;
-  const base = Object.fromEntries(
+function withoutRepositoryLocation(): Record<string, string | undefined> {
+  return Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) =>
-        !repositoryLocation.includes(name) &&
-        !(omitGitPrefix && name.startsWith("GIT_")) &&
-        !omit.includes(name),
+      ([name]) => !repositoryLocation.includes(name),
     ),
   );
-  return {
-    ...base,
-    ...gitEnv,
-  };
 }
 
-type GitCommandResult = {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitCode: number;
-};
-
-const gitReadHardening: Readonly<Record<string, string>> = {
-  GIT_OPTIONAL_LOCKS: "0",
-  GIT_NO_LAZY_FETCH: "1",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_NO_REPLACE_OBJECTS: "1",
-};
-
-type GitCommandOptions = {
-  readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly omit?: readonly string[];
-  readonly omitGitPrefix?: boolean;
-};
-
-function gitCommandEnv(
-  options: GitCommandOptions,
-): Record<string, string | undefined> {
-  const merged = gitFixtureEnv(options);
-  for (const [key, value] of Object.entries(options.env ?? {})) {
-    if (value === undefined) {
-      delete merged[key];
-    } else {
-      merged[key] = value;
-    }
-  }
-  for (const key of repositoryLocation) {
-    delete merged[key];
-  }
-  return {
-    ...merged,
-    ...gitReadHardening,
-  };
-}
-
-export function runGitCommand(
-  root: string,
-  args: readonly string[],
-  options: GitCommandOptions = {},
-): GitCommandResult {
+export function git(root: string, ...args: string[]): string {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: gitCommandEnv(options),
+    env: { ...withoutRepositoryLocation(), ...gitEnv },
     stdout: "pipe",
     stderr: "pipe",
-    timeout: gitTimeoutMilliseconds,
+    timeout: gitMilliseconds,
     killSignal: "SIGKILL",
   });
   if (result.exitedDueToTimeout)
     throw new Error(
-      `git ${args.join(" ")} did not exit within ${gitTimeoutMilliseconds} ms.`,
+      `git ${args.join(" ")} did not exit within ${gitMilliseconds} ms.`,
     );
-  return {
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    exitCode: result.exitCode,
-  };
-}
-
-export function runGit(root: string, ...args: string[]): GitCommandResult {
-  return runGitCommand(root, args);
-}
-
-export function git(root: string, ...args: string[]): string {
-  const result = runGit(root, ...args);
   if (result.exitCode !== 0)
-    throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout.trim();
+    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  return result.stdout.toString().trim();
 }
 
 export function gitFixture(prefix: string): string {

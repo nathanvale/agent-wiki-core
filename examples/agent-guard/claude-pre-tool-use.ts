@@ -10,9 +10,9 @@ import type { EditDecision } from "agent-wiki-core/agent-guard";
 
 const maxRequestBytes = 64 * 1024;
 
-function failClosed(message: string): never {
+function refuse(message: string): void {
   writeSync(2, `${message}\n`);
-  process.exit(2);
+  process.exitCode = 2;
 }
 
 function asObject(value: unknown): Record<string, unknown> | null {
@@ -50,31 +50,31 @@ async function readBoundedStdin(limit: number): Promise<string | null> {
   }
 }
 
-async function main(): Promise<void> {
+async function refusal(): Promise<string | null> {
   const wikiRoot = process.argv[2];
   if (wikiRoot === undefined || wikiRoot.trim() === "") {
-    failClosed(agentGuardMissingWikiRootMessage);
+    return agentGuardMissingWikiRootMessage;
   }
 
   const raw = await readBoundedStdin(maxRequestBytes);
   if (raw === null) {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
 
   const payload = asObject(parsed);
   const toolName = payload?.["tool_name"];
   if (typeof toolName !== "string" || toolName.trim() === "") {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
   if (toolName === "Read") {
-    return;
+    return null;
   }
 
   const toolInput = asObject(payload?.["tool_input"]);
@@ -84,28 +84,28 @@ async function main(): Promise<void> {
     filePath.trim() === "" ||
     filePath.includes("\0")
   ) {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
   const targetPath = expandHomeFolder(filePath);
   if (targetPath === null) {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
 
   let decision: EditDecision;
   try {
     decision = editDecision(wikiRoot, targetPath);
   } catch {
-    failClosed(agentGuardUnreadableRequestMessage);
+    return agentGuardUnreadableRequestMessage;
   }
   if (decision.kind === "refused") {
-    failClosed(decision.message);
+    return decision.message;
   }
+  return null;
 }
 
 if (import.meta.main) {
-  try {
-    await main();
-  } catch {
-    failClosed(agentGuardUnreadableRequestMessage);
-  }
+  const refused = await refusal().catch(
+    () => agentGuardUnreadableRequestMessage,
+  );
+  if (refused !== null) refuse(refused);
 }

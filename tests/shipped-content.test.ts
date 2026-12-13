@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  git,
-  gitFixture,
-  gitTimeoutMilliseconds,
-} from "./support/git-fixture.ts";
+import { gitTimeoutMilliseconds } from "./support/git-command.ts";
+import { git, gitFixture } from "./support/git-fixture.ts";
 import {
   authorWordsFromNames,
   commitAuthorWords,

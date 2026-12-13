@@ -21,11 +21,10 @@ import {
   withTempFolder,
 } from "./support/agent-guard.ts";
 import {
-  git,
-  gitFixture,
   gitTimeoutMilliseconds,
   runGitCommand,
-} from "./support/git-fixture.ts";
+} from "./support/git-command.ts";
+import { git, gitFixture } from "./support/git-fixture.ts";
 import {
   root,
   testTimeoutForCommands,

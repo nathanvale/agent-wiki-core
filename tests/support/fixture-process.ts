@@ -1,17 +1,19 @@
 import { join } from "node:path";
 import {
+  type Finished,
+  runChildAndWait,
+  startChild,
+  type StreamName,
+  streamErrorMessage,
+} from "../../scripts/process-runner.ts";
+import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
-import {
-  captureByteLimit,
-  captureLimitMessage,
-  collectCappedText,
-  readToBarrier,
-  refusePastCaptureLimit,
-} from "./process-output.ts";
+import { boundedWait } from "./bounded-wait.ts";
+import { signalGroup } from "./process-groups.ts";
+import { captureByteLimit, captureLimitMessage } from "./process-output.ts";
 import type { CappedText } from "./process-output.ts";
-import { forgetGroup, signalGroup, trackGroup } from "./process-groups.ts";
 
 export const root = join(import.meta.dir, "../..");
 
@@ -84,8 +86,8 @@ type PausedFixtureProcess = {
 
 const stopGraceMilliseconds = 1_000;
 const pipeCloseMilliseconds = 1_000;
-const longestTimerMilliseconds = 2_147_483_647;
 const forwardedTempNames = ["TMPDIR", "TMP", "TEMP", "STATE_TEST_DIR"] as const;
+const longestTimerMilliseconds = 2_147_483_647;
 
 export function minimalEnvironment(
   extraEnv: Readonly<Record<string, string>>,
@@ -100,31 +102,32 @@ export function minimalEnvironment(
   return { ...env, ...extraEnv };
 }
 
-async function endsWithin(
-  work: Promise<unknown>,
-  milliseconds: number,
-): Promise<boolean> {
-  let bound: ReturnType<typeof setTimeout> | undefined;
-  const boundReached = new Promise<false>((resolve) => {
-    bound = setTimeout(() => {
-      resolve(false);
-    }, milliseconds);
-  });
+function holderOf(pid: number): PipeHolder {
   try {
-    return await Promise.race([work.then(() => true as const), boundReached]);
-  } finally {
-    clearTimeout(bound);
+    process.kill(pid, 0);
+    return "child";
+  } catch (error) {
+    if (Reflect.get(Object(error), "code") === "ESRCH") return "grandchild";
+    throw error;
   }
 }
 
-async function stopGroup(child: {
-  readonly pid: number;
-  readonly exited: Promise<number>;
-}): Promise<void> {
-  signalGroup(child.pid, "SIGTERM");
-  await endsWithin(child.exited, stopGraceMilliseconds);
-  signalGroup(child.pid, "SIGKILL");
-  await child.exited;
+function timerMilliseconds(milliseconds: number): number {
+  return Math.min(milliseconds, longestTimerMilliseconds);
+}
+
+async function settleWithin<T>(
+  events: [Promise<T>, ...Promise<T>[]],
+  input: { readonly limitMilliseconds: number; readonly what: string },
+): Promise<T> {
+  try {
+    return await boundedWait(events, input);
+  } catch (error) {
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)} Repair: the Process runner did not settle within its own stop ladder (time limit, stop grace, stream close); look for a process outside the child's group that holds its output open, read the child's stderr, then rerun the test.`,
+      { cause: error },
+    );
+  }
 }
 
 function stderrText(stderr: string): string {
@@ -193,221 +196,226 @@ export function exitCodeOf(run: FixtureProcessRun, label: string): number {
   }
 }
 
+function fixtureProcessRunFrom(
+  finished: Finished,
+  input: {
+    readonly label: string;
+    readonly timeoutMilliseconds: number;
+    readonly passedCap: ReadonlySet<StreamName>;
+    readonly holderAtLimit: PipeHolder | null;
+  },
+): FixtureProcessRun {
+  if (finished.kind === "stream-error" && !input.passedCap.has(finished.stream))
+    throw new Error(`${input.label} ${streamErrorMessage(finished)}`);
+  const capped = (stream: StreamName, text: string): CappedText => ({
+    text,
+    truncated: input.passedCap.has(stream),
+  });
+  const ended =
+    finished.kind === "exited"
+      ? finished
+      : { exitCode: null, signalCode: null, timedOut: false };
+  const signalCode =
+    ended.signalCode === null ? null : String(ended.signalCode);
+  return fixtureProcessRunOf({
+    label: input.label,
+    timeout: ended.timedOut
+      ? {
+          holder:
+            input.holderAtLimit ??
+            (signalCode === null ? "grandchild" : "child"),
+          timeoutMilliseconds: input.timeoutMilliseconds,
+        }
+      : null,
+    signalCode,
+    exitCode: ended.exitCode,
+    stdout: capped("stdout", finished.stdout),
+    stderr: capped("stderr", finished.stderr),
+  });
+}
+
 export function captureProcess(
   input: ProcessCommand & { readonly stdin?: Uint8Array },
 ): FixtureProcessRun {
   const timeoutMilliseconds =
     input.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const run = Bun.spawnSync([...input.command], {
+  const finished = runChildAndWait(input.command, {
     cwd: input.cwd ?? root,
-    env: { ...input.env },
-    stdin: input.stdin ?? "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: Math.min(timeoutMilliseconds, longestTimerMilliseconds),
-    killSignal: "SIGKILL",
-    maxBuffer: captureByteLimit,
-    detached: true,
+    env: input.env,
+    input: input.stdin,
+    limitMilliseconds: timeoutMilliseconds,
+    outputLimitBytes: captureByteLimit,
   });
-  signalGroup(run.pid, "SIGKILL");
-  refusePastCaptureLimit(run, input.label);
-  const signalCode =
-    run.signalCode === undefined ? null : String(run.signalCode);
-  return fixtureProcessRunOf({
+  if (finished.kind === "stream-error")
+    throw new Error(captureLimitMessage(input.label));
+  return fixtureProcessRunFrom(finished, {
     label: input.label,
-    timeout:
-      run.exitedDueToTimeout === true
-        ? {
-            holder: signalCode === null ? "grandchild" : "child",
-            timeoutMilliseconds,
-          }
-        : null,
-    signalCode,
-    exitCode: run.exitCode,
-    stdout: { text: run.stdout.toString(), truncated: false },
-    stderr: { text: run.stderr.toString(), truncated: false },
+    timeoutMilliseconds,
+    passedCap: new Set(),
+    holderAtLimit: null,
   });
 }
 
-export async function readUntilBarrier(
-  stream: ReadableStream<Uint8Array>,
-  pause: {
-    readonly barrier: string;
+type BarrierOutcome =
+  | { readonly kind: "reached"; readonly text: string }
+  | { readonly kind: "ended"; readonly ended: Finished };
+
+function endingText(finished: Finished): string {
+  if (finished.kind === "stream-error") return `${finished.stream} failed`;
+  return finished.signalCode === null
+    ? `exit code ${String(finished.exitCode)}`
+    : `signal ${String(finished.signalCode)}`;
+}
+
+function barrierRefusal(
+  finished: Finished,
+  input: {
     readonly label: string;
-    readonly giveUp: AbortSignal;
-    readonly howEnded: () => Promise<string>;
+    readonly barrier: string;
+    readonly timeoutMilliseconds: number;
+    readonly passedCap: ReadonlySet<StreamName>;
   },
-): Promise<Uint8Array> {
-  const { barrier, label } = pause;
-  const read = await readToBarrier(stream, {
-    barrier,
-    maxBytes: captureByteLimit,
-    giveUp: pause.giveUp,
-  });
-  switch (read.kind) {
-    case "reached":
-      return read.bytes;
-    case "ended":
-      throw new Error(
-        `${label} ended (${await pause.howEnded()}) before "${barrier}". Repair: read its stderr below for what ended it, check that it still writes "${barrier}" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
-      );
-    case "over-limit":
-      throw new Error(
-        `${label} passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what it writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
-      );
-    default: {
-      const unhandled: never = read;
-      return unhandled;
-    }
-  }
+): Error {
+  const { label, barrier } = input;
+  if (finished.kind === "stream-error" && input.passedCap.has(finished.stream))
+    return new Error(
+      `${label} passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what it writes to ${finished.stream} before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
+    );
+  if (finished.kind === "stream-error")
+    return new Error(`${label} ${streamErrorMessage(finished)}`);
+  if (finished.timedOut)
+    return new Error(
+      `${label} timed out after ${String(input.timeoutMilliseconds)} ms before "${barrier}", so its whole process group was stopped. Repair: find the wait it never left before its pause point, or raise its timeoutMilliseconds.`,
+    );
+  return new Error(
+    `${label} ended (${endingText(finished)}) before "${barrier}". Repair: read its stderr below for what ended it, check that it still writes "${barrier}" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: ${finished.stderr}`,
+  );
 }
 
 export function startProcess(input: ProcessCommand): RunningProcess {
   const timeoutMilliseconds =
     input.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const child = Bun.spawn([...input.command], {
-    cwd: input.cwd ?? root,
-    env: { ...input.env },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    detached: true,
-  });
-  trackGroup(child.pid);
-  const stopRequested = Promise.withResolvers<void>();
-  let stopping: Promise<void> | null = null;
-  const stop = (): Promise<void> => {
-    if (stopping === null) {
-      stopRequested.resolve();
-      stopping = stopGroup(child).finally(() => {
-        forgetGroup(child.pid);
-      });
-    }
-    return stopping;
-  };
-  const howEnded = async (): Promise<string> => {
-    await stop();
-    return child.signalCode === null
-      ? `exit code ${String(child.exitCode)}`
-      : `signal ${String(child.signalCode)}`;
-  };
-  let timeout: TimedOut | null = null;
-  const timer = setTimeout(
-    () => {
-      const childEnded = child.exitCode !== null || child.signalCode !== null;
-      timeout = {
-        holder: childEnded ? "grandchild" : "child",
-        timeoutMilliseconds,
-      };
-      void stop();
-    },
-    Math.min(timeoutMilliseconds, longestTimerMilliseconds),
-  );
-  let stderrBefore: Uint8Array = new Uint8Array();
-  const settle = async (): Promise<FixtureProcessRun> => {
-    const passCap = (): void => {
-      void stop();
-    };
-    const out = collectCappedText(child.stdout, {
-      maxBytes: captureByteLimit,
-      onPastCap: passCap,
-    });
-    const err = collectCappedText(child.stderr, {
-      maxBytes: captureByteLimit,
-      before: stderrBefore,
-      onPastCap: passCap,
-    });
+  const passedCap = new Set<StreamName>();
+  const streamBytes = { stdout: 0, stderr: 0 };
+  const decoder = new TextDecoder();
+  let stderrSoFar = "";
+  let barrierWatch: {
+    readonly barrier: string;
+    readonly reached: (text: string) => void;
+  } | null = null;
+  const stdin = new TransformStream<Uint8Array, Uint8Array>();
+  let holderAtLimit: PipeHolder | null = null;
+  const limitWatch = setTimeout(() => {
+    holderAtLimit = holderOf(child.pid);
+  }, timerMilliseconds(timeoutMilliseconds));
+  const child = (() => {
     try {
-      await Promise.race([
-        Promise.allSettled([out.closed, err.closed, child.exited]),
-        stopRequested.promise,
-      ]);
-      if (stopping === null) {
-        signalGroup(child.pid, "SIGKILL");
-        forgetGroup(child.pid);
-        stopping = Promise.resolve();
-      } else {
-        await stopping;
-        const closed = Promise.all([out.closed, err.closed]);
-        if (!(await endsWithin(closed, pipeCloseMilliseconds))) {
-          out.cancel();
-          err.cancel();
-        }
-      }
-      await Promise.all([out.closed, err.closed, child.exited]);
-      return fixtureProcessRunOf({
-        label: input.label,
-        timeout,
-        signalCode: child.signalCode === null ? null : String(child.signalCode),
-        exitCode: child.exitCode,
-        stdout: out.captured(),
-        stderr: err.captured(),
+      return startChild(input.command, {
+        cwd: input.cwd ?? root,
+        env: input.env,
+        input: stdin.readable,
+        limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
+        graceMilliseconds: stopGraceMilliseconds,
+        streamCloseMilliseconds: pipeCloseMilliseconds,
+        outputLimitBytes: captureByteLimit,
+        onOutput: (stream, chunk) => {
+          streamBytes[stream] += chunk.byteLength;
+          if (streamBytes[stream] > captureByteLimit) passedCap.add(stream);
+          if (stream !== "stderr" || passedCap.has("stderr")) return;
+          stderrSoFar += decoder.decode(chunk, { stream: true });
+          if (
+            barrierWatch !== null &&
+            stderrSoFar.includes(barrierWatch.barrier)
+          )
+            barrierWatch.reached(stderrSoFar);
+        },
       });
-    } finally {
-      clearTimeout(timer);
+    } catch (error) {
+      clearTimeout(limitWatch);
+      throw error;
     }
+  })();
+  const finished = child.finished.then((ended) => {
+    clearTimeout(limitWatch);
+    signalGroup(child.pid, "SIGKILL");
+    return ended;
+  });
+  const settleLimitMilliseconds = timerMilliseconds(
+    timeoutMilliseconds + stopGraceMilliseconds + pipeCloseMilliseconds,
+  );
+  const what = `${input.label} ending`;
+  const stop = async (): Promise<void> => {
+    child.stop();
+    await settleWithin([finished], {
+      limitMilliseconds: settleLimitMilliseconds,
+      what,
+    });
   };
-  let settled: Promise<FixtureProcessRun> | null = null;
+  const ending = async (): Promise<FixtureProcessRun> =>
+    fixtureProcessRunFrom(
+      await settleWithin([finished], {
+        limitMilliseconds: settleLimitMilliseconds,
+        what,
+      }),
+      { label: input.label, timeoutMilliseconds, passedCap, holderAtLimit },
+    );
   return {
     untilStderr: async (barrier) => {
-      const giveUp = new AbortController();
-      const read = readUntilBarrier(child.stderr, {
-        barrier,
-        label: input.label,
-        giveUp: giveUp.signal,
-        howEnded,
-      });
-      const readSettled = read.then(
-        () => undefined,
-        () => undefined,
-      );
-      void Promise.race([stopRequested.promise, readSettled])
-        .then(async () => {
-          await stopping;
-          if (!(await endsWithin(readSettled, pipeCloseMilliseconds))) {
-            giveUp.abort();
-          }
-        })
-        .catch(() => undefined);
+      if (stderrSoFar.includes(barrier)) return stderrSoFar;
+      const reached = Promise.withResolvers<string>();
+      barrierWatch = { barrier, reached: reached.resolve };
       try {
-        stderrBefore = await read;
-        return new TextDecoder().decode(stderrBefore);
-      } catch (error) {
-        clearTimeout(timer);
-        await stop();
-        if (timeout === null) throw error;
-        throw new Error(
-          `${input.label} timed out after ${String(timeout.timeoutMilliseconds)} ms before "${barrier}", so its whole process group was stopped. Repair: find the wait it never left before its pause point, or raise its timeoutMilliseconds.`,
-          { cause: error },
+        const outcome = await settleWithin<BarrierOutcome>(
+          [
+            reached.promise.then((text) => ({ kind: "reached", text })),
+            finished.then((ended) => ({ kind: "ended", ended })),
+          ],
+          {
+            limitMilliseconds: settleLimitMilliseconds,
+            what: `${input.label} writing "${barrier}" on stderr`,
+          },
         );
+        if (outcome.kind === "reached") return outcome.text;
+        throw barrierRefusal(outcome.ended, {
+          label: input.label,
+          barrier,
+          timeoutMilliseconds,
+          passedCap,
+        });
+      } finally {
+        barrierWatch = null;
       }
     },
     send: async (text) => {
+      const writer = stdin.writable.getWriter();
       try {
-        if (text !== "") {
-          await child.stdin.write(text);
-          await child.stdin.flush();
-        }
-        await child.stdin.end();
+        await boundedWait(
+          [
+            (async () => {
+              if (text !== "")
+                await writer.write(new TextEncoder().encode(text));
+              await writer.close();
+            })(),
+          ],
+          {
+            limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
+            what: `${input.label} reading its input`,
+          },
+        );
       } catch (error) {
-        clearTimeout(timer);
         await stop();
         throw new Error(
           `Could not send input to ${input.label}: ${error instanceof Error ? error.message : String(error)}. Repair: read its stderr for why it ended before reading its input.`,
           { cause: error },
         );
+      } finally {
+        writer.releaseLock();
       }
     },
-    ending: () => {
-      settled ??= settle();
-      return settled;
-    },
-    stop: async () => {
-      clearTimeout(timer);
-      await stop();
-    },
+    ending,
+    stop,
     signal: (name) => {
-      process.kill(child.pid, name);
+      child.signal(name);
     },
   };
 }

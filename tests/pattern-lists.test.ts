@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
-import { gitTimeoutMilliseconds } from "./support/git-fixture.ts";
+import { gitTimeoutMilliseconds } from "./support/git-command.ts";
 import {
   currentEntryLines,
   listGrowthProblems,
@@ -9,11 +9,16 @@ import {
   readBasePatternLists,
   trackedListNames,
 } from "./support/pattern-lists.ts";
-import type { PatternScanContext } from "./support/pattern-lists.ts";
+import type {
+  PatternRule,
+  PatternScanContext,
+} from "./support/pattern-lists.ts";
 import {
+  coverTemplateOwnedHits,
   missingEntryProblems,
   type PatternScope,
   readScopeContents,
+  readTemplateOwnedPaths,
   readTemplatePaths,
   scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
@@ -28,13 +33,8 @@ const clockPatternList: readonly string[] = [];
 
 const storeSetupPatternList: readonly string[] = [];
 
-const templateOwnedSpawnEntries: readonly string[] = [
-  "tests/support/git-fixture.ts",
-];
-
 const processOwnerEntries: readonly string[] = [
   "tests/support/fixture-process.ts",
-  "tests/support/git-fixture.ts",
 ];
 
 const processPatternList: readonly string[] = [];
@@ -227,9 +227,7 @@ const testApiOwnerEntries: readonly string[] = [
 
 const mockModulePatternList: readonly string[] = [];
 
-const promiseRaceOwnerEntries: readonly string[] = [
-  "tests/support/fixture-process.ts",
-];
+const promiseRaceOwnerEntries: readonly string[] = [];
 
 const promiseRacePatternList: readonly string[] = [
   "src/relationship/generated-blocks/birthdays.ts",
@@ -251,7 +249,26 @@ const exitCodeMessagesPatternList: readonly string[] = [];
 
 const collapsedBooleansPatternList: readonly string[] = [];
 
-const patternRules = buildPatternRules({
+const scopeContents: Readonly<
+  Record<PatternScope, ReadonlyMap<string, string>>
+> = {
+  src: readScopeContents(repositoryRoot, "src"),
+  tests: readScopeContents(repositoryRoot, "tests"),
+  "tests-tree": readScopeContents(repositoryRoot, "tests-tree"),
+  "tests-and-oracles": readScopeContents(repositoryRoot, "tests-and-oracles"),
+  code: readScopeContents(repositoryRoot, "code"),
+  scripts: readScopeContents(repositoryRoot, "scripts"),
+  docs: readScopeContents(repositoryRoot, "docs"),
+};
+const repoScanContext: PatternScanContext = {
+  commandRoutes: collectCommandRoutes(scopeContents.src),
+  testsTree: scopeContents["tests-tree"],
+};
+
+const templatePaths = readTemplatePaths(repositoryRoot);
+const templateOwnedPaths = readTemplateOwnedPaths(repositoryRoot);
+
+const listedRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
   storeSetupPatternList,
@@ -304,24 +321,23 @@ const patternRules = buildPatternRules({
   collapsedBooleansPatternList,
 });
 
+function coverForRepository(
+  rule: PatternRule,
+  fileContents: ReadonlyMap<string, string>,
+): PatternRule {
+  return coverTemplateOwnedHits(rule, {
+    fileContents,
+    templateOwnedPaths,
+    context: repoScanContext,
+  });
+}
+
+const patternRules = listedRules.map((rule) =>
+  coverForRepository(rule, scopeContents[rule.scope]),
+);
+
 const listNames = trackedListNames(patternRules);
 const repoEntryLines = currentEntryLines(repositoryRoot, listNames);
-const scopeContents: Readonly<
-  Record<PatternScope, ReadonlyMap<string, string>>
-> = {
-  src: readScopeContents(repositoryRoot, "src"),
-  tests: readScopeContents(repositoryRoot, "tests"),
-  "tests-tree": readScopeContents(repositoryRoot, "tests-tree"),
-  "tests-and-oracles": readScopeContents(repositoryRoot, "tests-and-oracles"),
-  code: readScopeContents(repositoryRoot, "code"),
-  scripts: readScopeContents(repositoryRoot, "scripts"),
-  docs: readScopeContents(repositoryRoot, "docs"),
-};
-const repoScanContext: PatternScanContext = {
-  commandRoutes: collectCommandRoutes(scopeContents.src),
-  testsTree: scopeContents["tests-tree"],
-};
-
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
@@ -350,23 +366,76 @@ test("every permanent and covered pattern-list entry names a file that exists", 
 });
 
 test("each test API owner entry is a template-owned file, so it stays exempt only while the template owns it", () => {
-  const templatePaths = readTemplatePaths(repositoryRoot);
   expect(
     testApiOwnerEntries.filter((entry) => !templatePaths.has(entry)),
     "Repair: move this file's test API rebuild into the template, or drop its owner entry and fix its mock.module, .only or .skip reach.",
   ).toEqual([]);
 });
 
-test("each spawn owner entry besides tests/support/fixture-process.ts is a template-owned file, which a template upgrade overwrites, so it stays exempt only while the template owns it", () => {
-  const templatePaths = readTemplatePaths(repositoryRoot);
-  expect(processOwnerEntries).toEqual([
-    "tests/support/fixture-process.ts",
-    ...templateOwnedSpawnEntries,
-  ]);
+test("a template-owned file a pattern rule hits is the template's to fix, so it is covered here and named per rule", () => {
+  expect(processOwnerEntries).toEqual(["tests/support/fixture-process.ts"]);
+  expect(promiseRaceOwnerEntries).toEqual([]);
   expect(
-    templateOwnedSpawnEntries.filter((entry) => !templatePaths.has(entry)),
-    "Repair: route this file's spawns through tests/support/fixture-process.ts and drop its owner entry, since the template no longer owns it.",
-  ).toEqual([]);
+    Object.fromEntries(
+      patternRules
+        .filter((rule) => rule.coveredSource === "public-surface.json")
+        .map((rule) => [rule.id, rule.coveredEntries]),
+    ),
+    "Repair: only a file in public-surface.json templateOwnedPaths is covered, so a repository file never lands here: fix its hit as the rule's own Repair says. If a file here is new, it is template-owned: fix the hit in the template, and name it here until that upgrade lands.",
+  ).toEqual({
+    processes: ["tests/entry-files.test.ts", "tests/support/git-fixture.ts"],
+    "promise-race": [
+      "tests/support/bounded-wait.ts",
+      "tests/support/test-run-report.ts",
+    ],
+    "committed-only": ["tests/support/test-run-report.ts"],
+    "skip-reason": ["tests/support/test-run-report.ts"],
+  });
+});
+
+test("a hit seeded in a template path this repository edits is refused by the rule's own check, never covered as the template's", () => {
+  const seeds = [
+    {
+      ruleId: "clock",
+      file: "src/commands.ts",
+      line: "export const seededNow = Date.now();\n",
+    },
+    {
+      ruleId: "processes",
+      file: "tests/cli.test.ts",
+      line: 'Bun.spawn(["true"]);\n',
+    },
+  ] as const;
+  const outcomes = seeds.map(({ ruleId, file, line }) => {
+    const listed = listedRules.find((rule) => rule.id === ruleId);
+    if (listed === undefined) throw new Error(`No pattern rule "${ruleId}".`);
+    const seeded = new Map(scopeContents[listed.scope]);
+    seeded.set(file, `${seeded.get(file) ?? ""}${line}`);
+    const covered = coverForRepository(listed, seeded);
+    const problems = patternRuleProblems(
+      covered,
+      seeded,
+      repoEntryLines.get(covered.listName) ?? new Map<string, number>(),
+      repoScanContext,
+    );
+    return {
+      ruleId,
+      file,
+      coveredAsTemplateOwned: (covered.coveredEntries ?? []).includes(file),
+      refusedWithItsRepair: problems.some(
+        (problem) =>
+          problem.startsWith(`${file}:`) && problem.includes(listed.repair),
+      ),
+    };
+  });
+  expect(outcomes).toEqual(
+    seeds.map(({ ruleId, file }) => ({
+      ruleId,
+      file,
+      coveredAsTemplateOwned: false,
+      refusedWithItsRepair: true,
+    })),
+  );
 });
 
 for (const rule of patternRules) {
