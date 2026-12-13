@@ -21,7 +21,10 @@ import {
   readPlanStems,
   writeDraftFile,
 } from "./draft-audit.ts";
-import { runFixtureCliProcess } from "./fixture-process.ts";
+import {
+  runFixtureCliProcess,
+  startPausedFixtureProcess,
+} from "./fixture-process.ts";
 import { storePathIn } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
@@ -62,10 +65,15 @@ export function readRawBlockEntriesForKey(
   }
 }
 
-export function extractMarkedBlockText(
+function locateMarkedBlockBounds(
   noteText: string,
   blockKey: string,
-): string {
+): {
+  readonly startIdx: number;
+  readonly bodyStartIdx: number;
+  readonly endIdx: number;
+  readonly rawEndIdx: number;
+} {
   const start = `<!-- BEGIN:agent-wiki-core-block ${blockKey} -->`;
   const end = `<!-- END:agent-wiki-core-block ${blockKey} -->`;
   const startIdx = noteText.indexOf(start);
@@ -73,7 +81,28 @@ export function extractMarkedBlockText(
   if (startIdx < 0 || endIdx <= startIdx) {
     throw new Error(`Missing marked block "${blockKey}" in note.`);
   }
-  return noteText.slice(startIdx + start.length, endIdx).trim();
+  return {
+    startIdx,
+    bodyStartIdx: startIdx + start.length,
+    endIdx,
+    rawEndIdx: endIdx + end.length,
+  };
+}
+
+export function extractMarkedBlockText(
+  noteText: string,
+  blockKey: string,
+): string {
+  const bounds = locateMarkedBlockBounds(noteText, blockKey);
+  return noteText.slice(bounds.bodyStartIdx, bounds.endIdx).trim();
+}
+
+export function extractRawMarkedBlock(
+  noteText: string,
+  blockKey: string,
+): string {
+  const bounds = locateMarkedBlockBounds(noteText, blockKey);
+  return noteText.slice(bounds.startIdx, bounds.rawEndIdx);
 }
 
 export function removeMarkedBlock(noteText: string, blockKey: string): string {
@@ -363,6 +392,48 @@ export async function buildNovRevisionDraft(input: {
       block,
     ]),
   );
+}
+
+export async function runRevisionConsumerProcess(input: {
+  readonly stateHome: string;
+  readonly argv: readonly string[];
+  readonly extraEnv?: Readonly<Record<string, string>>;
+}) {
+  return runFixtureCliProcess({
+    script: "consumer-cli.ts",
+    argv: [...input.argv],
+    env: revisionProcessEnv(input.stateHome, input.extraEnv ?? {}),
+    timeoutMilliseconds: commandTimeoutMilliseconds,
+  });
+}
+
+export async function startPausedRevisionApply(input: {
+  readonly stateHome: string;
+  readonly wiki: string;
+  readonly draftPath: string;
+  readonly chapterKey: string;
+}) {
+  return startPausedFixtureProcess({
+    script: "crash-consumer-cli.ts",
+    argv: [
+      "chapter",
+      "apply",
+      "--wiki",
+      input.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      input.draftPath,
+      "--revise",
+      input.chapterKey,
+      "--json",
+    ],
+    env: revisionProcessEnv(input.stateHome, {
+      FIXTURE_PAUSE_AT: "before-transaction",
+      FIXTURE_CRASH_AT: "never",
+    }),
+    barrier: "paused before transaction",
+  });
 }
 
 export async function runRevisionCrashProcess(input: {

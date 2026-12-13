@@ -11,6 +11,10 @@ import type {
 import type { ItemStoreSelection } from "../../../shared/item-store/identity.ts";
 import type { readReopenRequest } from "../../../shared/item-store/reopen-requests.ts";
 import type {
+  IsoInstant,
+  ReopenReason,
+} from "../../../shared/item-store/reopen-requests/rules.ts";
+import type {
   BlockSeal,
   ChapterKey,
 } from "../../../shared/item-store/rules.ts";
@@ -47,6 +51,8 @@ export type ReadyRevisionOutcome = RevisionOutcomeBase & {
   readonly kind: "ready-revise";
   readonly chapterKey: ChapterKey;
   readonly targetSeal: BlockSeal;
+  readonly reopenOpenedAt: IsoInstant;
+  readonly reopenReason: ReopenReason;
   readonly archetypeTable: ArchetypeTable | null;
   readonly editPlan: ChapterApplySectionPlan;
   readonly publication: PreparedSectionPublication;
@@ -56,6 +62,8 @@ export type CloseWrittenRevisionOutcome = RevisionOutcomeBase & {
   readonly kind: "close-published-revision";
   readonly chapterKey: ChapterKey;
   readonly targetSeal: BlockSeal;
+  readonly reopenOpenedAt: IsoInstant;
+  readonly reopenReason: ReopenReason;
   readonly draftText: string;
   readonly privacy: PrivacyLevel;
   readonly briefHeading: string;

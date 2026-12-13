@@ -10,6 +10,7 @@ import {
 import {
   type IsoInstant,
   type OperationId,
+  type ReopenReason,
   parseIsoInstant,
   parseOperationId,
 } from "../../../shared/item-store/reopen-requests/rules.ts";
@@ -58,6 +59,8 @@ function readLockedRevisionCloseContext(input: {
   readonly recordId: RecordId;
   readonly chapterKey: ChapterKey;
   readonly targetSeal: BlockSeal;
+  readonly reopenOpenedAt: IsoInstant;
+  readonly reopenReason: ReopenReason;
   readonly archetypeTable: ArchetypeTable | null;
   readonly rawOperationId: string;
   readonly options: ChapterApplyCommandOptions;
@@ -132,6 +135,21 @@ function readLockedRevisionCloseContext(input: {
       },
     };
   }
+  if (
+    request.openedAt !== input.reopenOpenedAt ||
+    request.reason !== input.reopenReason
+  ) {
+    return {
+      ok: false,
+      refusal: {
+        kind: "prepared-refusal",
+        refusal: {
+          kind: "precondition",
+          message: `Open reopen request for chapter ${input.chapterKey} changed identity before chapter apply entered the lock. Repair: rerun chapter plan --revise ${input.chapterKey} and run chapter apply with a draft for the current reopen request.`,
+        },
+      },
+    };
+  }
   const logOutcome = readWeeklyLogForContext(
     { wikiRoot: input.wikiRoot },
     input.archetypeTable,
@@ -168,6 +186,8 @@ export async function preflightReadyRevision(input: {
     recordId: input.prepared.recordId,
     chapterKey: input.prepared.chapterKey,
     targetSeal: input.prepared.targetSeal,
+    reopenOpenedAt: input.prepared.reopenOpenedAt,
+    reopenReason: input.prepared.reopenReason,
     archetypeTable: input.prepared.archetypeTable,
     rawOperationId: input.rawOperationId,
     options: input.options,
@@ -205,6 +225,8 @@ export async function preflightWrittenRevision(input: {
     recordId: prepared.recordId,
     chapterKey: prepared.chapterKey,
     targetSeal: prepared.targetSeal,
+    reopenOpenedAt: prepared.reopenOpenedAt,
+    reopenReason: prepared.reopenReason,
     archetypeTable: prepared.archetypeTable,
     rawOperationId: input.rawOperationId,
     options,

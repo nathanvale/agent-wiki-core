@@ -255,7 +255,9 @@ export function chapterApplyWithReopenSeam<const Cli extends string>(input: {
 }): ReturnType<typeof chapterApplyFor<Cli>> {
   const calendars = assertCalendars(input.calendarSettings);
   if (calendars.zone !== "declared") {
-    throw new Error("Expected declared calendar zone for chapter apply seam.");
+    throw new Error(
+      "Expected declared calendar zone for chapter apply seam. Repair: set calendarTimeZone or relationshipTimeZone to a valid time zone.",
+    );
   }
   const commandOwnedSections = commandOwnedSectionsFor({
     relationship: input.relationship,

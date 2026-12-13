@@ -286,7 +286,7 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
       expect(missingRefusal.envelope.message).toContain(
-        "chapter apply --repair",
+        "chapter apply --wiki <root> --record person_ada --repair",
       );
       expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("open");
     },
@@ -476,7 +476,7 @@ describe("spec W AC 7: multi-revision chain, published-open crash recovery, clos
         transactionState: "unchanged",
       });
       expect(landedMissing.envelope.message).toContain(
-        "chapter apply --repair",
+        "chapter apply --wiki <root> --record person_ada --repair",
       );
       expect(readFileSync(fixture.notePath, "utf8")).toBe(landedMissingNote);
       expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("closed");

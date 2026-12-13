@@ -6,23 +6,26 @@ import {
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
 import {
+  buildNovRevisionDraft,
   buildRevisedChapterBlock,
   createRevisionCli,
-  extractMarkedBlockText,
+  extractRawMarkedBlock,
   openReopenForChapter,
   readRevisionPlanStems,
   requireOkEnvelope,
   revisionClock,
   revisionDay,
-  revisionProcessEnv,
   revisionReason,
   revisionThroughLine,
   runChapterApplyReviseInProcess,
+  runRevisionConsumerProcess,
   setupTwoChapterWiki,
+  startPausedRevisionApply,
 } from "./support/chapter-apply-revision.ts";
 import {
   parseEnvelopeData,
   readRawReopenRows,
+  writeReasonFile,
 } from "./support/chapter-reopen.ts";
 import { revisionConfirmedSameDayL3 } from "./support/chapter-revision-reconfirmation.ts";
 import {
@@ -30,18 +33,13 @@ import {
   readPlanStems,
   writeDraftFile,
 } from "./support/draft-audit.ts";
-import {
-  runFixtureCliProcess,
-  startPausedFixtureProcess,
-  testTimeoutForCommands,
-} from "./support/fixture-process.ts";
+import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { readList, readObject, readString } from "./support/json.ts";
 import {
   cleanDraftRow,
   writeWeeklyLogDraft,
 } from "./support/weekly-log-apply.ts";
 import { writeOpenRowsLogFile } from "./support/weekly-log-open-rows.ts";
-import { commandTimeoutMilliseconds } from "./support/wiki.ts";
 
 const sightingNov =
   "L1\t2025-11-10\t2025-W46\tperson_ada\tcare\tBrought soup after frost.\t-\tchat:1\t-\t-\tnormal\t-";
@@ -105,11 +103,62 @@ async function setupPatternTwoChapterWiki() {
     novKey: first.stems.chapterKey,
     decKey: decStems.chapterKey,
     decPlainBlock,
-    decBlockBefore: extractMarkedBlockText(
+    decBlockBefore: extractRawMarkedBlock(
       readFileSync(first.notePath, "utf8"),
       `${decStems.chapterKey} December`,
     ),
   };
+}
+
+async function setupPausedContention(input: {
+  readonly momentTitle: string;
+  readonly claim: string;
+  readonly seedLog?: boolean;
+}) {
+  const fixture = await setupTwoChapterWiki();
+  if (input.seedLog === true) {
+    writeOpenRowsLogFile(fixture.wiki, "2025.tsv", [sightingNov]);
+  }
+  await openReopenForChapter({
+    cli: fixture.cli,
+    wiki: fixture.wiki,
+    chapterKey: fixture.novKey,
+  });
+  const draftPath = await buildNovRevisionDraft({
+    cli: fixture.cli,
+    wiki: fixture.wiki,
+    novKey: fixture.novKey,
+    decPlainBlock: fixture.decPlainBlock,
+    momentTitle: input.momentTitle,
+    claim: input.claim,
+  });
+  const noteBytesBefore = readFileSync(fixture.notePath);
+  const paused = await startPausedRevisionApply({
+    stateHome: fixture.stateHome,
+    wiki: fixture.wiki,
+    draftPath,
+    chapterKey: fixture.novKey,
+  });
+  return { fixture, noteBytesBefore, paused };
+}
+
+function reopenCliArgv(
+  wiki: string,
+  chapterKey: string,
+  extra: readonly string[],
+): readonly string[] {
+  return [
+    "chapter",
+    "reopen",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada",
+    "--reference",
+    chapterKey,
+    ...extra,
+    "--json",
+  ];
 }
 
 describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm, pattern-not-in-force, rhythm status, same-day clear, and before-transaction lock re-reads", () => {
@@ -150,15 +199,18 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
       });
       expect(applied.exitCode, applied.envelope.message).toBe(0);
 
+      const planArgv = [
+        "chapter",
+        "plan",
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+      ];
+      const rhythmArgv = ["rhythm", "status", "--wiki", fixture.wiki];
+
       const planAfter = requireOkEnvelope(
-        await fixture.cli.inProcess([
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-        ]),
+        await fixture.cli.inProcess(planArgv),
         "chapter plan after revise",
       );
       const planData = readObject(
@@ -169,18 +221,9 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
       const reconfirmItems = readList(planData["reconfirm"], "reconfirm");
       expect(reconfirmItems).toHaveLength(2);
 
-      const plainPlan = await runFixtureCliProcess({
-        script: "consumer-cli.ts",
-        argv: [
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-        ],
-        env: revisionProcessEnv(fixture.stateHome),
-        timeoutMilliseconds: commandTimeoutMilliseconds,
+      const plainPlan = await runRevisionConsumerProcess({
+        stateHome: fixture.stateHome,
+        argv: planArgv,
       });
       expect(plainPlan.kind).toBe("exited");
       if (plainPlan.kind === "exited") {
@@ -219,16 +262,7 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
         label: string,
       ) => {
         const res = requireOkEnvelope(
-          await fixture.cli.inProcess([
-            "chapter",
-            "plan",
-            "--wiki",
-            fixture.wiki,
-            "--record",
-            "person_ada",
-            "--draft",
-            draftPath,
-          ]),
+          await fixture.cli.inProcess([...planArgv, "--draft", draftPath]),
           label,
         );
         const auditData = readObject(res.envelope.result.data, label, (v) => v);
@@ -245,12 +279,7 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
       ).toContain("pattern-not-in-force");
 
       const rhythmBefore = requireOkEnvelope(
-        await fixture.cli.inProcess([
-          "rhythm",
-          "status",
-          "--wiki",
-          fixture.wiki,
-        ]),
+        await fixture.cli.inProcess(rhythmArgv),
         "rhythm status before clear",
       );
       const rhythmData = readObject(
@@ -267,14 +296,7 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
         postRevisionConfirmL4,
       ]);
       const planCleared = requireOkEnvelope(
-        await fixture.cli.inProcess([
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-        ]),
+        await fixture.cli.inProcess(planArgv),
         "chapter plan after clear",
       );
       expect(planCleared.envelope.result.data).toMatchObject({ reconfirm: [] });
@@ -286,19 +308,14 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
         ),
       ).toEqual([]);
       const rhythmCleared = requireOkEnvelope(
-        await fixture.cli.inProcess([
-          "rhythm",
-          "status",
-          "--wiki",
-          fixture.wiki,
-        ]),
+        await fixture.cli.inProcess(rhythmArgv),
         "rhythm status after clear",
       );
       expect(rhythmCleared.envelope.result.data).toMatchObject({
         needsOwner: { reconfirmations: 0 },
       });
       expect(
-        extractMarkedBlockText(
+        extractRawMarkedBlock(
           readFileSync(fixture.notePath, "utf8"),
           `${fixture.decKey} December`,
         ),
@@ -310,52 +327,10 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
   test(
     "before-transaction contention: weekly-log apply appending row L2 while chapter apply --revise waits before the lock records revised_after_log_row >= 2",
     async () => {
-      const fixture = await setupTwoChapterWiki();
-      writeOpenRowsLogFile(fixture.wiki, "2025.tsv", [sightingNov]);
-      await openReopenForChapter({
-        cli: fixture.cli,
-        wiki: fixture.wiki,
-        chapterKey: fixture.novKey,
-      });
-      const plan = await readRevisionPlanStems(
-        fixture.cli,
-        fixture.wiki,
-        fixture.novKey,
-      );
-      const revNovBlock = buildRevisedChapterBlock({
-        heading: `${fixture.novKey} November · Contended log revision`,
-        summaryLine: `${plan.summaryStem} · approved by Ada${plan.summaryRevisionTail}`,
-        reason: plan.revisionReason,
-        claims: ["- Observed: Seedlings noted during contention check."],
-        provenanceLine: `${plan.provenanceStem}; claim evidence 1: chat:1; approved ${plan.originalApprovedDate} by Ada; ${plan.provenanceRevisionTail}`,
-      });
-      const draftPath = writeDraftFile(
-        buildDraftWithFrontMatter(revisionThroughLine, [
-          fixture.decPlainBlock,
-          revNovBlock,
-        ]),
-      );
-
-      const paused = await startPausedFixtureProcess({
-        script: "crash-consumer-cli.ts",
-        argv: [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          draftPath,
-          "--revise",
-          fixture.novKey,
-          "--json",
-        ],
-        env: revisionProcessEnv(fixture.stateHome, {
-          FIXTURE_PAUSE_AT: "before-transaction",
-          FIXTURE_CRASH_AT: "never",
-        }),
-        barrier: "paused before transaction",
+      const { fixture, paused } = await setupPausedContention({
+        momentTitle: "Contended log revision",
+        claim: "- Observed: Seedlings noted during contention check.",
+        seedLog: true,
       });
       try {
         const logDraftPath = writeWeeklyLogDraft([
@@ -368,8 +343,8 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
             evidence: "chat:1",
           }),
         ]);
-        const logRun = await runFixtureCliProcess({
-          script: "consumer-cli.ts",
+        const logRun = await runRevisionConsumerProcess({
+          stateHome: fixture.stateHome,
           argv: [
             "weekly-log",
             "apply",
@@ -381,10 +356,7 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
             logDraftPath,
             "--json",
           ],
-          env: revisionProcessEnv(fixture.stateHome, {
-            FIXTURE_WIKI_CLOCK: revisionClock,
-          }),
-          timeoutMilliseconds: commandTimeoutMilliseconds,
+          extraEnv: { FIXTURE_WIKI_CLOCK: revisionClock },
         });
         expect(logRun.kind).toBe("exited");
         if (logRun.kind === "exited") {
@@ -411,70 +383,14 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
   test(
     "before-transaction contention: chapter reopen --dismiss closing the request while chapter apply --revise waits before the lock refuses cleanly with zero note bytes changed",
     async () => {
-      const fixture = await setupTwoChapterWiki();
-      await openReopenForChapter({
-        cli: fixture.cli,
-        wiki: fixture.wiki,
-        chapterKey: fixture.novKey,
-      });
-      const plan = await readRevisionPlanStems(
-        fixture.cli,
-        fixture.wiki,
-        fixture.novKey,
-      );
-      const revNovBlock = buildRevisedChapterBlock({
-        heading: `${fixture.novKey} November · Dismissed before lock`,
-        summaryLine: `${plan.summaryStem} · approved by Ada${plan.summaryRevisionTail}`,
-        reason: plan.revisionReason,
-        claims: ["- Observed: Should never land after dismiss."],
-        provenanceLine: `${plan.provenanceStem}; claim evidence 1: chat:1; approved ${plan.originalApprovedDate} by Ada; ${plan.provenanceRevisionTail}`,
-      });
-      const draftPath = writeDraftFile(
-        buildDraftWithFrontMatter(revisionThroughLine, [
-          fixture.decPlainBlock,
-          revNovBlock,
-        ]),
-      );
-      const noteBytesBefore = readFileSync(fixture.notePath);
-
-      const paused = await startPausedFixtureProcess({
-        script: "crash-consumer-cli.ts",
-        argv: [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          draftPath,
-          "--revise",
-          fixture.novKey,
-          "--json",
-        ],
-        env: revisionProcessEnv(fixture.stateHome, {
-          FIXTURE_PAUSE_AT: "before-transaction",
-          FIXTURE_CRASH_AT: "never",
-        }),
-        barrier: "paused before transaction",
+      const { fixture, noteBytesBefore, paused } = await setupPausedContention({
+        momentTitle: "Dismissed before lock",
+        claim: "- Observed: Should never land after dismiss.",
       });
       try {
-        const dismissed = await runFixtureCliProcess({
-          script: "consumer-cli.ts",
-          argv: [
-            "chapter",
-            "reopen",
-            "--wiki",
-            fixture.wiki,
-            "--record",
-            "person_ada",
-            "--reference",
-            fixture.novKey,
-            "--dismiss",
-            "--json",
-          ],
-          env: revisionProcessEnv(fixture.stateHome),
-          timeoutMilliseconds: commandTimeoutMilliseconds,
+        const dismissed = await runRevisionConsumerProcess({
+          stateHome: fixture.stateHome,
+          argv: reopenCliArgv(fixture.wiki, fixture.novKey, ["--dismiss"]),
         });
         expect(dismissed.kind).toBe("exited");
         if (dismissed.kind === "exited") {
@@ -490,6 +406,67 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
         expect(
           Buffer.compare(readFileSync(fixture.notePath), noteBytesBefore),
         ).toBe(0);
+      } finally {
+        await paused.stop();
+      }
+    },
+    testTimeoutForCommands(10),
+  );
+
+  test(
+    "before-transaction contention: dismiss and reopen with a different reason at the same target seal while chapter apply --revise waits refuses DOMAIN_PRECONDITION_UNMET, leaves the new request open, and writes zero note bytes",
+    async () => {
+      const { fixture, noteBytesBefore, paused } = await setupPausedContention({
+        momentTitle: "Replaced reopen before lock",
+        claim: "- Observed: Should never close the replacement request.",
+      });
+      try {
+        const dismissed = await runRevisionConsumerProcess({
+          stateHome: fixture.stateHome,
+          argv: reopenCliArgv(fixture.wiki, fixture.novKey, ["--dismiss"]),
+        });
+        expect(dismissed.kind).toBe("exited");
+        if (dismissed.kind === "exited") {
+          expect(dismissed.exitCode, dismissed.stderr).toBe(0);
+        }
+
+        const replacementReason =
+          "Reopened with a different reason while chapter apply waited for the lock.";
+        const replacementReasonPath = writeReasonFile(
+          fixture.wiki,
+          `${replacementReason}\n`,
+          "reason-replacement.txt",
+        );
+        const reopened = await runRevisionConsumerProcess({
+          stateHome: fixture.stateHome,
+          argv: reopenCliArgv(fixture.wiki, fixture.novKey, [
+            "--because-file",
+            replacementReasonPath,
+          ]),
+        });
+        expect(reopened.kind).toBe("exited");
+        if (reopened.kind === "exited") {
+          expect(reopened.exitCode, reopened.stderr).toBe(0);
+        }
+
+        const ended = await paused.release();
+        expect(ended.kind).toBe("exited");
+        if (ended.kind === "exited") {
+          expect(ended.exitCode, ended.stderr).toBe(3);
+          expect(ended.stdout).toContain("DOMAIN_PRECONDITION_UNMET");
+          expect(ended.stdout).toContain(
+            `chapter plan --revise ${fixture.novKey}`,
+          );
+        }
+        expect(
+          Buffer.compare(readFileSync(fixture.notePath), noteBytesBefore),
+        ).toBe(0);
+        const rows = readRawReopenRows(fixture.storePath);
+        expect(rows[0]).toMatchObject({
+          chapter_key: fixture.novKey,
+          state: "open",
+          reason: replacementReason,
+        });
       } finally {
         await paused.stop();
       }

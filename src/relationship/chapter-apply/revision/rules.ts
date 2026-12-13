@@ -289,7 +289,7 @@ export function revisionNoteStateRefusalText(input: {
     case "seal-broken":
       return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
     case "missing":
-      return `Revised chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --repair --record ${input.recordId} to restore the sealed chapter.`;
+      return `Revised chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair reusing the wiki root from this command to restore the missing chapter block.`;
     default: {
       const unhandled: never = input.state;
       return unhandled;
