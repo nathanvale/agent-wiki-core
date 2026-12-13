@@ -140,6 +140,22 @@ export function readTemplatePaths(root: string): ReadonlySet<string> {
   return result;
 }
 
+export function readTemplateOwnedPaths(root: string): ReadonlySet<string> {
+  const raw: unknown = JSON.parse(
+    readFileSync(join(root, "public-surface.json"), "utf8"),
+  );
+  const owned: unknown =
+    typeof raw === "object" && raw !== null
+      ? Reflect.get(raw, "templateOwnedPaths")
+      : undefined;
+  if (typeof owned !== "object" || owned === null || Array.isArray(owned)) {
+    throw new Error(
+      "public-surface.json is missing its templateOwnedPaths record. Repair: rerun the template upgrade, which writes templateOwnedPaths; never write it by hand.",
+    );
+  }
+  return new Set(Object.keys(owned));
+}
+
 function filesInFolder(root: string, source: ScopeFolder): string[] {
   const files = collectFiles(
     root,
@@ -235,14 +251,14 @@ export function coverTemplateOwnedHits(
   rule: PatternRule,
   input: {
     readonly fileContents: ReadonlyMap<string, string>;
-    readonly templatePaths: ReadonlySet<string>;
+    readonly templateOwnedPaths: ReadonlySet<string>;
     readonly context: PatternScanContext;
   },
 ): PatternRule {
   const covered = [...input.fileContents]
     .filter(
       ([file, text]) =>
-        input.templatePaths.has(file) &&
+        input.templateOwnedPaths.has(file) &&
         !rule.permanentEntries.includes(file) &&
         !rule.allowedEntries.includes(file) &&
         matchingLinesForRule(rule, file, text, input.context).length > 0,

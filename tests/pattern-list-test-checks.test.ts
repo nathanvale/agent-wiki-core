@@ -395,7 +395,7 @@ describe("pattern-list scope coverage", () => {
         ["tests/support/own-race.ts", hit],
         ["tests/support/template-quiet.ts", "export {};\n"],
       ]),
-      templatePaths: new Set([
+      templateOwnedPaths: new Set([
         "tests/support/template-race.ts",
         "tests/support/template-quiet.ts",
       ]),

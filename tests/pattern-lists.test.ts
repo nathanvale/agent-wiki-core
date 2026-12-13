@@ -9,12 +9,16 @@ import {
   readBasePatternLists,
   trackedListNames,
 } from "./support/pattern-lists.ts";
-import type { PatternScanContext } from "./support/pattern-lists.ts";
+import type {
+  PatternRule,
+  PatternScanContext,
+} from "./support/pattern-lists.ts";
 import {
   coverTemplateOwnedHits,
   missingEntryProblems,
   type PatternScope,
   readScopeContents,
+  readTemplateOwnedPaths,
   readTemplatePaths,
   scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
@@ -262,8 +266,9 @@ const repoScanContext: PatternScanContext = {
 };
 
 const templatePaths = readTemplatePaths(repositoryRoot);
+const templateOwnedPaths = readTemplateOwnedPaths(repositoryRoot);
 
-const patternRules = buildPatternRules({
+const listedRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
   storeSetupPatternList,
@@ -314,12 +319,21 @@ const patternRules = buildPatternRules({
   awaitedAsyncExpectsPatternList,
   exitCodeMessagesPatternList,
   collapsedBooleansPatternList,
-}).map((rule) =>
-  coverTemplateOwnedHits(rule, {
-    fileContents: scopeContents[rule.scope],
-    templatePaths,
+});
+
+function coverForRepository(
+  rule: PatternRule,
+  fileContents: ReadonlyMap<string, string>,
+): PatternRule {
+  return coverTemplateOwnedHits(rule, {
+    fileContents,
+    templateOwnedPaths,
     context: repoScanContext,
-  }),
+  });
+}
+
+const patternRules = listedRules.map((rule) =>
+  coverForRepository(rule, scopeContents[rule.scope]),
 );
 
 const listNames = trackedListNames(patternRules);
@@ -367,7 +381,7 @@ test("a template-owned file a pattern rule hits is the template's to fix, so it 
         .filter((rule) => rule.coveredSource === "public-surface.json")
         .map((rule) => [rule.id, rule.coveredEntries]),
     ),
-    "Repair: name here each template-owned file a pattern rule hits today; a file the template no longer owns fixes its hit or joins that rule's pattern list.",
+    "Repair: only a file in public-surface.json templateOwnedPaths is covered, so a repository file never lands here: fix its hit as the rule's own Repair says. If a file here is new, it is template-owned: fix the hit in the template, and name it here until that upgrade lands.",
   ).toEqual({
     processes: ["tests/entry-files.test.ts", "tests/support/git-fixture.ts"],
     "promise-race": [
@@ -377,6 +391,51 @@ test("a template-owned file a pattern rule hits is the template's to fix, so it 
     "committed-only": ["tests/support/test-run-report.ts"],
     "skip-reason": ["tests/support/test-run-report.ts"],
   });
+});
+
+test("a hit seeded in a template path this repository edits is refused by the rule's own check, never covered as the template's", () => {
+  const seeds = [
+    {
+      ruleId: "clock",
+      file: "src/commands.ts",
+      line: "export const seededNow = Date.now();\n",
+    },
+    {
+      ruleId: "processes",
+      file: "tests/cli.test.ts",
+      line: 'Bun.spawn(["true"]);\n',
+    },
+  ] as const;
+  const outcomes = seeds.map(({ ruleId, file, line }) => {
+    const listed = listedRules.find((rule) => rule.id === ruleId);
+    if (listed === undefined) throw new Error(`No pattern rule "${ruleId}".`);
+    const seeded = new Map(scopeContents[listed.scope]);
+    seeded.set(file, `${seeded.get(file) ?? ""}${line}`);
+    const covered = coverForRepository(listed, seeded);
+    const problems = patternRuleProblems(
+      covered,
+      seeded,
+      repoEntryLines.get(covered.listName) ?? new Map<string, number>(),
+      repoScanContext,
+    );
+    return {
+      ruleId,
+      file,
+      coveredAsTemplateOwned: (covered.coveredEntries ?? []).includes(file),
+      refusedWithItsRepair: problems.some(
+        (problem) =>
+          problem.startsWith(`${file}:`) && problem.includes(listed.repair),
+      ),
+    };
+  });
+  expect(outcomes).toEqual(
+    seeds.map(({ ruleId, file }) => ({
+      ruleId,
+      file,
+      coveredAsTemplateOwned: false,
+      refusedWithItsRepair: true,
+    })),
+  );
 });
 
 for (const rule of patternRules) {
