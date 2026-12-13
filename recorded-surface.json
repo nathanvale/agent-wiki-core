@@ -2573,6 +2573,20 @@
                   }
                 },
                 {
+                  "name": "--revise",
+                  "aliases": [],
+                  "summary": "Chapter key (yyyy-mm) of one reopened approved chapter to revise with --draft.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
                   "name": "--repair",
                   "aliases": [],
                   "summary": "Restore approved chapters whose block is missing or no longer matches its seal.",
@@ -2593,6 +2607,11 @@
                 {
                   "kind": "exclusive",
                   "members": ["--draft", "--repair"]
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--revise",
+                  "thenPresent": "--draft"
                 }
               ],
               "deadlineSupported": false,

@@ -4,6 +4,7 @@ import { formatSectionFindingLine } from "../family/section-finding-line.ts";
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { runPreparedBatchPush } from "../ingestion/push-batch.ts";
+import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import type {
   NoteSurfaceFactory,
   SectionHeading,
@@ -16,7 +17,10 @@ import {
 } from "../note-section/section.ts";
 import { briefRefreshFor } from "../relationship/brief-refresh.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
-import type { ChapterApplyCommandOptions } from "../relationship/chapter-apply/prepare.ts";
+import type {
+  ChapterApplyCommandOptions,
+  ChapterReopenStoreSeam,
+} from "../relationship/chapter-apply/prepare.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterReopenFor } from "../relationship/chapter-reopen.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
@@ -29,8 +33,23 @@ import { readRhythmRecords } from "../relationship/rhythm-status/records.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
-import type { Calendars, DeclaredCalendar } from "../shared/calendar/rules.ts";
+import {
+  assertCalendars,
+  type CalendarSettings,
+  type Calendars,
+  type DeclaredCalendar,
+} from "../shared/calendar/rules.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+
+export function commandOwnedSectionsFor(options: {
+  readonly relationship?: Pick<RelationshipSettings, "sectionHeading">;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+}): readonly SectionHeading[] | undefined {
+  if (options.relationship === undefined) return options.commandOwnedSections;
+  const heading = options.relationship.sectionHeading;
+  const existing = options.commandOwnedSections ?? [];
+  return existing.includes(heading) ? existing : [...existing, heading];
+}
 
 type ChapterMountOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -38,18 +57,16 @@ type ChapterMountOptions = {
   readonly calendars: Calendars;
   readonly commandOwnedSections?: readonly SectionHeading[];
   readonly weeklyLogApplyFileSeam?: WikiWriteSeam;
+  readonly chapterReopenStoreSeam?: ChapterReopenStoreSeam;
 };
 
-export function chapterCommandsFor<const Cli extends string>(input: {
-  readonly cli: Cli;
+function chapterApplyOptionsFor(input: {
   readonly options: ChapterMountOptions;
   readonly ingestion: IngestionOption;
   readonly relationship: RelationshipSettings;
   readonly calendar: DeclaredCalendar;
-  readonly familyCheck: FamilyCheckCommandOptions;
-}) {
-  const { cli, options, ingestion, relationship, calendar, familyCheck } =
-    input;
+}): ChapterApplyCommandOptions {
+  const { options, ingestion, relationship, calendar } = input;
   const accessFor = (wikiRoot: string) =>
     createSectionAccessFor(
       {
@@ -60,7 +77,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       },
       wikiRoot,
     );
-  const applyOptions: ChapterApplyCommandOptions = {
+  return {
     environment: options.environment,
     sources: ingestion.sources,
     families: ingestion.families,
@@ -88,7 +105,29 @@ export function chapterCommandsFor<const Cli extends string>(input: {
               ]
             : [],
       ),
+    ...(options.chapterReopenStoreSeam === undefined
+      ? {}
+      : { reopenStoreSeam: options.chapterReopenStoreSeam }),
   };
+}
+
+export function chapterCommandsFor<const Cli extends string>(input: {
+  readonly cli: Cli;
+  readonly options: ChapterMountOptions;
+  readonly ingestion: IngestionOption;
+  readonly relationship: RelationshipSettings;
+  readonly calendar: DeclaredCalendar;
+  readonly familyCheck: FamilyCheckCommandOptions;
+}) {
+  const { cli, options, ingestion, relationship, calendar, familyCheck } =
+    input;
+  const applyOptions = chapterApplyOptionsFor({
+    options,
+    ingestion,
+    relationship,
+    calendar,
+  });
+  const accessFor = applyOptions.sectionAccessFor;
   const excludedSources: ReadonlySet<string> = new Set(
     [relationship.reflectionSource, ingestion.ownWordsSource].flatMap(
       (source) => (source === undefined ? [] : [source]),
@@ -202,4 +241,41 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       runPreparedBatchPush,
     }),
   ] as const;
+}
+
+export function chapterApplyWithReopenSeam<const Cli extends string>(input: {
+  readonly cli: Cli;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly ingestion: IngestionOption;
+  readonly relationship: RelationshipSettings;
+  readonly calendarSettings: CalendarSettings;
+  readonly noteSurface?: NoteSurfaceFactory;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+  readonly chapterReopenStoreSeam: ChapterReopenStoreSeam;
+}): ReturnType<typeof chapterApplyFor<Cli>> {
+  const calendars = assertCalendars(input.calendarSettings);
+  if (calendars.zone !== "declared") {
+    throw new Error(
+      "Expected declared calendar zone for chapter apply seam. Repair: set calendarTimeZone or relationshipTimeZone to a valid time zone.",
+    );
+  }
+  const commandOwnedSections = commandOwnedSectionsFor({
+    relationship: input.relationship,
+    ...(input.commandOwnedSections === undefined
+      ? {}
+      : { commandOwnedSections: input.commandOwnedSections }),
+  });
+  const applyOptions = chapterApplyOptionsFor({
+    options: {
+      environment: input.environment,
+      noteSurface: input.noteSurface ?? obsidianNoteSurface,
+      calendars,
+      ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
+      chapterReopenStoreSeam: input.chapterReopenStoreSeam,
+    },
+    ingestion: input.ingestion,
+    relationship: input.relationship,
+    calendar: calendars.relationship,
+  });
+  return chapterApplyFor(input.cli, applyOptions);
 }

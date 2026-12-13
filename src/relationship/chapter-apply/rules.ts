@@ -1,7 +1,4 @@
-import {
-  normalizePlainBlock,
-  thirdLevelHeadingPattern,
-} from "../../note-surface/rules.ts";
+import { normalizePlainBlock } from "../../note-surface/rules.ts";
 import type {
   BlockKey,
   HeaderFieldWrite,
@@ -12,12 +9,17 @@ import type {
 } from "../../note-surface/rules.ts";
 import type { ParsedDraftBlock } from "../draft-audit/parse/rules.ts";
 import { orderKeptDraftChapters } from "../draft-audit/section/rules.ts";
-import { plansHeading } from "../fact-tables/plans/rules.ts";
-import { standingFactsHeading } from "../fact-tables/rules.ts";
-import { supersededFactsHeading } from "../fact-tables/superseded/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
-import { isVolumeHeading } from "../volume/rules.ts";
+import {
+  blockHeadingOf,
+  canKeepExistingOtherBlock,
+  matchingNoteApprovedChapter,
+  isApprovedChapterBlock,
+  isDraftChapterHeading,
+  otherDraftBlockProvenanceFields,
+  singleBlockMatchesNote,
+} from "./blocks/rules.ts";
 
 export type ChapterApplySectionPlan = {
   readonly edit: readonly SectionEditEntry[];
@@ -29,40 +31,6 @@ export type ChapterApplySectionPlan = {
   readonly newChapterPlain: PlainBlock | null;
   readonly replaceBrokenSealKeys: readonly BlockKey[];
 };
-
-function blockHeadingOf(block: ObservedBlock): string | null {
-  if (block.plain === null) return null;
-  const line = normalizePlainBlock(block.plain).split("\n")[0] ?? "";
-  return thirdLevelHeadingPattern.exec(line)?.[1]?.trim() ?? null;
-}
-
-function isDraftChapterHeading(heading: string): boolean {
-  const title = parseChapterTitle(heading);
-  return (
-    title.kind === "draft" || (title.kind === "malformed" && title.isDraft)
-  );
-}
-
-function isApprovedChapterBlock(
-  block: ObservedBlock,
-  section: SectionRead,
-): {
-  readonly isApproved: boolean;
-  readonly chapterKey: string | null;
-} {
-  const heading = blockHeadingOf(block);
-  if (heading === null || !isChapterHeading(heading)) {
-    return { isApproved: false, chapterKey: null };
-  }
-  const title = parseChapterTitle(heading);
-  if (title.kind === "draft" || (title.kind === "malformed" && title.isDraft)) {
-    return { isApproved: false, chapterKey: title.key };
-  }
-  const entry = section.entries.get(block.key) ?? null;
-  const approved =
-    entry === null || parseChapterProvenance(entry.fields, false).approved;
-  return { isApproved: approved, chapterKey: title.key };
-}
 
 function newestDraftApprovedChapter(draftBlocks: readonly ParsedDraftBlock[]): {
   readonly chapterKey: string;
@@ -80,27 +48,6 @@ function newestDraftApprovedChapter(draftBlocks: readonly ParsedDraftBlock[]): {
     };
   }
   return null;
-}
-
-function singleBlockMatchesNote(
-  draftBlock: ParsedDraftBlock,
-  noteBlock: ObservedBlock,
-  section: SectionRead,
-  sealOf: (block: ObservedBlock) => string | null,
-): boolean {
-  if (noteBlock.plain === null || noteBlock.key !== draftBlock.key) {
-    return false;
-  }
-  if (normalizePlainBlock(noteBlock.plain) !== draftBlock.plain) return false;
-  const entry = section.entries.get(noteBlock.key);
-  if (entry === undefined) return false;
-  if (
-    draftBlock.provenanceRaw !== null &&
-    entry.fields !== draftBlock.provenanceRaw
-  ) {
-    return false;
-  }
-  return sealOf(noteBlock) === entry.seal;
 }
 
 function headersMatchDraft(
@@ -150,21 +97,21 @@ export function isDraftLanded(input: {
   }
   const noteBlocks = input.section.note.blocks;
   if (input.draftBlocks.length !== noteBlocks.length) return false;
-  for (let index = 0; index < input.draftBlocks.length; index += 1) {
-    const draftBlock = input.draftBlocks[index];
-    const noteBlock = noteBlocks[index];
-    if (
-      draftBlock === undefined ||
-      noteBlock === undefined ||
-      !singleBlockMatchesNote(
-        draftBlock,
-        noteBlock,
-        input.section,
-        input.sealOf,
-      )
-    ) {
-      return false;
-    }
+  if (
+    !input.draftBlocks.every((draftBlock, index) => {
+      const noteBlock = noteBlocks[index];
+      return (
+        noteBlock !== undefined &&
+        singleBlockMatchesNote({
+          draftBlock,
+          noteBlock,
+          section: input.section,
+          sealOf: input.sealOf,
+        })
+      );
+    })
+  ) {
+    return false;
   }
   return headersMatchDraft(
     input.draftBlocks,
@@ -172,30 +119,6 @@ export function isDraftLanded(input: {
     input.section.note.context.headerFields,
     input.declaredHeaderKeys,
   );
-}
-
-function findMatchingNoteApprovedChapter(
-  draftBlock: ParsedDraftBlock,
-  noteBlocks: readonly ObservedBlock[],
-  section: SectionRead,
-  claimed: ReadonlySet<BlockKey>,
-  draftBlockKeys: ReadonlySet<BlockKey>,
-): ObservedBlock | null {
-  const draftKey = draftBlock.chapterTitle?.key ?? null;
-  for (const block of noteBlocks) {
-    if (claimed.has(block.key)) continue;
-    const info = isApprovedChapterBlock(block, section);
-    if (!info.isApproved) continue;
-    if (block.key === draftBlock.key) return block;
-    if (
-      draftKey !== null &&
-      !draftBlockKeys.has(block.key) &&
-      info.chapterKey === draftKey
-    ) {
-      return block;
-    }
-  }
-  return null;
 }
 
 function headerWritesForClosing(input: {
@@ -258,7 +181,7 @@ function recordBrokenSealReplacement(
   const existing = acc.noteBlocksByKey.get(blockKey);
   if (
     existing === undefined ||
-    isApprovedChapterBlock(existing, section).isApproved
+    isApprovedChapterBlock({ block: existing, section }).isApproved
   ) {
     return;
   }
@@ -295,13 +218,13 @@ function applyDraftChapterBlock(
   sealOf: (block: ObservedBlock) => string | null,
   acc: EditAccumulator,
 ): void {
-  const matched = findMatchingNoteApprovedChapter(
+  const matched = matchingNoteApprovedChapter({
     draftBlock,
-    section.note.blocks,
+    noteBlocks: section.note.blocks,
     section,
-    acc.claimedKeys,
-    acc.draftBlockKeys,
-  );
+    claimed: acc.claimedKeys,
+    draftBlockKeys: acc.draftBlockKeys,
+  });
   if (matched !== null) {
     acc.claimedKeys.add(matched.key);
     acc.edit.push({ kind: "keep", block: matched });
@@ -333,29 +256,6 @@ function applyDraftChapterBlock(
   acc.approvalDay = parsedProvenance?.approvedDate ?? today;
 }
 
-function canKeepExistingOtherBlock(
-  draftBlock: ParsedDraftBlock,
-  existing: ObservedBlock,
-  section: SectionRead,
-  sealOf: (block: ObservedBlock) => string | null,
-  claimedKeys: ReadonlySet<BlockKey>,
-): boolean {
-  if (claimedKeys.has(existing.key)) return false;
-  if (
-    existing.plain === null ||
-    normalizePlainBlock(existing.plain) !== draftBlock.plain
-  ) {
-    return false;
-  }
-  const entry = section.entries.get(existing.key);
-  if (entry === undefined) return draftBlock.provenanceRaw === null;
-  if (sealOf(existing) !== entry.seal) return false;
-  return (
-    draftBlock.provenanceRaw === null ||
-    draftBlock.provenanceRaw === entry.fields
-  );
-}
-
 function applyDraftOtherBlock(
   draftBlock: ParsedDraftBlock,
   section: SectionRead,
@@ -366,33 +266,23 @@ function applyDraftOtherBlock(
   const existing = acc.noteBlocksByKey.get(draftBlock.key);
   if (
     existing !== undefined &&
-    canKeepExistingOtherBlock(
+    canKeepExistingOtherBlock({
       draftBlock,
       existing,
       section,
       sealOf,
-      acc.claimedKeys,
-    )
+      claimedKeys: acc.claimedKeys,
+    })
   ) {
     acc.claimedKeys.add(existing.key);
     acc.edit.push({ kind: "keep", block: existing });
     return;
   }
-  const existingEntry =
-    existing === undefined ? undefined : section.entries.get(existing.key);
-  const isFactTableBlock =
-    draftBlock.heading === standingFactsHeading ||
-    draftBlock.heading === plansHeading ||
-    draftBlock.heading === supersededFactsHeading;
-  const isVolumeBlock = isVolumeHeading(draftBlock.heading);
-  const resolvedFields = draftBlock.provenanceRaw ?? existingEntry?.fields;
-  if (isVolumeBlock && resolvedFields === undefined) {
-    throw new Error(
-      `Volume block "${draftBlock.heading}" requires provenance fields.`,
-    );
-  }
-  const fields =
-    resolvedFields ?? (isFactTableBlock ? "none" : "claim evidence none");
+  const { isVolumeBlock, fields } = otherDraftBlockProvenanceFields({
+    draftBlock,
+    existing,
+    section,
+  });
   putDraftBlock(
     draftBlock,
     isVolumeBlock
@@ -485,7 +375,6 @@ export function planChapterApplySection(input: {
     existingHeaderFields: input.section.note.context.headerFields,
     declaredHeaderKeys: input.declaredHeaderKeys,
   });
-
   return {
     edit,
     fields: acc.fields,

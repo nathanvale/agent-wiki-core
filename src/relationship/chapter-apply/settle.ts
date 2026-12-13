@@ -13,11 +13,22 @@ import {
   storeRefusalFromFault,
 } from "../../shared/item-store/store-refusals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
-import type { ViewFinding } from "./generated/rules.ts";
+import type { parseDraftSection } from "../draft-audit/parse/rules.ts";
+import {
+  type RelationshipPlanContext,
+  prepareRelationshipPlanContext,
+} from "../plan-prepare.ts";
+import { prepareGeneratedBlocksPlan } from "./generated/prepare.ts";
+import {
+  type GeneratedBlocksApplyPlan,
+  type ViewFinding,
+  hasDraftGeneratedBlock,
+} from "./generated/rules.ts";
 import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
 } from "./prepare.ts";
+import type { ChapterApplySectionPlan } from "./rules.ts";
 
 type UnchangedFaultReply =
   | {
@@ -153,6 +164,96 @@ type UnchangedApplyInput = {
   readonly findings?: readonly ViewFinding[];
   readonly options: ChapterApplyCommandOptions;
 };
+
+export function publishSectionPlan(input: {
+  readonly identity: string;
+  readonly context: RelationshipPlanContext;
+  readonly editPlan: ChapterApplySectionPlan;
+  readonly options: ChapterApplyCommandOptions;
+}): PublishSectionOutcome {
+  return input.options.publishSection(input.context.access, {
+    base: input.context.section,
+    edit: input.editPlan.edit,
+    headerFields: input.editPlan.headerFields,
+    fields: input.editPlan.fields,
+    privacy: input.context.noteLevel,
+    commandIdentity: input.identity,
+    ...(input.editPlan.replaceBrokenSealKeys.length === 0
+      ? {}
+      : { replaceBrokenSealKeys: input.editPlan.replaceBrokenSealKeys }),
+  });
+}
+
+export async function planGeneratedForParsedDraft(input: {
+  readonly parsedDraft: ReturnType<typeof parseDraftSection>;
+  readonly context: RelationshipPlanContext;
+  readonly roundedNow: Date;
+  readonly options: ChapterApplyCommandOptions;
+}): Promise<GeneratedBlocksApplyPlan | null> {
+  const canPlan =
+    input.parsedDraft.kind === "ok" &&
+    !hasDraftGeneratedBlock(
+      input.parsedDraft.blocks,
+      input.context.briefHeading,
+    );
+  return canPlan
+    ? prepareGeneratedBlocksPlan({
+        context: input.context,
+        draftBlocks: input.parsedDraft.blocks,
+        roundedNow: input.roundedNow,
+        options: input.options,
+      })
+    : null;
+}
+
+export async function readPlanContextForApply(input: {
+  readonly cli: string;
+  readonly wikiRoot: string;
+  readonly rawRecordId: string;
+  readonly rawDraftPath: string;
+  readonly options: ChapterApplyCommandOptions;
+}): Promise<
+  | { readonly ok: true; readonly context: RelationshipPlanContext }
+  | { readonly ok: false; readonly outcome: PrepareApplyOutcome }
+> {
+  const { cli, wikiRoot, rawRecordId, rawDraftPath, options } = input;
+  const prepared = await prepareRelationshipPlanContext({
+    cli,
+    wikiRoot,
+    rawRecordId,
+    draftMode: { kind: "audit-draft", draftPath: rawDraftPath },
+    environment: options.environment,
+    sources: options.sources,
+    families: options.families,
+    relationship: options.relationship,
+    calendar: options.calendar,
+    sectionAccessFor: options.sectionAccessFor,
+    readSection: options.readSection,
+  });
+  switch (prepared.kind) {
+    case "erasure-pending":
+    case "below-floor":
+    case "precondition":
+      return { ok: false, outcome: prepared };
+    case "surface-fault":
+      return { ok: false, outcome: surfaceFaultOutcome(prepared.fault) };
+    case "weekly-log-problem":
+      return {
+        ok: false,
+        outcome: {
+          kind: "precondition",
+          message:
+            "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running this command.",
+        },
+      };
+    case "ok":
+      return { ok: true, context: prepared.context };
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
+}
 
 export function preparePendingSectionSettle(input: {
   readonly access: SectionAccess;

@@ -29,11 +29,8 @@ import {
   withWikiRoot,
 } from "agent-wiki-core/commands";
 import type {
-  CrossRecordRules,
-  NoteRules,
   RelationshipSettings,
   WikiCoreOptions,
-  WikiRuleFinding,
 } from "agent-wiki-core/commands";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import type { NoteSurfaceFactory, SectionHeading } from "agent-wiki-core/notes";
@@ -44,46 +41,12 @@ import {
   readTextIfExists,
   readWikiMarkdownTexts,
 } from "agent-wiki-core/notes";
+import { chapterApplyWithReopenSeam } from "../../src/commands/chapter-commands.ts";
 import { familyDriftFor } from "../../src/family/drift.ts";
+import type { ChapterReopenStoreSeam } from "../../src/relationship/chapter-apply/prepare.ts";
 import { exampleDeclarationsOracle } from "../support/ingestion.ts";
+import { fixtureCrossRecordRules, fixtureNoteRules } from "./consumer-rules.ts";
 import { fixtureBlockPutFor } from "./fixture-block-put.ts";
-
-const noteRuleMarker = "WIKI_RULE_MARKER";
-
-const noteRules: NoteRules = (note, family, table) => {
-  if (!note.text.includes(noteRuleMarker)) return [];
-  const familyLabel = family?.family ?? "none";
-  const baseTagLabel = table.baseTag ?? "none";
-  return [
-    {
-      path: note.path,
-      kind: "fixture-note-rule",
-      detail: `Marker found in family=${familyLabel} baseTag=${baseTagLabel}.`,
-    },
-  ];
-};
-
-const crossRecordRules: CrossRecordRules = (records, table) => {
-  const byRecordId = new Map<string, string[]>();
-  for (const record of records) {
-    if (record.recordId === null || record.recordId === "") continue;
-    const paths = byRecordId.get(record.recordId) ?? [];
-    paths.push(record.path);
-    byRecordId.set(record.recordId, paths);
-  }
-  const uniquePaths = new Set(records.map((record) => record.path)).size;
-  const findings: WikiRuleFinding[] = [];
-  for (const [recordId, paths] of byRecordId) {
-    if (paths.length < 2) continue;
-    const sortedPaths = paths.toSorted();
-    findings.push({
-      path: sortedPaths[0] ?? "",
-      kind: "duplicate-record-id",
-      detail: `Duplicate record_id "${recordId}" across ${sortedPaths.join(", ")} (records=${String(records.length)}, unique=${String(uniquePaths)}, families=${String(table.families.length)}).`,
-    });
-  }
-  return findings;
-};
 
 const pathOption = stringOption(
   "--path",
@@ -143,14 +106,6 @@ const asyncFlagOption = {
 
 const cliName = "fixture-wiki";
 
-function runBytesSummary(wikiRoot: string, relativePath: string) {
-  const bytes = readBytesInWiki(wikiRoot, relativePath);
-  return {
-    byteLength: bytes.byteLength,
-    bufferByteLength: bytes.buffer.byteLength,
-  };
-}
-
 function runRenameSummary(wikiRoot: string) {
   const inputs = readRenameInputs(wikiRoot);
   return {
@@ -158,24 +113,6 @@ function runRenameSummary(wikiRoot: string) {
     textCount: inputs.texts.size,
     pathCount: inputs.paths.size,
   };
-}
-
-function runTextSummary(wikiRoot: string, relativePath: string) {
-  const text = readTextIfExists(wikiRoot, relativePath);
-  return {
-    present: text !== null,
-    length: text?.length ?? 0,
-  };
-}
-
-function runMarkdownTextsSummary(wikiRoot: string, excludeFolder: string) {
-  const texts = readWikiMarkdownTexts(wikiRoot, excludeFolder);
-  return { count: texts.size };
-}
-
-function runFolderNotesSummary(wikiRoot: string, folder: string) {
-  const notes = readFolderNotes(wikiRoot, folder);
-  return { count: notes.length };
 }
 
 const renameInputsCommand = wikiReadCommand(
@@ -198,10 +135,13 @@ const textIfExistsCommand = wikiReadCommand(
     summary: "Run readTextIfExists on a wiki root and path.",
   },
   { ...noInput, options: [wikiOption, pathOption] } as const,
-  (wikiRoot, parsed) => ({
-    message: "Text read.",
-    data: runTextSummary(wikiRoot, parsed["--path"]),
-  }),
+  (wikiRoot, parsed) => {
+    const text = readTextIfExists(wikiRoot, parsed["--path"]);
+    return {
+      message: "Text read.",
+      data: { present: text !== null, length: text?.length ?? 0 },
+    };
+  },
 );
 
 const bytesInWikiCommand = wikiReadCommand(
@@ -211,10 +151,16 @@ const bytesInWikiCommand = wikiReadCommand(
     summary: "Run readBytesInWiki on a wiki root and path.",
   },
   { ...noInput, options: [wikiOption, pathOption] } as const,
-  (wikiRoot, parsed) => ({
-    message: "Bytes read.",
-    data: runBytesSummary(wikiRoot, parsed["--path"]),
-  }),
+  (wikiRoot, parsed) => {
+    const bytes = readBytesInWiki(wikiRoot, parsed["--path"]);
+    return {
+      message: "Bytes read.",
+      data: {
+        byteLength: bytes.byteLength,
+        bufferByteLength: bytes.buffer.byteLength,
+      },
+    };
+  },
 );
 
 const wikiMarkdownTextsCommand = wikiReadCommand(
@@ -226,7 +172,9 @@ const wikiMarkdownTextsCommand = wikiReadCommand(
   { ...noInput, options: [wikiOption, excludeOption] } as const,
   (wikiRoot, parsed) => ({
     message: "Wiki markdown texts read.",
-    data: runMarkdownTextsSummary(wikiRoot, parsed["--exclude"] ?? ""),
+    data: {
+      count: readWikiMarkdownTexts(wikiRoot, parsed["--exclude"] ?? "").size,
+    },
   }),
 );
 
@@ -239,7 +187,7 @@ const folderNotesCommand = wikiReadCommand(
   { ...noInput, options: [wikiOption, folderOption] } as const,
   (wikiRoot, parsed) => ({
     message: "Folder notes read.",
-    data: runFolderNotesSummary(wikiRoot, parsed["--folder"]),
+    data: { count: readFolderNotes(wikiRoot, parsed["--folder"]).length },
   }),
 );
 
@@ -255,14 +203,25 @@ function runSelectedReader(
   switch (reader) {
     case "rename-inputs":
       return runRenameSummary(wikiRoot);
-    case "text-if-exists":
-      return runTextSummary(wikiRoot, options.path ?? "");
-    case "bytes-in-wiki":
-      return runBytesSummary(wikiRoot, options.path ?? "");
+    case "text-if-exists": {
+      const text = readTextIfExists(wikiRoot, options.path ?? "");
+      return { present: text !== null, length: text?.length ?? 0 };
+    }
+    case "bytes-in-wiki": {
+      const bytes = readBytesInWiki(wikiRoot, options.path ?? "");
+      return {
+        byteLength: bytes.byteLength,
+        bufferByteLength: bytes.buffer.byteLength,
+      };
+    }
     case "wiki-markdown-texts":
-      return runMarkdownTextsSummary(wikiRoot, options.exclude ?? "");
+      return {
+        count: readWikiMarkdownTexts(wikiRoot, options.exclude ?? "").size,
+      };
     case "folder-notes":
-      return runFolderNotesSummary(wikiRoot, options.folder ?? "wiki");
+      return {
+        count: readFolderNotes(wikiRoot, options.folder ?? "wiki").length,
+      };
     default:
       throw new Error(`Unknown reader: ${reader}`);
   }
@@ -349,6 +308,7 @@ type FixtureSettings = {
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly weeklyLogApplyFileSeam?: WikiCoreOptions["weeklyLogApplyFileSeam"];
+  readonly chapterReopenStoreSeam?: ChapterReopenStoreSeam;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
@@ -402,8 +362,8 @@ function baseCoreOptions(settings: FixtureSettings) {
   return {
     repoRoot,
     environment: settings.environment,
-    noteRules,
-    crossRecordRules,
+    noteRules: fixtureNoteRules,
+    crossRecordRules: fixtureCrossRecordRules,
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),
@@ -481,9 +441,41 @@ function ingestionFixture(settings: FixtureSettings) {
     stateHandle,
     commandOwnedSections[0] ?? defaultFixtureSection,
   );
+  const seamApply =
+    settings.chapterReopenStoreSeam === undefined ||
+    coreOptions.relationship === undefined
+      ? null
+      : chapterApplyWithReopenSeam({
+          cli: cliName,
+          environment: coreOptions.environment,
+          ingestion: coreOptions.ingestion,
+          relationship: coreOptions.relationship,
+          calendarSettings: {
+            calendarTimeZone: settings.calendar?.timeZone,
+            relationshipTimeZone: coreOptions.relationship.timeZone,
+            calendarClock: settings.calendar?.clock,
+            familyClock: settings.familyClock,
+            ingestionClock: settings.ingestionClock,
+            relationshipClock: coreOptions.relationship.clock,
+            zone: "required",
+          },
+          ...(coreOptions.noteSurface === undefined
+            ? {}
+            : { noteSurface: coreOptions.noteSurface }),
+          commandOwnedSections,
+          chapterReopenStoreSeam: settings.chapterReopenStoreSeam,
+        });
+  const allCommands = [...coreCommands, ...readerCommands, blockPutCommand];
   const contract = contractFor({
     cli: cliName,
-    commands: [...coreCommands, ...readerCommands, blockPutCommand],
+    commands:
+      seamApply === null
+        ? allCommands
+        : allCommands.map((entry) =>
+            entry.commandIdentity === `${cliName}.chapter.apply`
+              ? seamApply
+              : entry,
+          ),
     causes,
     state: state.descriptor,
     installedAddons: ["programs", "diagnostics", "state"],

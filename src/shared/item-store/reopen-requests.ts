@@ -24,7 +24,7 @@ import {
   mergeProposedReopenLines,
   parseReopenRequestRow,
 } from "./reopen-requests/rules.ts";
-import type { BlockSeal, ChapterKey } from "./rules.ts";
+import type { BlockSeal, ChapterKey, LogRowNumber } from "./rules.ts";
 
 const reopenSelectColumns =
   "record_id, chapter_key, state, reason, proposed_lines, target_seal, revised_after_log_row, opened_at, updated_at, closed_at, operation_id";
@@ -267,48 +267,35 @@ function appendProposedLinesToExisting(
       value: { kind: "recorded", request: existing, addedLines: [] },
     };
   }
-  if (existing.state === "open") {
-    database
-      .query(
-        "UPDATE reopen_requests SET proposed_lines = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
-      )
-      .run(
-        merged.serialized,
-        input.nowIso,
-        input.operationId,
-        input.recordId,
-        input.chapterKey,
-      );
-    const updated: OpenReopenRequest = {
-      ...existing,
-      proposedLines: merged.merged,
-      updatedAt: input.nowIso,
-      operationId: input.operationId,
-    };
-    return {
-      commit: true,
-      value: { kind: "recorded", request: updated, addedLines: merged.added },
-    };
-  }
+  const nextTargetSeal =
+    existing.state === "open" ? existing.targetSeal : input.targetSeal;
   database
     .query(
       "UPDATE reopen_requests SET proposed_lines = ?, target_seal = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
     )
     .run(
       merged.serialized,
-      input.targetSeal,
+      nextTargetSeal,
       input.nowIso,
       input.operationId,
       input.recordId,
       input.chapterKey,
     );
-  const updated: ProposedReopenRequest = {
-    ...existing,
-    proposedLines: merged.merged,
-    targetSeal: input.targetSeal,
-    updatedAt: input.nowIso,
-    operationId: input.operationId,
-  };
+  const updated: OpenReopenRequest | ProposedReopenRequest =
+    existing.state === "open"
+      ? {
+          ...existing,
+          proposedLines: merged.merged,
+          updatedAt: input.nowIso,
+          operationId: input.operationId,
+        }
+      : {
+          ...existing,
+          proposedLines: merged.merged,
+          targetSeal: input.targetSeal,
+          updatedAt: input.nowIso,
+          operationId: input.operationId,
+        };
   return {
     commit: true,
     value: { kind: "recorded", request: updated, addedLines: merged.added },
@@ -379,13 +366,90 @@ export function recordProposedReopenLines(input: {
   );
 }
 
-export function closeReopenRequest(input: {
+type CloseReopenMode =
+  | { readonly kind: "dismiss" }
+  | {
+      readonly kind: "revision";
+      readonly expectedTargetSeal: BlockSeal;
+      readonly revisedAfterLogRow: LogRowNumber;
+    };
+
+type CloseReopenInput = {
   readonly selection: ItemStoreSelection;
   readonly recordId: RecordId;
   readonly chapterKey: ChapterKey;
   readonly nowIso: IsoInstant;
   readonly operationId: OperationId;
-}): StoreWriteOutcome<CloseReopenOutcome> {
+  readonly mode?: CloseReopenMode;
+};
+
+function closedRequestOf(
+  existing: OpenReopenRequest | ProposedReopenRequest,
+  input: Pick<CloseReopenInput, "nowIso" | "operationId">,
+  resolution: ClosedReopenRequest["resolution"],
+): ClosedReopenRequest {
+  return {
+    state: "closed",
+    recordId: existing.recordId,
+    chapterKey: existing.chapterKey,
+    proposedLines: existing.proposedLines,
+    targetSeal: existing.targetSeal,
+    openedAt: existing.openedAt,
+    updatedAt: input.nowIso,
+    closedAt: input.nowIso,
+    operationId: input.operationId,
+    resolution,
+  };
+}
+
+function closeRevisionRequestIn(
+  database: Database,
+  existing: ReopenRequest,
+  input: CloseReopenInput,
+  mode: Extract<CloseReopenMode, { readonly kind: "revision" }>,
+): { readonly commit: boolean; readonly value: CloseReopenOutcome } {
+  if (existing.state === "closed") {
+    return existing.resolution.kind === "revised" &&
+      existing.targetSeal === mode.expectedTargetSeal
+      ? { commit: false, value: { kind: "unchanged", request: existing } }
+      : {
+          commit: false,
+          value: { kind: "refused", reason: "not-open-for-target" },
+        };
+  }
+  if (
+    existing.state !== "open" ||
+    existing.targetSeal !== mode.expectedTargetSeal
+  ) {
+    return {
+      commit: false,
+      value: { kind: "refused", reason: "not-open-for-target" },
+    };
+  }
+  database
+    .query(
+      "UPDATE reopen_requests SET state = 'closed', revised_after_log_row = ?, updated_at = ?, closed_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
+    )
+    .run(
+      mode.revisedAfterLogRow,
+      input.nowIso,
+      input.nowIso,
+      input.operationId,
+      input.recordId,
+      input.chapterKey,
+    );
+  const closed = closedRequestOf(existing, input, {
+    kind: "revised",
+    reason: existing.reason,
+    revisedAfterLogRow: mode.revisedAfterLogRow,
+  });
+  return { commit: true, value: { kind: "revised", request: closed } };
+}
+
+export function closeReopenRequest(
+  input: CloseReopenInput,
+): StoreWriteOutcome<CloseReopenOutcome> {
+  const mode: CloseReopenMode = input.mode ?? { kind: "dismiss" };
   return writingStoreTransaction<CloseReopenOutcome>(
     input.selection,
     (database) => {
@@ -395,6 +459,9 @@ export function closeReopenRequest(input: {
           commit: false,
           value: { kind: "refused", reason: "no-request" },
         };
+      }
+      if (mode.kind === "revision") {
+        return closeRevisionRequestIn(database, existing, input, mode);
       }
       if (existing.state === "closed") {
         return {
@@ -413,21 +480,13 @@ export function closeReopenRequest(input: {
           input.recordId,
           input.chapterKey,
         );
-      const closed: ClosedReopenRequest = {
-        state: "closed",
-        recordId: existing.recordId,
-        chapterKey: existing.chapterKey,
-        proposedLines: existing.proposedLines,
-        targetSeal: existing.targetSeal,
-        openedAt: existing.openedAt,
-        updatedAt: input.nowIso,
-        closedAt: input.nowIso,
-        operationId: input.operationId,
-        resolution:
-          existing.state === "open"
-            ? { kind: "dismissed-open", reason: existing.reason }
-            : { kind: "dismissed-proposal" },
-      };
+      const closed = closedRequestOf(
+        existing,
+        input,
+        existing.state === "open"
+          ? { kind: "dismissed-open", reason: existing.reason }
+          : { kind: "dismissed-proposal" },
+      );
       return { commit: true, value: { kind: "dismissed", request: closed } };
     },
   );

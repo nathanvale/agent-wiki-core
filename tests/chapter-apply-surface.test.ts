@@ -92,7 +92,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
     });
   });
 
-  test("discovers chapter apply with --draft and --repair under one exclusive constraint when both ingestion and relationship are on, and omits it when only one is on", () => {
+  test("discovers chapter apply with --draft, --revise, and --repair under exclusive and requires constraints when both ingestion and relationship are on, and omits it when only one is on", () => {
     const discovery = runConsumerCli(
       ["--discover-command", "fixture-wiki.chapter.apply"],
       realProcessTimeout,
@@ -120,20 +120,26 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
       "--wiki",
       "--record",
       "--draft",
+      "--revise",
       "--repair",
       "--unattended",
     ]);
     const draftOption = optionEntries.find(
       (entry) => entry["name"] === "--draft",
     );
+    const reviseOption = optionEntries.find(
+      (entry) => entry["name"] === "--revise",
+    );
     const repairOption = optionEntries.find(
       (entry) => entry["name"] === "--repair",
     );
     expect(draftOption?.["required"]).toBe(false);
+    expect(reviseOption?.["required"]).toBe(false);
     expect(repairOption?.["required"]).toBe(false);
     expect(repairOption?.["value"]).toBeNull();
     expect(input["constraints"]).toEqual([
       { kind: "exclusive", members: ["--draft", "--repair"] },
+      { kind: "requires", ifPresent: "--revise", thenPresent: "--draft" },
     ]);
 
     const ingestionOnly = fixtureWiki({

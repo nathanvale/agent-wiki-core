@@ -178,15 +178,25 @@ export function parseEnvelopeData(
 
 export async function assertUnfinishedReopenInStateReport(
   fixture: Pick<ReopenFixture, "wiki" | "stateHome" | "storePath">,
-  options: { readonly includePlainAndSummaryChecks?: boolean } = {},
+  options: {
+    readonly includePlainAndSummaryChecks?: boolean;
+    readonly commandIdentity?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly expectedNextStep?: string;
+  } = {},
 ): Promise<void> {
+  const processEnv = options.env ?? reopenProcessEnv(fixture.stateHome);
+  const expectedIdentity =
+    options.commandIdentity ?? "fixture-wiki.chapter.reopen";
+  const expectedNextStep =
+    options.expectedNextStep ?? "Next step: run the same command again.";
   chmodSync(fixture.storePath, 0o000);
   try {
     if (options.includePlainAndSummaryChecks === true) {
       const summary = await runFixtureCliProcess({
         script: "consumer-cli.ts",
         argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
-        env: reopenProcessEnv(fixture.stateHome),
+        env: processEnv,
         timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       expect(summary.kind).toBe("exited");
@@ -198,7 +208,7 @@ export async function assertUnfinishedReopenInStateReport(
     const report = await runFixtureCliProcess({
       script: "consumer-cli.ts",
       argv: ["state", "report", "--json"],
-      env: reopenProcessEnv(fixture.stateHome),
+      env: processEnv,
       timeoutMilliseconds: commandTimeoutMilliseconds,
     });
     if (report.kind !== "exited") {
@@ -208,7 +218,7 @@ export async function assertUnfinishedReopenInStateReport(
     const data = parseEnvelopeData(report.stdout, "state report json");
     expect(data["unfinished"]).toEqual([
       expect.objectContaining({
-        commandIdentity: "fixture-wiki.chapter.reopen",
+        commandIdentity: expectedIdentity,
         store: null,
         resource: {
           kind: "wiki",
@@ -221,15 +231,13 @@ export async function assertUnfinishedReopenInStateReport(
       const plain = await runFixtureCliProcess({
         script: "consumer-cli.ts",
         argv: ["state", "report"],
-        env: reopenProcessEnv(fixture.stateHome),
+        env: processEnv,
         timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       expect(plain.kind).toBe("exited");
       if (plain.kind === "exited") {
         expect(plain.exitCode, plain.stderr).toBe(0);
-        expect(plain.stdout).toContain(
-          "Next step: run the same command again.",
-        );
+        expect(plain.stdout).toContain(expectedNextStep);
       }
     }
   } finally {

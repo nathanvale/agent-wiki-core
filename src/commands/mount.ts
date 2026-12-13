@@ -46,7 +46,10 @@ import { sealOfBlock } from "../shared/section-seals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import { unattendedCauses } from "../shared/unattended/causes.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
-import { chapterCommandsFor } from "./chapter-commands.ts";
+import {
+  chapterCommandsFor,
+  commandOwnedSectionsFor,
+} from "./chapter-commands.ts";
 
 export type WikiStateHandle = IngestionOption["state"];
 
@@ -96,15 +99,6 @@ function calendarSettingsFrom(options: WikiCoreOptions): CalendarSettings {
         ? "required"
         : "optional",
   };
-}
-
-function commandOwnedSectionsFor(
-  options: WikiCoreOptions,
-): readonly SectionHeading[] | undefined {
-  if (options.relationship === undefined) return options.commandOwnedSections;
-  const heading = options.relationship.sectionHeading;
-  const existing = options.commandOwnedSections ?? [];
-  return existing.includes(heading) ? existing : [...existing, heading];
 }
 
 function declaredIngestionFor(

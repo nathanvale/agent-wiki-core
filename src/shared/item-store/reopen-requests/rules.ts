@@ -165,8 +165,12 @@ export type RecordProposedLinesOutcome =
 
 export type CloseReopenOutcome =
   | { readonly kind: "dismissed"; readonly request: ClosedReopenRequest }
+  | { readonly kind: "revised"; readonly request: ClosedReopenRequest }
   | { readonly kind: "unchanged"; readonly request: ClosedReopenRequest }
-  | { readonly kind: "refused"; readonly reason: "no-request" };
+  | {
+      readonly kind: "refused";
+      readonly reason: "no-request" | "not-open-for-target";
+    };
 
 function parseStoredProposedLines(
   raw: string,

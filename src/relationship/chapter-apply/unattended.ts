@@ -9,6 +9,7 @@ export function chapterApplyOwnerRequired<const Identity extends string>(
   identity: Identity,
   parsed: {
     readonly "--repair"?: boolean | undefined;
+    readonly "--revise"?: string | undefined;
     readonly "--unattended"?: boolean | undefined;
   },
   options: Pick<ChapterApplyCommandOptions, "environment">,
@@ -16,7 +17,10 @@ export function chapterApplyOwnerRequired<const Identity extends string>(
   if (parsed["--repair"] === true) return null;
   return ownerRequiredAnswer({
     identity,
-    route: "chapter apply --draft",
+    route:
+      parsed["--revise"] === undefined
+        ? "chapter apply --draft"
+        : "chapter apply --draft --revise",
     mode: unattendedModeOf({
       option: parsed["--unattended"],
       environment: options.environment,
