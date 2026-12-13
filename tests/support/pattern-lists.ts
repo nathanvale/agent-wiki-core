@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { runGit } from "./git-fixture.ts";
+import { runGit } from "./git-command.ts";
 import type { PatternScope } from "./pattern-scopes.ts";
 
 export const patternListsFile = "tests/pattern-lists.test.ts";
@@ -67,6 +67,31 @@ function matchingLineNumbers(text: string, pattern: RegExp): number[] {
   return text
     .split(/\r?\n/)
     .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
+}
+
+export function coverTemplateOwnedHits(
+  rule: PatternRule,
+  input: {
+    readonly fileContents: ReadonlyMap<string, string>;
+    readonly templatePaths: ReadonlySet<string>;
+    readonly context: PatternScanContext;
+  },
+): PatternRule {
+  const covered = [...input.fileContents]
+    .filter(
+      ([file, text]) =>
+        input.templatePaths.has(file) &&
+        !rule.permanentEntries.includes(file) &&
+        !rule.allowedEntries.includes(file) &&
+        matchingLinesForRule(rule, file, text, input.context).length > 0,
+    )
+    .map(([file]) => file);
+  if (covered.length === 0) return rule;
+  return {
+    ...rule,
+    coveredEntries: [...(rule.coveredEntries ?? []), ...covered],
+    coveredSource: rule.coveredSource ?? "public-surface.json",
+  };
 }
 
 export function matchingLinesForRule(

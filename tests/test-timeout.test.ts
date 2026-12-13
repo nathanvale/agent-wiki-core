@@ -1,47 +1,26 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
 import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
-  withTestTimeout,
 } from "../scripts/test-timeout.ts";
 
-const defaultTimeout = String(
-  commandTimeoutMilliseconds + testTimeoutBufferMilliseconds,
-);
-const otherArgs = [[], ["tests/cli.test.ts"], ["--bail=3"], ["-t", "name"]];
-const explicitTimeouts = [["--timeout", "60000"], ["--timeout=60000"]];
+const testRunSetting = z.object({
+  testRun: z.object({ testTimeoutMilliseconds: z.number() }),
+});
 
-describe("withTestTimeout", () => {
-  test("the default timeout outlasts the command timeout", () => {
-    expect(Number(defaultTimeout)).toBeGreaterThan(commandTimeoutMilliseconds);
-  });
-
-  test("the default timeout is 15000 ms", () => {
-    expect(withTestTimeout([])).toEqual(["--timeout", "15000"]);
-  });
-
-  test("an option that only starts with --timeout still gets the default", () => {
-    expect(withTestTimeout(["--timeout-ms=1"])).toEqual([
-      "--timeout",
-      "15000",
-      "--timeout-ms=1",
-    ]);
-  });
-
-  test.each(otherArgs)("adds the default timeout before %p", (...args) => {
-    expect(withTestTimeout(args)).toEqual([
-      "--timeout",
-      defaultTimeout,
-      ...args,
-    ]);
-  });
-
-  for (const explicit of explicitTimeouts) {
-    for (const before of otherArgs) {
-      const args = [...before, ...explicit];
-      test(`keeps an explicit timeout in ${JSON.stringify(args)}`, () => {
-        expect(withTestTimeout(args)).toEqual(args);
-      });
-    }
-  }
+test("package.json testRun.testTimeoutMilliseconds is one command timeout plus the buffer, so a test that runs one command outlasts it", () => {
+  const manifest: unknown = JSON.parse(
+    readFileSync(join(import.meta.dir, "../package.json"), "utf8"),
+  );
+  const parsed = testRunSetting.safeParse(manifest);
+  expect(
+    parsed.success ? parsed.data.testRun.testTimeoutMilliseconds : null,
+    "Repair: set package.json testRun.testTimeoutMilliseconds to commandTimeoutMilliseconds plus testTimeoutBufferMilliseconds from scripts/test-timeout.ts.",
+  ).toBe(15_000);
+  expect(commandTimeoutMilliseconds + testTimeoutBufferMilliseconds).toBe(
+    15_000,
+  );
 });

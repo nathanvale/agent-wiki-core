@@ -28,13 +28,11 @@ A new domain word goes into `GLOSSARY.md` in the same pull request that first us
 
 ## Check routes
 
-- The whole gate: `bun run check`. Types only: `bun check --no-script` (Bun's own type checker, agent-friendly output; without the flag Bun runs this repository's check script instead).
+- Types only: `bun check --no-script` (Bun's own type checker, agent-friendly output; without the flag Bun runs this repository's check script instead).
 - Edit-time type errors for one file, before saving: TypeScript's language server, `tsc --lsp --stdio`, with pull diagnostics (`textDocument/diagnostic`); your harness's setup starts it; the template does not. Fallback: `bun check --no-script` or `bun run check`.
 - What will my change rerun, with reasons, without running it: `bunx turbo query affected --tasks build test --exit-code`. Exit 1 means affected tasks were found, 0 means none, and 2 means an error.
 - Where the packages and their tasks are: `bunx turbo ls --output=json`.
 - Run only what my change affects: `bunx turbo run build test --affected`.
-- Run everything and replay what is unchanged from the cache every worktree shares: `bun run check`.
-- Quick loop (stops after 3 failures): `bun run test:quick`; full runs (`bun run check`, Hosted check) never bail.
 - Test output: passing test bodies print nothing, not even their `console.log` (hooks still print); coverage goes to `.coverage/lcov.info`; the Hosted check uploads the JUnit report as `test-results` (`gh run download <run> -n test-results`).
 - Apply safe lint fixes: `bunx eslint . --fix --fix-type layout,suggestion` (never `problem` fixes); preview with `--fix-dry-run -f json`.
 - Did my change add code problems, weaken a test or add a suppression? `bunx fallow audit --format json --quiet --explain` (changed files only; `bun run check` runs the same audit against the merge base with `origin/main`, and the commit hook runs it on the staged tree).
@@ -52,7 +50,6 @@ A new domain word goes into `GLOSSARY.md` in the same pull request that first us
 
 - While designing, run `domain-modeling`: it finds the terms and records them in `GLOSSARY.md`.
 - To structure or audit the glossary (one preferred term per concept, synonyms on _Avoid_), run `taxonomy-design`.
-- Name files, folders and symbols with glossary terms; `bun run check:names` enforces it.
 
 <!-- END:agent-repo-template-naming-routes -->
 

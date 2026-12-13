@@ -7,7 +7,8 @@ import {
 } from "./support/example-oracles.ts";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
-import { git, gitTimeoutMilliseconds } from "./support/git-fixture.ts";
+import { gitTimeoutMilliseconds } from "./support/git-command.ts";
+import { git } from "./support/git-fixture.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import { buildObsidianWiki } from "./support/obsidian-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";

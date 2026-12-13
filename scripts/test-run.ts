@@ -4,11 +4,9 @@ import {
   existsSync,
   fstatSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   realpathSync,
   renameSync,
@@ -17,15 +15,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { commandTimeoutMilliseconds, withTestTimeout } from "./test-timeout.ts";
+import * as junit from "../tests/support/test-run-report.ts";
+const { hostedCheckReportArgs, outfileOf, testTimeoutArgs } = junit;
+export const { hostedCheckTestResultsFolder } = junit;
+export { hostedCheckReportArgs };
 
 export type TestRunEnvironment = Readonly<Record<string, string | undefined>>;
-
 export const testRunFolderVariable = "TEST_RUN_FOLDER";
 export const testRunProcessVariable = "TEST_RUN_PID";
+export const faultResultStoreVariable = "FAULT_RESULT_STORE";
 export const teardownMark = ".test-run-teardown";
 export const testRunProcessMark = ".test-run-process";
-
+const bareTempMilliseconds = 10_000;
 const signalGraceMilliseconds = 2_000;
 const runFolderPrefix = "test-run-";
 const startingFolderPattern = new RegExp(`^${runFolderPrefix}([1-9]\\d*)-`);
@@ -55,12 +56,10 @@ function writeProcessMark(runFolder: string, pid: number): number {
     throw error;
   }
 }
-
 export function insideFolder(path: string, folder: string): boolean {
   const way = relative(folder, path);
   return way === "" || (!way.startsWith("..") && !isAbsolute(way));
 }
-
 export function stopProcess(
   pid: number,
   group: boolean,
@@ -72,7 +71,6 @@ export function stopProcess(
     if (!stoppedCodes.has(Reflect.get(Object(error), "code"))) throw error;
   }
 }
-
 function namesIn(folder: string): Set<string> {
   try {
     return new Set(readdirSync(folder));
@@ -81,11 +79,7 @@ function namesIn(folder: string): Set<string> {
     throw error;
   }
 }
-
-function realFolder(path: string): string {
-  return realpathSync.native(path);
-}
-
+const realFolder = (path: string) => realpathSync.native(path);
 function bareTemp(bun: string = process.execPath): string {
   const child = Bun.spawnSync(
     [bun, "-e", "process.stdout.write(require('node:os').tmpdir())"],
@@ -93,13 +87,13 @@ function bareTemp(bun: string = process.execPath): string {
       env: {},
       stdout: "pipe",
       stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
+      timeout: bareTempMilliseconds,
       killSignal: "SIGKILL",
     },
   );
   if (child.exitedDueToTimeout || child.exitCode !== 0) {
     const why = child.exitedDueToTimeout
-      ? `timed out after ${commandTimeoutMilliseconds} ms`
+      ? `timed out after ${bareTempMilliseconds} ms`
       : `exited ${String(child.exitCode)}: ${child.stderr.toString().trim() || "(no output)"}`;
     throw new Error(
       `Reading the bare system temp folder with ${bun} ${why}. Repair: check that Bun starts cleanly, then run the tests again.`,
@@ -129,6 +123,7 @@ export type TestRunOptions = {
   readonly strict: boolean;
   readonly report: (line: string) => void;
   readonly limitMilliseconds?: number;
+  readonly graceMilliseconds?: number;
   readonly leftoverOwner?: number;
 };
 
@@ -157,7 +152,6 @@ function readProcessMark(folder: string): number | undefined {
     closeSync(fd);
   }
 }
-
 function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -166,7 +160,6 @@ function processAlive(pid: number): boolean {
     return Reflect.get(Object(error), "code") === "EPERM";
   }
 }
-
 function entryKind(path: string): "directory" | "missing" | "other" {
   try {
     return lstatSync(path).isDirectory() ? "directory" : "other";
@@ -176,12 +169,10 @@ function entryKind(path: string): "directory" | "missing" | "other" {
       : "other";
   }
 }
-
 function isStartingRunFolder(path: string): boolean {
   const pid = Number(startingFolderPattern.exec(basename(path))?.[1]);
   return Number.isSafeInteger(pid) && processAlive(pid);
 }
-
 function hasMarkEntry(path: string): boolean {
   try {
     return (
@@ -258,7 +249,7 @@ function startBunTest(
   options: TestRunOptions,
   runFolder: string,
 ) {
-  return Bun.spawn([process.execPath, "test", ...withTestTimeout(args)], {
+  return Bun.spawn([process.execPath, "test", ...args], {
     cwd: options.cwd,
     env: {
       ...options.env,
@@ -268,8 +259,9 @@ function startBunTest(
       TMPDIR: runFolder,
       [testRunFolderVariable]: runFolder,
       [testRunProcessVariable]: String(process.pid),
+      [faultResultStoreVariable]: "off",
     },
-    stdio: ["inherit", "inherit", "inherit"],
+    stdio: ["inherit", "inherit", "pipe"],
     detached: true,
   });
 }
@@ -278,6 +270,7 @@ async function finished(
   child: ReturnType<typeof startBunTest>,
   options: TestRunOptions,
 ): Promise<number> {
+  const { graceMilliseconds = signalGraceMilliseconds } = options;
   const killGroup = () => stopProcess(child.pid, true, "SIGKILL");
   let escalation: ReturnType<typeof setTimeout> | undefined;
   let forwarded = false;
@@ -289,12 +282,12 @@ async function finished(
     }
     forwarded = true;
     stopProcess(child.pid, true, signal);
-    escalation = setTimeout(killGroup, signalGraceMilliseconds);
+    escalation = setTimeout(killGroup, graceMilliseconds);
   };
   const limit =
     options.limitMilliseconds === undefined
       ? undefined
-      : setTimeout(killGroup, options.limitMilliseconds);
+      : setTimeout(forward, options.limitMilliseconds, "SIGTERM");
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) process.on(signal, forward);
   try {
@@ -320,69 +313,60 @@ function leftoverProblems(
 }
 
 const reportRefusals = {
-  missing: (path: string) =>
-    `bun test exited 0 but wrote no JUnit report at ${path}, so either the test run stopped before its end and later tests never ran (a test or the code under test called process.exit), or the run held no test (an empty test file or --shard). Repair: replace each process.exit call the tests reach with process.exitCode, or inject the exit so a test can replace it (run each test file alone with bun test; the one that prints no summary holds the call), or add a test; then run the tests again.`,
-  unparseable: (path: string) =>
-    `bun test exited 0 but its JUnit report at ${path} is not a complete <testsuites> report with tests and failures counts, so the test run cannot show that it reached its end. Repair: make sure no test or code under test writes to that path or calls process.exit, then run the tests again.`,
-  special: (path: string, kind: string) =>
-    `The JUnit report path ${path} holds a ${kind}, not a regular file, so the test run left it untouched and cannot read a report there. Repair: give --reporter-outfile a path that is free or holds a regular file, make sure no test or code under test creates anything at that path, then run the tests again.`,
-  malformed: () =>
-    `--reporter-outfile gives bun test no report path (its value is empty, missing or another option), so the test run cannot check a report. Repair: give the path in the same argument, as --reporter-outfile=<path>, then run the tests again.`,
-  empty: (path: string) =>
-    `bun test exited 0 but its JUnit report at ${path} counts 0 tests, so the test run proved nothing. Repair: give the run at least one test, then run the tests again.`,
-  failed: (path: string, failures: number) =>
-    `bun test exited 0 but its JUnit report at ${path} counts ${failures} failure(s), so the exit code hid failed tests. Repair: find what set the exit code to 0 after a failure (process.exit(0) or process.exitCode = 0 in a test, a hook or the code under test), remove it, then run the tests again.`,
+  ...junit.reportRefusals,
+  cutShort: () =>
+    `bun test exited 0, but its ${signalGraceMilliseconds} ms grace ended while the test run was still relaying its standard error, before Bun's summary line. Repair: read that standard error promptly, then run the tests again.`,
 };
 
-const reportPattern =
-  /^(?:<\?xml\b[^>]*\?>\s*)?<testsuites\b([^>]*)>[\s\S]*<\/testsuites>$/;
-const reportCount = (attributes: string, name: string) =>
-  Number(new RegExp(`\\s${name}="(\\d+)"`).exec(attributes)?.[1]);
-
-function reportEntryKind(path: string): string | undefined {
-  const stats = lstatSync(path, { throwIfNoEntry: false });
-  if (stats === undefined) return undefined;
-  if (stats.isFile()) return "regular file";
-  if (stats.isSymbolicLink()) return "symbolic link";
-  if (stats.isDirectory()) return "directory";
-  if (stats.isFIFO()) return "FIFO";
-  if (stats.isSocket()) return "socket";
-  return "device";
-}
-
-function prepareCallerReport(path: string | undefined, cwd: string) {
-  if (path === undefined) return undefined;
+function prepareCallerReport(
+  path: string | undefined,
+  cwd: string,
+  earlier: string | undefined,
+) {
+  if (earlier !== undefined || path === undefined) return earlier;
   if (path === "") return reportRefusals.malformed();
   const target = resolve(cwd, path);
-  const kind = reportEntryKind(target);
+  const kind = junit.reportEntryKind(target);
+  if (typeof kind === "object") return reportRefusals.unreadable(kind);
   if (kind === "regular file" || kind === "symbolic link") rmSync(target);
   else if (kind !== undefined) return reportRefusals.special(target, kind);
   return undefined;
 }
 
-// Platform: Bun JUnit reports open with one <testsuites> root; generated repositories carry no XML parser, so this reads only that root.
-function countedRefusal(path: string, text: string): string | undefined {
-  const attributes = reportPattern.exec(text.trim())?.[1] ?? "";
-  const tests = reportCount(attributes, "tests");
-  const failures = reportCount(attributes, "failures");
-  if (!Number.isSafeInteger(tests) || !Number.isSafeInteger(failures))
-    return reportRefusals.unparseable(path);
-  if (tests === 0) return reportRefusals.empty(path);
-  if (failures > 0) return reportRefusals.failed(path, failures);
-  return undefined;
-}
-
-function testRunReportRefusal(path: string): string | undefined {
-  const kind = reportEntryKind(path);
+function readReportFile(path: string): junit.ReadTestRunReport | string {
+  const kind = junit.reportEntryKind(path);
   if (kind === undefined) return reportRefusals.missing(path);
+  if (typeof kind === "object") return reportRefusals.unreadable(kind);
   if (kind !== "regular file") return reportRefusals.special(path, kind);
-  try {
-    return countedRefusal(path, readFileSync(path, "utf8"));
-  } catch {
-    return reportRefusals.unparseable(path);
-  }
+  const report = junit.readTestRunReportAt(path);
+  if (report.kind === "unreadable") return reportRefusals.unparseable(path);
+  if (report.tests === 0) return reportRefusals.empty(path);
+  if (report.failures > 0) return reportRefusals.failed(path, report.failures);
+  return report;
 }
-
+type ReportOutcome = {
+  readonly refusal: string | undefined;
+  readonly skipped: readonly string[];
+};
+function reportOutcome(
+  path: string,
+  summary: junit.BunSummary,
+  run: junit.GivenRun,
+): ReportOutcome {
+  const report = readReportFile(path);
+  if (typeof report === "string") return { refusal: report, skipped: [] };
+  const refusal = countRefusal(path, junit.countFiles(report, summary, run));
+  return { refusal, skipped: junit.skippedTestLines(report) };
+}
+function countRefusal(path: string, found: junit.FileCount) {
+  if (found.kind === "complete") return undefined;
+  if (found.kind === "short") return reportRefusals.short(path, found);
+  if (found.kind === "extra")
+    return reportRefusals.extra(path, found.ran, found.listed);
+  if (found.kind === "unreadable") return reportRefusals.unreadable(found);
+  if (found.kind === "cut short") return reportRefusals.cutShort();
+  return reportRefusals.unsummarised(found);
+}
 function testRunResult(
   code: number,
   rawSignal: NodeJS.Signals | number | null,
@@ -394,11 +378,17 @@ function testRunResult(
 }
 
 export async function runTests(
-  args: readonly string[],
+  givenArgs: readonly string[],
   options: TestRunOptions,
 ): Promise<TestRunResult> {
+  const timeout = testTimeoutArgs(givenArgs, options.cwd);
+  const args = [...timeout.args, ...givenArgs];
   const callerReport = outfileOf(args);
-  const refusal = prepareCallerReport(callerReport, options.cwd);
+  const refusal = prepareCallerReport(
+    callerReport,
+    options.cwd,
+    timeout.refusal,
+  );
   if (refusal !== undefined) {
     options.report(refusal);
     return { exitCode: 1, signalCode: null };
@@ -422,19 +412,24 @@ export async function runTests(
   let child: ReturnType<typeof startBunTest> | undefined;
   let code: number;
   let marked: boolean;
-  let junitRefusal: string | undefined;
+  let outcome: ReportOutcome;
+  let drained: (() => Promise<junit.BunSummary>) | undefined;
   try {
     markFd = writeProcessMark(runFolder, process.pid);
     child = startBunTest([...args, ...reportArgs], options, runFolder);
+    drained = junit.passBunOutput(child.stderr, signalGraceMilliseconds);
     code = await finished(child, options);
   } finally {
     if (child !== undefined) stopProcess(child.pid, true);
+    const summary = (await drained?.()) ?? { kind: "unreadable" };
     marked = existsSync(join(runFolder, teardownMark));
-    junitRefusal = testRunReportRefusal(reportPath);
+    outcome = reportOutcome(reportPath, summary, { args, cwd: options.cwd });
     if (markFd !== undefined) closeSync(markFd);
     rmSync(runFolder, { recursive: true, force: true });
   }
-  if (code === 0 && junitRefusal !== undefined) problems.push(junitRefusal);
+  for (const line of outcome.skipped) options.report(line);
+  if (code === 0 && outcome.refusal !== undefined)
+    problems.push(outcome.refusal);
   if (code === 0 && !marked)
     problems.push(
       `bun test did not load tests/support/test-run-folder.ts, so plain bun test is unguarded and a killed test run would leave its folder behind. Repair: add preload = ["./tests/support/test-run-folder.ts"] under [test] in bunfig.toml.`,
@@ -455,31 +450,6 @@ export async function runTests(
   );
   for (const problem of problems) options.report(problem);
   return testRunResult(code, child.signalCode, problems.length);
-}
-
-export const hostedCheckTestResultsFolder = ".test-results";
-
-const outfilePattern = /^--reporter-outfile(?:=([\s\S]*))?$/;
-function outfileOf(args: readonly string[]): string | undefined {
-  const at = args.findLastIndex((arg) => outfilePattern.test(arg));
-  if (at < 0) return undefined;
-  const next = args[at + 1] ?? "";
-  const inline = outfilePattern.exec(args[at] ?? "")?.[1];
-  return inline ?? (next.startsWith("-") ? "" : next);
-}
-
-export function hostedCheckReportArgs(
-  env: TestRunEnvironment,
-  cwd: string,
-  existingArgs: readonly string[] = [],
-): string[] {
-  if (env.CI !== "true" || outfileOf(existingArgs) !== undefined) return [];
-  const folder = join(cwd, hostedCheckTestResultsFolder);
-  mkdirSync(folder, { recursive: true });
-  return [
-    "--reporter=junit",
-    `--reporter-outfile=${join(folder, "junit.xml")}`,
-  ];
 }
 
 if (import.meta.main) {

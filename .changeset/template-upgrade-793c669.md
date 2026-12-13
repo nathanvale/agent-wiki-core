@@ -1,0 +1,8 @@
+---
+"agent-wiki-core": patch
+---
+
+Upgraded template 515efc7 to 793c669
+
+Tests removed: tests/test-timeout.test.ts 14: the per-test timeout moved from the withTestTimeout wrapper into package.json testRun.testTimeoutMilliseconds, which the template's Test run passes to bun test; the wrapper and its tests are gone, and one test now reads the setting.
+Tests removed: tests/fixture-process.test.ts 8: the barrier and capped-capture readers they tested are gone, since tests/support/fixture-process.ts now runs its children on the Process runner, which owns the output limit and the stderr watcher; tests/fixture-process-group.test.ts gains a barrier capture-limit refusal and a generated-endings test through every fixture form.

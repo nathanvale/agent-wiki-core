@@ -118,6 +118,27 @@ function importsBunProcess(statement: ts.ImportDeclaration): boolean {
   );
 }
 
+const processRunnerStarts = new Set<string>(["startChild", "runChildAndWait"]);
+
+function importsProcessRunnerStart(statement: ts.ImportDeclaration): boolean {
+  if (
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !statement.moduleSpecifier.text.endsWith("scripts/process-runner.ts")
+  ) {
+    return false;
+  }
+  const clause = statement.importClause;
+  if (clause === undefined || clause.isTypeOnly) return false;
+  const bindings = clause.namedBindings;
+  if (bindings === undefined) return false;
+  if (ts.isNamespaceImport(bindings)) return true;
+  return bindings.elements.some(
+    (element) =>
+      !element.isTypeOnly &&
+      processRunnerStarts.has(element.propertyName?.text ?? element.name.text),
+  );
+}
+
 function isBunReference(expression: ts.Expression): boolean {
   if (ts.isIdentifier(expression)) return expression.text === "Bun";
   return (
@@ -195,7 +216,8 @@ export function findDirectProcessLines(
       ((ts.isStringLiteral(node.moduleSpecifier) &&
         processModules.has(node.moduleSpecifier.text) &&
         node.importClause?.isTypeOnly !== true) ||
-        importsBunProcess(node))
+        importsBunProcess(node) ||
+        importsProcessRunnerStart(node))
     ) {
       lines.push(lineNumberOf(sourceFile, node));
     }

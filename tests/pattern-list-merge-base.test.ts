@@ -5,11 +5,8 @@ import {
   buildPatternRules,
   emptyPatternLists,
 } from "./support/pattern-list-rules.ts";
-import {
-  git,
-  gitFixture,
-  gitTimeoutMilliseconds,
-} from "./support/git-fixture.ts";
+import { gitTimeoutMilliseconds } from "./support/git-command.ts";
+import { git, gitFixture } from "./support/git-fixture.ts";
 import {
   currentEntryLines,
   listGrowthProblems,

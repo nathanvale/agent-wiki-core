@@ -160,9 +160,9 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findDirectProcessLines },
       permanentEntries: lists.processOwnerEntries,
       allowedEntries: lists.processPatternList,
-      rule: "Files in tests/ start a child process only through tests/support/fixture-process.ts, never by Bun.spawn, Bun.spawnSync, Bun Shell or node:child_process.",
+      rule: "Files in tests/ start a child process only through tests/support/fixture-process.ts, never by Bun.spawn, Bun.spawnSync, Bun Shell, node:child_process or the Process runner's startChild and runChildAndWait.",
       repair:
-        "call captureProcess, runProcess or startProcess in tests/support/fixture-process.ts (or a helper built on them, such as spawnCliPlain in tests/support/wiki.ts), which spawn the child as its own process group, bound every wait and stop the whole group.",
+        "call captureProcess, runProcess or startProcess in tests/support/fixture-process.ts (or a helper built on them, such as spawnCliPlain in tests/support/wiki.ts), which start the child on the Process runner as its own process group, bound every wait and stop the whole group.",
     },
     {
       id: "station-words",

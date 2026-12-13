@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { mountPointOf } from "./support/agent-guard.ts";
 import { coverageFreeBunTestConfigText } from "./support/bun-test-config.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
-import { gitFixture, runGitCommand } from "./support/git-fixture.ts";
+import { runGitCommand } from "./support/git-command.ts";
+import { git, gitFixture } from "./support/git-fixture.ts";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { runRumdl } from "./support/note-check.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -146,6 +147,32 @@ describe("test support process helpers", () => {
       expect(probeRun.stdout.trim()).toBe("||0|1|0|1|kept");
     } finally {
       rmSync(folder, { recursive: true, force: true });
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("runGitCommand gives git the same fixture settings and identity as the template's git, so a commit made through either reads the same", () => {
+    const repo = gitFixture("git-settings-match-");
+    try {
+      const withoutTime = (ident: string) =>
+        ident.replace(/ \d+ [+-]\d{4}$/, "");
+      const throughTemplate = {
+        settings: git(repo, "config", "--list", "--show-scope"),
+        author: withoutTime(git(repo, "var", "GIT_AUTHOR_IDENT")),
+        committer: withoutTime(git(repo, "var", "GIT_COMMITTER_IDENT")),
+      };
+      const read = (...args: string[]) => {
+        const run = runGitCommand(repo, args);
+        expect(run.exitCode, run.stderr).toBe(0);
+        return run.stdout.trim();
+      };
+      expect({
+        settings: read("config", "--list", "--show-scope"),
+        author: withoutTime(read("var", "GIT_AUTHOR_IDENT")),
+        committer: withoutTime(read("var", "GIT_COMMITTER_IDENT")),
+      }).toEqual(throughTemplate);
+      expect(throughTemplate.author).toBe("Fixture <fixture@example.invalid>");
+    } finally {
       rmSync(repo, { recursive: true, force: true });
     }
   });

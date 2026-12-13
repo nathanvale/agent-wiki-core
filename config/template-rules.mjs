@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { expectRules } from "./expect-rules.mjs";
 import { platformForms } from "./platform-rules.mjs";
 import { withRuleDocs } from "./rule-docs.mjs";
 const localeNames = new Set(["localeCompare", "Collator"]);
@@ -64,12 +65,10 @@ function constantText(context, node, depth = 0) {
   if (!node || depth > 8) return undefined;
   return folders[node.type]?.(context, node, depth + 1);
 }
-
 function foldAll(context, nodes, depth) {
   const parts = nodes.map((node) => constantText(context, node, depth));
   return parts.includes(undefined) ? undefined : parts;
 }
-
 const folders = {
   Literal: (context, node) => staticString(node),
   TemplateLiteral(context, node, depth) {
@@ -392,6 +391,7 @@ function labelRefusal(source, block, placed) {
 
 export default {
   rules: withRuleDocs({
+    ...expectRules,
     "no-comments": {
       meta: {
         type: "problem",
@@ -524,7 +524,7 @@ export default {
         schema: [],
         messages: {
           sleep:
-            "{{what}} waits on wall time, so the test passes on a fast machine and fails on a loaded one. Repair: wait on the event the test is about (a ready file, a ledger line, a barrier or the process exit). To bound a wait, race the event against a setTimeout that rejects or aborts.",
+            "{{what}} waits on wall time, so the test passes on a fast machine and fails on a loaded one. Repair: wait on the event the test is about (a ready file, a ledger line, a barrier or the process exit). To bound a wait, use boundedWait from tests/support/bounded-wait.ts.",
         },
       },
       create(context) {
