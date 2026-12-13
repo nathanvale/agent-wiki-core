@@ -308,23 +308,33 @@ export function startProcess(input: ProcessCommand): RunningProcess {
   const limitWatch = setTimeout(() => {
     holderAtLimit = holderOf(child.pid);
   }, timerMilliseconds(timeoutMilliseconds));
-  const child = startChild(input.command, {
-    cwd: input.cwd ?? root,
-    env: input.env,
-    input: stdin.readable,
-    limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
-    graceMilliseconds: stopGraceMilliseconds,
-    streamCloseMilliseconds: pipeCloseMilliseconds,
-    outputLimitBytes: captureByteLimit,
-    onOutput: (stream, chunk) => {
-      streamBytes[stream] += chunk.byteLength;
-      if (streamBytes[stream] > captureByteLimit) passedCap.add(stream);
-      if (stream !== "stderr" || passedCap.has("stderr")) return;
-      stderrSoFar += decoder.decode(chunk, { stream: true });
-      if (barrierWatch !== null && stderrSoFar.includes(barrierWatch.barrier))
-        barrierWatch.reached(stderrSoFar);
-    },
-  });
+  const child = (() => {
+    try {
+      return startChild(input.command, {
+        cwd: input.cwd ?? root,
+        env: input.env,
+        input: stdin.readable,
+        limitMilliseconds: timerMilliseconds(timeoutMilliseconds),
+        graceMilliseconds: stopGraceMilliseconds,
+        streamCloseMilliseconds: pipeCloseMilliseconds,
+        outputLimitBytes: captureByteLimit,
+        onOutput: (stream, chunk) => {
+          streamBytes[stream] += chunk.byteLength;
+          if (streamBytes[stream] > captureByteLimit) passedCap.add(stream);
+          if (stream !== "stderr" || passedCap.has("stderr")) return;
+          stderrSoFar += decoder.decode(chunk, { stream: true });
+          if (
+            barrierWatch !== null &&
+            stderrSoFar.includes(barrierWatch.barrier)
+          )
+            barrierWatch.reached(stderrSoFar);
+        },
+      });
+    } catch (error) {
+      clearTimeout(limitWatch);
+      throw error;
+    }
+  })();
   const finished = child.finished.then((ended) => {
     clearTimeout(limitWatch);
     signalGroup(child.pid, "SIGKILL");

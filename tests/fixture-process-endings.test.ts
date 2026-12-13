@@ -97,3 +97,31 @@ describe("every way a child ends reads the same through each fixture process for
     testTimeoutForCommands(4),
   );
 });
+
+describe("a start that cannot spawn its child", () => {
+  test(
+    "throws at once and leaves no timer armed, so nothing fires while a later child runs past its limit",
+    async () => {
+      const missing = "/no/such/fixture-executable";
+      const failure = (() => {
+        try {
+          startProcess({
+            command: [missing],
+            label: "Missing executable",
+            env: process.env,
+            timeoutMilliseconds: 1,
+          });
+          return "started";
+        } catch (error) {
+          return error instanceof Error ? error.constructor.name : "thrown";
+        }
+      })();
+      const later = await runProcess(shellCommand("sleep 0.2", 5_000));
+      expect({ failure, later }).toEqual({
+        failure: "Error",
+        later: { kind: "exited", exitCode: 0, stdout: "", stderr: "" },
+      });
+    },
+    testTimeoutForCommands(1),
+  );
+});
