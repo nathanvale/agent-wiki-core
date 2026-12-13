@@ -27,10 +27,7 @@ import {
   formatProvenanceRevisionTail,
   formatSummaryRevisionTail,
 } from "../../section/revision/rules.ts";
-import {
-  parseChapterTitle,
-  windowLabelForWindow,
-} from "../../section/title/rules.ts";
+import { parseChapterTitle } from "../../section/title/rules.ts";
 import type { ChapterPlanWindow } from "../rules.ts";
 
 export type ChapterPlanMode =
@@ -119,7 +116,6 @@ export function resolveChapterPlanRevision(input: {
   >[0]["matched"];
   readonly reopenRequests: readonly ReopenRequest[];
   readonly today: LocalDay;
-  readonly chapterLength: ChapterPlanWindow["chapterLength"];
   readonly sealOf: (block: ObservedBlock) => string | null;
 }): ResolveChapterPlanRevisionOutcome {
   if (input.mode.kind === "next-chapter") {
@@ -153,6 +149,12 @@ export function resolveChapterPlanRevision(input: {
       message: unresolvedChapterMessage(resolved.reason, chapterKey),
     };
   }
+  if (resolved.entry.seal !== openRequest.targetSeal) {
+    return {
+      ok: false,
+      message: `Open reopen request for chapter ${chapterKey} targets seal "${openRequest.targetSeal}", which no longer matches the in-force block entry seal "${resolved.entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --record ${input.recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+    };
+  }
   const provenance = parseChapterProvenance(resolved.entry.fields, false);
   const fixedWindow = provenance.window;
   const originalApprovedDate =
@@ -167,16 +169,15 @@ export function resolveChapterPlanRevision(input: {
   }
   const heading = inForceHeadingOf(resolved.entry.plainText);
   const parsedTitle = heading === null ? null : parseChapterTitle(heading);
+  if (parsedTitle?.kind !== "approved") {
+    return {
+      ok: false,
+      message: `Chapter ${chapterKey} block entry has no approved chapter title in its stored text. Repair: run family check and inspect the item store before retrying.`,
+    };
+  }
   const resolvedLength: ChapterPlanWindow["chapterLength"] =
-    parsedTitle?.kind === "approved"
-      ? parsedTitle.chapterLength === "month"
-        ? "monthly"
-        : "quarterly"
-      : input.chapterLength;
-  const windowLabel =
-    parsedTitle?.kind === "approved"
-      ? parsedTitle.windowLabel
-      : windowLabelForWindow(fixedWindow, resolvedLength);
+    parsedTitle.chapterLength === "month" ? "monthly" : "quarterly";
+  const windowLabel = parsedTitle.windowLabel;
   const planOverride: ChapterPlanWindow = {
     window: fixedWindow,
     chapterKey,

@@ -112,6 +112,7 @@ type ArchetypeChapterPlanOutputs = {
 type ChapterPlanProjection = {
   readonly today: string;
   readonly plan: ChapterPlanWindow;
+  readonly openWindow: ChapterPlanWindow["window"];
   readonly evidenceMix: ChapterPlanEvidenceMix;
   readonly localGaps: readonly ProvenanceCoverageGap[];
   readonly danglingLocators: readonly DanglingLocatorChapter[];
@@ -322,6 +323,7 @@ export function buildChapterPlan(input: {
   return {
     today: context.today,
     plan: activePlan,
+    openWindow: context.plan.window,
     evidenceMix: selectedEvidence.evidenceMix,
     localGaps: gaps.localGaps,
     danglingLocators,
@@ -464,6 +466,7 @@ export async function auditDraftForPlan(input: {
     section: input.section,
     mode: input.projection.revision,
     plan: input.projection.plan,
+    openWindow: input.projection.openWindow,
     summaryStem: input.projection.summaryStem,
     provenanceStem: input.projection.provenanceStem,
     today: input.projection.today,

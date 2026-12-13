@@ -83,7 +83,10 @@ function confirmedPatternRowStatusOf(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 }): ConfirmedPatternRowStatus {
   if (
     input.withheldIds.has(input.rowId) ||
@@ -118,7 +121,7 @@ function confirmedPatternRowStatusOf(input: {
       ) {
         return { kind: "not-in-force" };
       }
-      const invalidated = input.invalidatedByRowId.get(row.id);
+      const invalidated = input.invalidatedByRowId.get(row.id)?.[0];
       if (invalidated !== undefined) {
         return {
           kind: "invalidated-by-revision",
@@ -147,7 +150,10 @@ function patternClaimFindingForLine(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 }): PatternClaimAuditFinding | null {
   if (input.entries === undefined || input.entries.length === 0) return null;
   const logIds = citedLogIdsOf(input.entries);

@@ -151,9 +151,12 @@ export function seedRevisedChapterAndClosedRequest(input: {
       throw new Error("Expected v1 2025-11 November block entry.");
     }
     const v2Heading = "2025-11 November · Seed swap clarified";
-    const summaryRaw =
-      v1Row.plain_text.split("\n")[1] ??
-      "1 Nov to 30 Nov 2025 · no messages · 2 gaps · approved by Ada";
+    const summaryRaw = v1Row.plain_text.split("\n")[1];
+    if (summaryRaw === undefined || summaryRaw.trim() === "") {
+      throw new Error(
+        "Stored v1 2025-11 November block entry plain_text has no summary line on line 2. Repair: seed a complete v1 chapter block entry before calling seedRevisedChapterAndClosedRequest.",
+      );
+    }
     const v2BodyLines = [
       `${summaryRaw} · revised 10 Jun 2026`,
       `Revised because: ${input.revisionReason}`,

@@ -133,6 +133,7 @@ type AuditChapterDraftInput = {
   readonly section: SectionRead;
   readonly mode: ChapterPlanRevisionContext;
   readonly plan: ChapterPlanWindow;
+  readonly openWindow: ChapterPlanWindow["window"];
   readonly summaryStem: string;
   readonly provenanceStem: string;
   readonly today: string;
@@ -450,7 +451,7 @@ async function evaluateParsedDraft(input: {
           singleNewChapter: auditedChapter,
           section: audit.section,
           sectionHeading: audit.relationship.sectionHeading,
-          openWindow: audit.plan.window,
+          openWindow: audit.openWindow,
           recordId: audit.section.note.recordId,
           logRowRecords: readyLogRowRecords,
           recordLogRows,

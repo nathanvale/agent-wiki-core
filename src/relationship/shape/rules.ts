@@ -70,7 +70,7 @@ function chapterShapeFindings(block: ParsedChapterBlock): ShapeFinding[] {
   ) {
     findings.push({
       kind: "shape-revision-reason",
-      detail: `Chapter "${block.heading}" is revised and must carry a "Revised because: <reason>" line directly under its summary line.`,
+      detail: `Chapter "${block.heading}" is revised and must carry a "Revised because: <reason>" line directly under its summary line. Repair: add "Revised because: <reason>" directly under the summary line.`,
       isSummaryLine: true,
     });
   }

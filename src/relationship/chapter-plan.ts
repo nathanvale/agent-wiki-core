@@ -244,7 +244,6 @@ async function runChapterPlan(input: {
     matched: input.options.matchedEntriesOf(context.section),
     reopenRequests: context.reopenRequests,
     today: context.today,
-    chapterLength: context.plan.chapterLength,
     sealOf: sealOfBlock,
   });
   if (!revisionOutcome.ok) {

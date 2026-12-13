@@ -147,7 +147,19 @@ function isRowBeforeOrAtRevision(input: {
     if (rowNumber === null) return false;
     return rowNumber <= input.revision.revisedAfterLogRow;
   }
-  return input.rowDate < input.revision.revisedDate;
+  return input.rowDate <= input.revision.revisedDate;
+}
+
+function isStrictlyAfterRevision(input: {
+  readonly rowId: LogRowId;
+  readonly rowDate: LocalDay;
+  readonly revision: RevisedChapterReference;
+}): boolean {
+  if (input.revision.revisedAfterLogRow !== null) {
+    const rowNumber = logRowNumberOf(input.rowId);
+    return rowNumber !== null && rowNumber > input.revision.revisedAfterLogRow;
+  }
+  return input.rowDate > input.revision.revisedDate;
 }
 
 function rowRestsOnChapter(input: {
@@ -201,7 +213,7 @@ function invalidatedItemsForDecision(input: {
   readonly revisedChapters: readonly RevisedChapterReference[];
   readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
   readonly spans: readonly DetectorSpan[];
-  readonly invalidatedByRowId: Map<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: Map<LogRowId, RevisedChapterReference[]>;
 }): readonly ConfirmedRowReconfirmation[] {
   const items: ConfirmedRowReconfirmation[] = [];
   for (const revised of input.revisedChapters) {
@@ -228,8 +240,13 @@ function invalidatedItemsForDecision(input: {
       revisedChapterKey: revised.chapterKey,
       revisedDate: revised.revisedDate,
     });
-    if (!input.invalidatedByRowId.has(input.decision.rowId)) {
-      input.invalidatedByRowId.set(input.decision.rowId, revised);
+    const existing = input.invalidatedByRowId.get(input.decision.rowId);
+    if (existing === undefined) {
+      input.invalidatedByRowId.set(input.decision.rowId, [revised]);
+    } else if (
+      !existing.some((entry) => entry.chapterKey === revised.chapterKey)
+    ) {
+      existing.push(revised);
     }
   }
   return items;
@@ -243,10 +260,13 @@ function invalidatedConfirmedRowsFor(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
 }): {
   readonly items: readonly ConfirmedRowReconfirmation[];
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 } {
   const items: ConfirmedRowReconfirmation[] = [];
-  const invalidatedByRowId = new Map<LogRowId, RevisedChapterReference>();
+  const invalidatedByRowId = new Map<LogRowId, RevisedChapterReference[]>();
   for (const decision of input.latestByKind.values()) {
     if (
       decision.decision !== "confirmed" ||
@@ -285,7 +305,10 @@ function invalidatedConfirmedRowsFor(input: {
 
 export function reconfirmationItemsFor(input: ReconfirmationContext): {
   readonly items: readonly ReconfirmationItem[];
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 } {
   const revisedChapters = collectRevisedChapters({
     recordId: input.recordId,
@@ -321,7 +344,7 @@ export function reconfirmationItemsFor(input: ReconfirmationContext): {
     rowsById,
     latestByKind,
     invalidatedByRowId: confirmed.invalidatedByRowId,
-    isRowBeforeOrAtRevision,
+    isStrictlyAfterRevision,
   });
   return {
     items: [...confirmed.items, ...laterItems],

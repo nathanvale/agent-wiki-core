@@ -30,7 +30,17 @@ function earlierChapterContentFindingOf(input: {
   readonly revisedChapterKey: string | null;
 }): EarlierChapterFinding | null {
   const { chapter, matched, sectionHeadingLine } = input;
+  const isRevisedTarget =
+    input.revisedChapterKey !== null &&
+    chapter.chapterKey === input.revisedChapterKey;
   if (matched === undefined) {
+    if (isRevisedTarget) {
+      return earlierFinding(
+        "earlier-chapter-missing",
+        sectionHeadingLine,
+        `Reopened chapter "${chapter.blockKey}" is missing from the revision draft. Repair: restore "${chapter.blockKey}" with the revision from chapter plan --revise.`,
+      );
+    }
     const isFolded =
       chapter.chapterKey !== null &&
       input.foldedChapterKeys.has(chapter.chapterKey);
@@ -42,10 +52,7 @@ function earlierChapterContentFindingOf(input: {
           `Earlier approved chapter "${chapter.blockKey}" is missing from the draft. Repair: include every earlier approved chapter unchanged.`,
         );
   }
-  if (
-    input.revisedChapterKey !== null &&
-    chapter.chapterKey === input.revisedChapterKey
-  ) {
+  if (isRevisedTarget) {
     return null;
   }
   if (matched.plain !== chapter.plain) {

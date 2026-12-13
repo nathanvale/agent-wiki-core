@@ -129,7 +129,7 @@ export function parseProvenanceRevisionFields(input: {
         {
           kind: "shape-provenance-missing-field",
           detail:
-            'Provenance field "revised" requires "replaces <seal>" straight after it.',
+            'Provenance field "revised" requires "replaces <seal>" straight after it. Repair: add "; replaces <seal>" straight after the revised field.',
         },
       ],
     };
@@ -141,7 +141,7 @@ export function parseProvenanceRevisionFields(input: {
         {
           kind: "shape-provenance-missing-field",
           detail:
-            'Provenance field "replaces" requires "revised <YYYY-MM-DD>" straight before it.',
+            'Provenance field "replaces" requires "revised <YYYY-MM-DD>" straight before it. Repair: add "revised <YYYY-MM-DD>; " straight before the replaces field.',
         },
       ],
     };
@@ -167,7 +167,8 @@ function parseRevisionReasonLine(input: {
   if (!input.text.startsWith(revisedBecausePrefix)) {
     return {
       ok: false,
-      detail: 'a revision reason line must read "Revised because: <reason>"',
+      detail:
+        'A revision reason line must read "Revised because: <reason>". Repair: format the line as "Revised because: <reason>".',
     };
   }
   const reason = input.text.slice(revisedBecausePrefix.length);
@@ -179,7 +180,7 @@ function parseRevisionReasonLine(input: {
     return {
       ok: false,
       detail:
-        'a revision reason line must carry non-empty single-line text after "Revised because: "',
+        'A revision reason line must carry non-empty single-line text after "Revised because: ". Repair: provide single-line reason text after "Revised because: ".',
     };
   }
   return { ok: true, reason };
@@ -213,7 +214,8 @@ export function readChapterRevisionReasonLine(input: {
     return {
       kind: "invalid",
       text: entry.text,
-      detail: 'a draft chapter must not carry a "Revised because:" line',
+      detail:
+        'A draft chapter must not carry a "Revised because:" line. Repair: remove the "Revised because:" line from the draft chapter.',
       line: entry.line,
     };
   }
@@ -222,7 +224,7 @@ export function readChapterRevisionReasonLine(input: {
       kind: "invalid",
       text: entry.text,
       detail:
-        'a non-revised approved chapter must not carry a "Revised because:" line',
+        'A non-revised approved chapter must not carry a "Revised because:" line. Repair: remove the "Revised because:" line from this chapter.',
       line: entry.line,
     };
   }

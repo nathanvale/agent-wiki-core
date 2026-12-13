@@ -90,11 +90,15 @@ async function auditJanDraftCiting(
     "auditPlan",
   );
   const auditDraft = readObject(auditData["draft"], "auditDraft", (v) => v);
-  return Array.isArray(auditDraft["findings"])
-    ? auditDraft["findings"].map((entry) =>
-        readObject(entry, "finding", (v) => v),
-      )
-    : [];
+  const rawFindings = auditDraft["findings"];
+  expect(
+    Array.isArray(rawFindings),
+    "Expected draft.findings to be an array",
+  ).toBe(true);
+  if (!Array.isArray(rawFindings)) {
+    throw new Error("Expected draft.findings to be an array");
+  }
+  return rawFindings.map((entry) => readObject(entry, "finding", (v) => v));
 }
 
 describe("AC 6 reconfirm, same-day boundary, and Spec N pattern-not-in-force", () => {
@@ -124,8 +128,8 @@ describe("AC 6 reconfirm, same-day boundary, and Spec N pattern-not-in-force", (
         confirmedRowId: "L9007199254740993",
         confirmedRowDate: "2026-06-09",
         revisedAfterLogRow: 3,
-      }).items,
-    ).toEqual([]);
+      }).items.map((item) => item.kind),
+    ).toEqual(["later-chapter-pattern"]);
   });
 
   test(

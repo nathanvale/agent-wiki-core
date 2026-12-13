@@ -52,8 +52,11 @@ type LaterChapterLookup = {
   readonly revisedChapters: readonly RevisedChapterReference[];
   readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
   readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
-  readonly isRowBeforeOrAtRevision: (input: {
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
+  readonly isStrictlyAfterRevision: (input: {
     readonly rowId: LogRowId;
     readonly rowDate: LocalDay;
     readonly revision: RevisedChapterReference;
@@ -108,7 +111,7 @@ function laterClaimSettledByDecision(input: {
     const latest = lookup.latestByKind.get(kind);
     if (
       latest !== undefined &&
-      !lookup.isRowBeforeOrAtRevision({
+      lookup.isStrictlyAfterRevision({
         rowId: latest.rowId,
         rowDate: latest.date,
         revision: input.revised,
@@ -123,7 +126,10 @@ function laterClaimSettledByDecision(input: {
 function laterClaimReferenceFor(input: {
   readonly entries: readonly EvidenceEntry[];
   readonly revised: RevisedChapterReference;
-  readonly invalidatedByRowId: ReadonlyMap<LogRowId, RevisedChapterReference>;
+  readonly invalidatedByRowId: ReadonlyMap<
+    LogRowId,
+    readonly RevisedChapterReference[]
+  >;
 }): LaterChapterPatternReference | null {
   for (const entry of input.entries) {
     if (entry.kind === "chapter" && entry.key === input.revised.chapterKey) {
@@ -134,8 +140,9 @@ function laterClaimReferenceFor(input: {
     if (entry.kind !== "log") continue;
     const invalidated = input.invalidatedByRowId.get(entry.id);
     if (
-      invalidated !== undefined &&
-      invalidated.chapterKey === input.revised.chapterKey
+      invalidated?.some(
+        (revision) => revision.chapterKey === input.revised.chapterKey,
+      ) === true
     ) {
       return { kind: "confirmed-row", rowId: entry.id };
     }

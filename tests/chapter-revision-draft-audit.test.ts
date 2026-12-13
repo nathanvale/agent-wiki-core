@@ -199,14 +199,16 @@ async function auditRevisionDraft(
   const data = readObject(res.envelope.result.data, "planData", (v) => v);
   const draft = readObject(data["draft"], "draft", (v) => v);
   const rawFindings = draft["findings"];
-  const findings = Array.isArray(rawFindings)
-    ? rawFindings.map((entry) =>
-        readString(
-          readObject(entry, "finding", (v) => v)["kind"],
-          "finding.kind",
-        ),
-      )
-    : [];
+  expect(
+    Array.isArray(rawFindings),
+    "Expected draft.findings to be an array",
+  ).toBe(true);
+  if (!Array.isArray(rawFindings)) {
+    throw new Error("Expected draft.findings to be an array");
+  }
+  const findings = rawFindings.map((entry) =>
+    readString(readObject(entry, "finding", (v) => v)["kind"], "finding.kind"),
+  );
   return {
     status: readString(draft["status"], "draft.status"),
     kinds: findings,
