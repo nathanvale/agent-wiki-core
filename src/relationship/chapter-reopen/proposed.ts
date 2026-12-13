@@ -20,6 +20,7 @@ import {
   reopenProposedLinesLimit,
 } from "../../shared/item-store/reopen-requests/rules.ts";
 import type { ChapterKey } from "../../shared/item-store/rules.ts";
+import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import { sealOfBlock } from "../../shared/section-seals.ts";
 import {
   archetypeFieldMapOf,
@@ -40,8 +41,9 @@ import {
   type ParsedReopenInput,
   type PrepareReopenOutcome,
   type ReopenActionPlan,
-  mapStoreRefusal,
+  captureStoreRefusal,
   mapSurfaceFault,
+  readExistingReopenRequest,
   readSectionAndChapter,
 } from "./prepare.ts";
 
@@ -151,6 +153,7 @@ async function prepareSealedFromEdit(params: {
         },
       }),
       failedAfterStart: () => commitFailed,
+      storeRefusal: () => null,
     },
   };
 }
@@ -197,6 +200,7 @@ function buildProposedReopenPlan(params: {
     options,
   } = params;
   let writeFailed = false;
+  let storeRefusal: StoreRefusalAnswer | null = null;
   let storedState: "proposed" | "open" =
     existingRequest?.state === "open" ? "open" : "proposed";
   let storedLines: readonly string[] = nonEmptyAdded ?? [];
@@ -213,7 +217,12 @@ function buildProposedReopenPlan(params: {
           nowIso: input.nowIso,
           operationId,
         });
-        if (recorded.kind !== "ok" || recorded.value.kind !== "recorded") {
+        if (recorded.kind === "refused") {
+          storeRefusal = captureStoreRefusal(recorded);
+          writeFailed = true;
+          return;
+        }
+        if (recorded.value.kind !== "recorded") {
           writeFailed = true;
           return;
         }
@@ -278,6 +287,7 @@ function buildProposedReopenPlan(params: {
             },
           },
     failedAfterStart: () => writeFailed,
+    storeRefusal: () => storeRefusal,
   };
 }
 
@@ -441,15 +451,13 @@ export async function prepareProposedReopen(params: {
       failure: { kind: "precondition", message: privacy.message },
     };
   }
-  const existing = readReopenRequest({
+  const existing = readExistingReopenRequest({
     selection,
     recordId: input.recordId,
     chapterKey: input.chapterKey,
   });
-  if (existing.kind === "refused") {
-    return { ok: false, failure: mapStoreRefusal(existing) };
-  }
-  const existingRequest = existing.kind === "ok" ? existing.value : null;
+  if (!existing.ok) return existing;
+  const existingRequest = existing.request;
   if (loaded.noteState.kind === "sealed") {
     return prepareSealedFromEdit({
       identity,

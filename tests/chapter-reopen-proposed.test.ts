@@ -9,6 +9,7 @@ import {
 } from "./support/chapter-apply.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import {
+  copyBlockEntriesToStore,
   readRawReopenRows,
   runChapterReopenInProcess,
   setupApprovedChapterForReopen,
@@ -43,20 +44,68 @@ function editApprovedChapter(
 }
 
 describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and seal-broken UTF-8 cap", () => {
-  test("seal-broken names --from-edit, formatSectionFindingLine truncates on grapheme boundaries at <= 120 code points, and --from-edit works unattended", async () => {
-    const emojiLine = formatSectionFindingLine({
-      summary: `Chapter 2025-11 changed after approval ${"🌿".repeat(60)}`,
+  test("formatSectionFindingLine truncates at grapheme boundaries without splitting surrogate pairs or ZWJ clusters and honors the 120 vs 121 code-point cap", () => {
+    const command =
+      "chapter reopen --record 11111111-1111-4111-8111-111111111111 --reference 2025-11 --from-edit";
+    const straddlingEmojiSummary = `${"a".repeat(116)}😀${"b".repeat(20)}`;
+    const straddlingEmojiLine = formatSectionFindingLine({
+      summary: straddlingEmojiSummary,
       noteLabel: "Ada Mercer",
-      command:
-        "chapter reopen --record 11111111-1111-4111-8111-111111111111 --reference 2025-11 --from-edit",
+      command,
     });
-    const [firstLine, secondLine] = emojiLine.split("\n");
-    expect([...(firstLine ?? "")].length).toBeLessThanOrEqual(120);
-    expect((firstLine ?? "").isWellFormed()).toBe(true);
-    expect(secondLine).toBe(
-      "Run: chapter reopen --record 11111111-1111-4111-8111-111111111111 --reference 2025-11 --from-edit",
+    const [emojiFirst, emojiSecond] = straddlingEmojiLine.split("\n");
+    expect(emojiFirst).toBe(`${"a".repeat(116)}😀...`);
+    expect([...(emojiFirst ?? "")].length).toBe(120);
+    expect((emojiFirst ?? "").isWellFormed()).toBe(true);
+    expect(Buffer.from(emojiFirst ?? "", "utf8").toString("utf8")).toBe(
+      emojiFirst ?? "",
     );
+    expect(emojiSecond).toBe(`Run: ${command}`);
 
+    const zwjFamily = "👨‍👩‍👧‍👦";
+    const zwjSummary = `${"a".repeat(114)}${zwjFamily}${"b".repeat(20)}`;
+    const zwjLine = formatSectionFindingLine({
+      summary: zwjSummary,
+      noteLabel: "Ada Mercer",
+      command,
+    });
+    const [zwjFirst] = zwjLine.split("\n");
+    expect(zwjFirst).toBe(`${"a".repeat(114)}...`);
+    expect([...(zwjFirst ?? "")].length).toBeLessThanOrEqual(120);
+    expect((zwjFirst ?? "").isWellFormed()).toBe(true);
+    expect(zwjFirst).not.toContain("\u200d");
+
+    const withNote120Summary = `${"🌿".repeat(10)}${"a".repeat(90)}`;
+    const exactWithNote120 = formatSectionFindingLine({
+      summary: withNote120Summary,
+      noteLabel: "Ada",
+      repair: "Check note.",
+    });
+    expect([...exactWithNote120].length).toBe(120);
+    expect(exactWithNote120).toBe(`${withNote120Summary} on Ada. Check note.`);
+
+    const withoutNote120Summary = `${"🌿".repeat(10)}${"a".repeat(97)}`;
+    const exactWithoutNote120 = formatSectionFindingLine({
+      summary: withoutNote120Summary,
+      noteLabel: "Ada",
+      repair: "Check note.",
+    });
+    expect([...exactWithoutNote120].length).toBe(120);
+    expect(exactWithoutNote120).toBe(`${withoutNote120Summary}. Check note.`);
+
+    const withoutNote121Summary = `${"🌿".repeat(10)}${"a".repeat(98)}`;
+    const overWithoutNote121 = formatSectionFindingLine({
+      summary: withoutNote121Summary,
+      noteLabel: "Ada",
+      repair: "Check note.",
+    });
+    const [overFirst, overSecond] = overWithoutNote121.split("\n");
+    expect([...(overFirst ?? "")].length).toBe(120);
+    expect(overFirst?.endsWith("...")).toBe(true);
+    expect(overSecond).toBe("Check note.");
+  });
+
+  test("seal-broken names --from-edit and --from-edit works unattended", async () => {
     const fixture = await setupApprovedChapterForReopen();
     const addedLine = "Owner added note: check November reflection again.";
     const tampered = editApprovedChapter(fixture.cleanNoteText, [addedLine]);
@@ -205,16 +254,16 @@ describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and
     expect(rowAfterQ13?.proposed_lines).toContain(lineThree);
   });
 
-  test("enforces 2,000-code-point proposed_lines boundary (passing 2000 with surrogate pairs, refusing 2001 leaving store and note unchanged, and rolling back v7 store)", async () => {
+  test("enforces 2,000-code-point proposed_lines boundary (passing 2000 with surrogate pairs, refusing exact 2001 leaving store and note unchanged, and rolling back v7 store)", async () => {
     const fixture = await setupApprovedChapterForReopen();
     const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
-    const exact2000 = "🌿".repeat(2000);
-    const noteWith2000 = fixture.cleanNoteText.replace(
+    const exact1999 = "🌿".repeat(1999);
+    const noteWith1999 = fixture.cleanNoteText.replace(
       "\n\n^c-",
-      `\n> ${exact2000}\n\n^c-`,
+      `\n> ${exact1999}\n\n^c-`,
     );
-    overwriteNoteFile(fixture.notePath, noteWith2000);
-    const pass2000 = await runChapterReopenInProcess(cli, [
+    overwriteNoteFile(fixture.notePath, noteWith1999);
+    const pass1999 = await runChapterReopenInProcess(cli, [
       "--wiki",
       fixture.wiki,
       "--record",
@@ -223,16 +272,17 @@ describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and
       fixture.chapterKey,
       "--from-edit",
     ]);
-    expect(pass2000.exitCode, pass2000.envelope.message).toBe(0);
+    expect(pass1999.exitCode, pass1999.envelope.message).toBe(0);
     expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
-      exact2000,
+      exact1999,
     );
 
-    const noteWithExtra = fixture.cleanNoteText.replace(
+    const noteWithExact2001Append = fixture.cleanNoteText.replace(
       "\n\n^c-",
       "\n> X\n\n^c-",
     );
-    overwriteNoteFile(fixture.notePath, noteWithExtra);
+    expect([...`${exact1999}\nX`].length).toBe(2001);
+    overwriteNoteFile(fixture.notePath, noteWithExact2001Append);
     const noteBytesBefore = readFileSync(fixture.notePath);
     const storeBytesBefore = readFileSync(fixture.storePath);
     const fail2001 = await runChapterReopenInProcess(cli, [
@@ -255,53 +305,41 @@ describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and
       Buffer.compare(readFileSync(fixture.storePath), storeBytesBefore),
     ).toBe(0);
 
+    const dismissed = await runChapterReopenInProcess(cli, [
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      fixture.chapterKey,
+      "--dismiss",
+    ]);
+    expect(dismissed.exitCode, dismissed.envelope.message).toBe(0);
+
+    const exact2000 = "🌿".repeat(2000);
+    overwriteNoteFile(
+      fixture.notePath,
+      fixture.cleanNoteText.replace("\n\n^c-", `\n> ${exact2000}\n\n^c-`),
+    );
+    const pass2000 = await runChapterReopenInProcess(cli, [
+      "--wiki",
+      fixture.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      fixture.chapterKey,
+      "--from-edit",
+    ]);
+    expect(pass2000.exitCode, pass2000.envelope.message).toBe(0);
+    expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
+      exact2000,
+    );
+
     const v7StateHome = newStateHome();
     mkdirSync(storeFolderIn(v7StateHome), { recursive: true });
     const v7StorePath = storePathIn(v7StateHome, firstStoreId);
     copyFileSync(formatSevenFixturePath, v7StorePath);
-    const srcDb = new Database(fixture.storePath, { readonly: true });
-    const dstDb = new Database(v7StorePath, { create: false, readwrite: true });
-    try {
-      type BlockEntryRow = {
-        readonly record_id: string;
-        readonly section: string;
-        readonly block_key: string;
-        readonly version: number;
-        readonly seal: string;
-        readonly fields: string;
-        readonly written_at: string;
-        readonly route: string;
-        readonly operation_id: string;
-        readonly state: string;
-        readonly adapter_key: string | null;
-        readonly plain_text: string | null;
-      };
-      for (const row of srcDb
-        .query<BlockEntryRow, []>("SELECT * FROM block_entries")
-        .all()) {
-        dstDb
-          .query(
-            "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          )
-          .run(
-            row.record_id,
-            row.section,
-            row.block_key,
-            row.version,
-            row.seal,
-            row.fields,
-            row.written_at,
-            row.route,
-            row.operation_id,
-            row.state,
-            row.adapter_key,
-            row.plain_text,
-          );
-      }
-    } finally {
-      srcDb.close();
-      dstDb.close();
-    }
+    copyBlockEntriesToStore(fixture.storePath, v7StorePath);
     const v7BytesBefore = readFileSync(v7StorePath);
     const noteWith2001 = fixture.cleanNoteText.replace(
       "\n\n^c-",
@@ -389,6 +427,23 @@ describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and
     ]);
     expect(dismissedForClose.exitCode, dismissedForClose.envelope.message).toBe(
       0,
+    );
+
+    const dbSeedLogRow = new Database(fixture.storePath, {
+      create: false,
+      readwrite: true,
+    });
+    try {
+      dbSeedLogRow
+        .query(
+          "UPDATE reopen_requests SET revised_after_log_row = 7 WHERE record_id = ? AND chapter_key = ?",
+        )
+        .run("person_ada", fixture.chapterKey);
+    } finally {
+      dbSeedLogRow.close();
+    }
+    expect(readRawReopenRows(fixture.storePath)[0]?.revised_after_log_row).toBe(
+      7,
     );
 
     overwriteNoteFile(

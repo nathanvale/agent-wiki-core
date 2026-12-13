@@ -5,14 +5,52 @@ import {
   readOpenReopenRequestForRecord,
   readReopenRequest,
 } from "../../shared/item-store/reopen-requests.ts";
-import type { ReopenReason } from "../../shared/item-store/reopen-requests/rules.ts";
+import type {
+  ReopenReason,
+  ReopenRequest,
+} from "../../shared/item-store/reopen-requests/rules.ts";
+import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import {
   type ChapterReopenCommandOptions,
   type ParsedReopenInput,
   type PrepareReopenOutcome,
+  type ReopenActionPlan,
+  captureStoreRefusal,
   mapStoreRefusal,
+  readExistingReopenRequest,
   readSectionAndChapter,
 } from "./prepare.ts";
+
+function confirmReopenReadBack(
+  selection: ItemStoreSelection,
+  input: ParsedReopenInput,
+  matches: (request: ReopenRequest) => boolean,
+): Promise<boolean> {
+  const check = readReopenRequest({
+    selection,
+    recordId: input.recordId,
+    chapterKey: input.chapterKey,
+  });
+  return Promise.resolve(
+    check.kind === "ok" && check.value !== null && matches(check.value),
+  );
+}
+
+function unchangedReopenPlan(params: {
+  readonly readBack: () => Promise<boolean>;
+  readonly reply: ReopenActionPlan["reply"];
+}): PrepareReopenOutcome {
+  return {
+    ok: true,
+    plan: {
+      execute: () => Promise.resolve(),
+      readBack: params.readBack,
+      reply: params.reply,
+      failedAfterStart: () => false,
+      storeRefusal: () => null,
+    },
+  };
+}
 
 export async function prepareOpenReopen(params: {
   readonly wikiRoot: string;
@@ -73,15 +111,22 @@ export async function prepareOpenReopen(params: {
       },
     };
   }
-  const existing = readReopenRequest({
+  const existing = readExistingReopenRequest({
     selection,
     recordId: input.recordId,
     chapterKey: input.chapterKey,
   });
-  if (existing.kind === "refused") {
-    return { ok: false, failure: mapStoreRefusal(existing) };
-  }
-  const existingRequest = existing.kind === "ok" ? existing.value : null;
+  if (!existing.ok) return existing;
+  const existingRequest = existing.request;
+  const checkOpen = () =>
+    confirmReopenReadBack(
+      selection,
+      input,
+      (request) =>
+        request.state === "open" &&
+        request.reason === reason &&
+        request.targetSeal === loaded.entry.seal,
+    );
   if (existingRequest !== null && existingRequest.state === "open") {
     if (existingRequest.reason !== reason) {
       return {
@@ -92,40 +137,23 @@ export async function prepareOpenReopen(params: {
         },
       };
     }
-    return {
-      ok: true,
-      plan: {
-        execute: () => Promise.resolve(),
-        readBack: () => {
-          const check = readReopenRequest({
-            selection,
-            recordId: input.recordId,
-            chapterKey: input.chapterKey,
-          });
-          return Promise.resolve(
-            check.kind === "ok" &&
-              check.value !== null &&
-              check.value.state === "open" &&
-              check.value.reason === reason &&
-              check.value.targetSeal === loaded.entry.seal,
-          );
+    return unchangedReopenPlan({
+      readBack: checkOpen,
+      reply: () => ({
+        message: `Chapter reopen for ${input.recordId} (${input.chapterKey}): unchanged.`,
+        data: {
+          status: "unchanged",
+          record: input.recordId,
+          chapterKey: input.chapterKey,
+          requestState: "open",
+          proposedLines: existingRequest.proposedLines,
         },
-        reply: () => ({
-          message: `Chapter reopen for ${input.recordId} (${input.chapterKey}): unchanged.`,
-          data: {
-            status: "unchanged",
-            record: input.recordId,
-            chapterKey: input.chapterKey,
-            requestState: "open",
-            proposedLines: existingRequest.proposedLines,
-          },
-        }),
-        failedAfterStart: () => false,
-      },
-    };
+      }),
+    });
   }
 
   let writeFailed = false;
+  let storeRefusal: StoreRefusalAnswer | null = null;
   let outcomeStatus: "opened" | "unchanged" = "opened";
   let resultProposedLines: readonly string[] =
     existingRequest?.state === "proposed" ? existingRequest.proposedLines : [];
@@ -142,7 +170,12 @@ export async function prepareOpenReopen(params: {
           nowIso: input.nowIso,
           operationId,
         });
-        if (written.kind !== "ok" || written.value.kind === "refused") {
+        if (written.kind === "refused") {
+          storeRefusal = captureStoreRefusal(written);
+          writeFailed = true;
+          return Promise.resolve();
+        }
+        if (written.value.kind === "refused") {
           writeFailed = true;
           return Promise.resolve();
         }
@@ -150,21 +183,7 @@ export async function prepareOpenReopen(params: {
         resultProposedLines = written.value.request.proposedLines;
         return Promise.resolve();
       },
-      readBack: () => {
-        if (writeFailed) return Promise.resolve(false);
-        const check = readReopenRequest({
-          selection,
-          recordId: input.recordId,
-          chapterKey: input.chapterKey,
-        });
-        return Promise.resolve(
-          check.kind === "ok" &&
-            check.value !== null &&
-            check.value.state === "open" &&
-            check.value.reason === reason &&
-            check.value.targetSeal === loaded.entry.seal,
-        );
-      },
+      readBack: () => (writeFailed ? Promise.resolve(false) : checkOpen()),
       reply: () =>
         outcomeStatus === "unchanged"
           ? {
@@ -188,6 +207,7 @@ export async function prepareOpenReopen(params: {
               },
             },
       failedAfterStart: () => writeFailed,
+      storeRefusal: () => storeRefusal,
     },
   };
 }
@@ -197,15 +217,13 @@ export function prepareCloseReopen(params: {
   readonly selection: ItemStoreSelection;
 }): PrepareReopenOutcome {
   const { input, selection } = params;
-  const existing = readReopenRequest({
+  const existing = readExistingReopenRequest({
     selection,
     recordId: input.recordId,
     chapterKey: input.chapterKey,
   });
-  if (existing.kind === "refused") {
-    return { ok: false, failure: mapStoreRefusal(existing) };
-  }
-  if (existing.kind === "missing" || existing.value === null) {
+  if (!existing.ok) return existing;
+  if (existing.request === null) {
     return {
       ok: false,
       failure: {
@@ -214,38 +232,29 @@ export function prepareCloseReopen(params: {
       },
     };
   }
-  if (existing.value.state === "closed") {
-    return {
-      ok: true,
-      plan: {
-        execute: () => Promise.resolve(),
-        readBack: () => {
-          const check = readReopenRequest({
-            selection,
-            recordId: input.recordId,
-            chapterKey: input.chapterKey,
-          });
-          return Promise.resolve(
-            check.kind === "ok" &&
-              check.value !== null &&
-              check.value.state === "closed",
-          );
+  const checkClosed = () =>
+    confirmReopenReadBack(
+      selection,
+      input,
+      (request) => request.state === "closed",
+    );
+  if (existing.request.state === "closed") {
+    return unchangedReopenPlan({
+      readBack: checkClosed,
+      reply: () => ({
+        message: `Chapter reopen for ${input.recordId} (${input.chapterKey}): unchanged (already closed).`,
+        data: {
+          status: "unchanged",
+          record: input.recordId,
+          chapterKey: input.chapterKey,
+          requestState: "closed",
         },
-        reply: () => ({
-          message: `Chapter reopen for ${input.recordId} (${input.chapterKey}): unchanged (already closed).`,
-          data: {
-            status: "unchanged",
-            record: input.recordId,
-            chapterKey: input.chapterKey,
-            requestState: "closed",
-          },
-        }),
-        failedAfterStart: () => false,
-      },
-    };
+      }),
+    });
   }
 
   let writeFailed = false;
+  let storeRefusal: StoreRefusalAnswer | null = null;
   let status: "dismissed" | "unchanged" = "dismissed";
   return {
     ok: true,
@@ -258,26 +267,19 @@ export function prepareCloseReopen(params: {
           nowIso: input.nowIso,
           operationId,
         });
-        if (closed.kind !== "ok" || closed.value.kind === "refused") {
+        if (closed.kind === "refused") {
+          storeRefusal = captureStoreRefusal(closed);
+          writeFailed = true;
+          return Promise.resolve();
+        }
+        if (closed.value.kind === "refused") {
           writeFailed = true;
           return Promise.resolve();
         }
         status = closed.value.kind;
         return Promise.resolve();
       },
-      readBack: () => {
-        if (writeFailed) return Promise.resolve(false);
-        const check = readReopenRequest({
-          selection,
-          recordId: input.recordId,
-          chapterKey: input.chapterKey,
-        });
-        return Promise.resolve(
-          check.kind === "ok" &&
-            check.value !== null &&
-            check.value.state === "closed",
-        );
-      },
+      readBack: () => (writeFailed ? Promise.resolve(false) : checkClosed()),
       reply: () =>
         status === "unchanged"
           ? {
@@ -298,6 +300,7 @@ export function prepareCloseReopen(params: {
               },
             },
       failedAfterStart: () => writeFailed,
+      storeRefusal: () => storeRefusal,
     },
   };
 }

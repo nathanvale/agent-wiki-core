@@ -1,7 +1,6 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { blockLinesWithMarkers } from "../src/block-marker/rules.ts";
@@ -11,7 +10,11 @@ import {
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
 import {
+  assertUnfinishedReopenInStateReport,
+  parseEnvelopeData,
+  readPendingPublicationsCount,
   readRawReopenRows,
+  reopenProcessEnv,
   runChapterReopenInProcess,
   setupApprovedChapterForReopen,
   writeReasonFile,
@@ -22,22 +25,11 @@ import {
 } from "./support/fixture-process.ts";
 import { firstStoreId, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { fictionalPhone } from "./support/ingestion.ts";
-import { parseJsonRecord, readObject } from "./support/json.ts";
 import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
-
-function reopenProcessEnv(
-  stateHome: string,
-  extra: Readonly<Record<string, string>> = {},
-): Readonly<Record<string, string>> {
-  return {
-    XDG_STATE_HOME: stateHome,
-    FIXTURE_WIKI_INGESTION: "on",
-    FIXTURE_WIKI_RELATIONSHIP: "on",
-    FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
-    ...extra,
-  };
-}
+import {
+  commandTimeoutMilliseconds,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash state report, pending settle, and contention", () => {
   test(
@@ -65,6 +57,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
           reasonPath,
         ],
         env,
+        timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       if (plainRun.kind !== "exited") {
         throw new Error(`Expected exited process, got ${plainRun.kind}`);
@@ -100,6 +93,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
           badPath,
         ],
         env,
+        timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       if (badRun.kind !== "exited") {
         throw new Error(`Expected exited process, got ${badRun.kind}`);
@@ -113,9 +107,9 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
     testTimeoutForCommands(3),
   );
 
-  test("--from-edit runs preflight before recordProposedReopenLines and settles pending_publications on retry keeping proposed_lines", async () => {
+  test("--from-edit runs preflight before recordProposedReopenLines so preflight refusal leaves reopen_requests empty", async () => {
     const fixture = await setupApprovedChapterForReopen();
-    const addedLine = "Owner edit kept across crash.";
+    const addedLine = "Owner edit gated on preflight.";
     const tampered = fixture.cleanNoteText.replace(
       "\n\n^c-",
       `\n> ${addedLine}\n\n^c-`,
@@ -171,132 +165,72 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
     expect(
       Buffer.compare(readFileSync(fixture.notePath), fixture.cleanNoteBytes),
     ).toBe(0);
-
-    const dbSeedPending = new Database(fixture.storePath, {
-      create: false,
-      readwrite: true,
-    });
-    try {
-      dbSeedPending
-        .query(
-          "INSERT INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES ('person_ada', 'Relationship', 'intent_settle_test', 'fixture-wiki.chapter.reopen', 'op_settle_prev', '[]', '[]', NULL)",
-        )
-        .run();
-    } finally {
-      dbSeedPending.close();
-    }
-
-    const settled = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--from-edit",
-    ]);
-    expect(settled.exitCode, settled.envelope.message).toBe(0);
-    const dbCheck = new Database(fixture.storePath, { readonly: true });
-    try {
-      const pendingCount =
-        dbCheck
-          .query<{ c: number }, []>(
-            "SELECT COUNT(*) AS c FROM pending_publications",
-          )
-          .get()?.c ?? -1;
-      expect(pendingCount).toBe(0);
-    } finally {
-      dbCheck.close();
-    }
-    expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toContain(
+    expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
       addedLine,
     );
   });
 
   test(
-    "SIGKILL crash leaves unfinished chapter-reopen listed in state report without opening the store",
+    "SIGKILL at after-rename lists unfinished chapter-reopen in state report without opening the store and exact rerun replies unchanged settling pending_publications with proposed_lines intact",
     async () => {
       const fixture = await setupApprovedChapterForReopen();
+      const crashedLine = "Crashed edit line.";
       const tampered = fixture.cleanNoteText.replace(
         "\n\n^c-",
-        "\n> Crashed edit line.\n\n^c-",
+        `\n> ${crashedLine}\n\n^c-`,
       );
       overwriteNoteFile(fixture.notePath, tampered);
 
+      const reopenArgv = [
+        "chapter",
+        "reopen",
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        fixture.chapterKey,
+        "--from-edit",
+      ];
       const crash = await runFixtureCliProcess({
         script: "crash-consumer-cli.ts",
-        argv: [
-          "chapter",
-          "reopen",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--reference",
-          fixture.chapterKey,
-          "--from-edit",
-        ],
+        argv: reopenArgv,
         env: reopenProcessEnv(fixture.stateHome, {
           FIXTURE_CRASH_AT: "after-rename",
         }),
+        timeoutMilliseconds: commandTimeoutMilliseconds,
       });
       expect(crash).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
+      expect(readPendingPublicationsCount(fixture.storePath)).toBe(1);
+      expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
+        crashedLine,
+      );
 
-      chmodSync(fixture.storePath, 0o000);
-      try {
-        const summary = await runFixtureCliProcess({
-          script: "consumer-cli.ts",
-          argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
-          env: reopenProcessEnv(fixture.stateHome),
-        });
-        expect(summary.kind).toBe("exited");
-        if (summary.kind === "exited") {
-          expect(summary.exitCode, summary.stderr).not.toBe(0);
-        }
+      await assertUnfinishedReopenInStateReport(fixture, {
+        includePlainAndSummaryChecks: true,
+      });
 
-        const report = await runFixtureCliProcess({
-          script: "consumer-cli.ts",
-          argv: ["state", "report", "--json"],
-          env: reopenProcessEnv(fixture.stateHome),
-        });
-        if (report.kind !== "exited") {
-          throw new Error(`Expected exited report, got ${report.kind}`);
-        }
-        expect(report.exitCode, report.stderr).toBe(0);
-        const envelope = parseJsonRecord(report.stdout, "state report json");
-        const data = readObject(
-          readObject(envelope["result"], "result", (v) => v)["data"],
-          "data",
-          (v) => v,
-        );
-        expect(data["unfinished"]).toEqual([
-          expect.objectContaining({
-            commandIdentity: "fixture-wiki.chapter.reopen",
-            store: null,
-            resource: {
-              kind: "wiki",
-              path: realpathSync.native(fixture.wiki),
-            },
-          }),
-        ]);
-
-        const plain = await runFixtureCliProcess({
-          script: "consumer-cli.ts",
-          argv: ["state", "report"],
-          env: reopenProcessEnv(fixture.stateHome),
-        });
-        expect(plain.kind).toBe("exited");
-        if (plain.kind === "exited") {
-          expect(plain.exitCode, plain.stderr).toBe(0);
-          expect(plain.stdout).toContain(
-            "Next step: run the same command again.",
-          );
-        }
-      } finally {
-        chmodSync(fixture.storePath, 0o600);
+      const rerun = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [...reopenArgv, "--json"],
+        env: reopenProcessEnv(fixture.stateHome),
+        timeoutMilliseconds: commandTimeoutMilliseconds,
+      });
+      if (rerun.kind !== "exited") {
+        throw new Error(`Expected exited rerun, got ${rerun.kind}`);
       }
+      expect(rerun.exitCode, rerun.stderr).toBe(0);
+      const rerunData = parseEnvelopeData(rerun.stdout, "after-rename rerun");
+      expect(rerunData["status"]).toBe("unchanged");
+      expect(readRawReopenRows(fixture.storePath)[0]?.proposed_lines).toBe(
+        crashedLine,
+      );
+      expect(readPendingPublicationsCount(fixture.storePath)).toBe(0);
+      expect(
+        Buffer.compare(readFileSync(fixture.notePath), fixture.cleanNoteBytes),
+      ).toBe(0);
     },
-    testTimeoutForCommands(4),
+    testTimeoutForCommands(6),
   );
 
   test(
@@ -327,6 +261,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
           FIXTURE_PAUSE_AT: "in-transaction",
         }),
         barrier: "paused in transaction",
+        timeoutMilliseconds: testTimeoutForCommands(2),
       });
       let released = false;
       try {
@@ -346,6 +281,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
             "--json",
           ],
           env: reopenProcessEnv(fixture.stateHome),
+          timeoutMilliseconds: commandTimeoutMilliseconds,
         });
         expect(contender.kind).toBe("exited");
         if (contender.kind === "exited") {
@@ -363,7 +299,7 @@ describe("spec W AC 2 & AC 8: real-process plain, preflight ordering, crash stat
         if (!released) await paused.stop();
       }
     },
-    testTimeoutForCommands(4),
+    testTimeoutForCommands(5),
   );
 
   test("refuses opening a second chapter on the same record while one is open", async () => {

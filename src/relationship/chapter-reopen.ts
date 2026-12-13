@@ -283,10 +283,13 @@ function classifyReopenOutcome(
     plan === null ||
     plan.failedAfterStart()
   ) {
+    const storeRefusal = plan?.storeRefusal() ?? null;
     return {
       kind: "unconfirmed",
       message:
-        "Chapter reopen started and did not confirm. Repair: run state report and run the same chapter reopen command again.",
+        storeRefusal !== null
+          ? storeRefusal.message
+          : "Chapter reopen started and did not confirm. Repair: run state report and run the same chapter reopen command again.",
       transaction: txOutcome.proof,
     };
   }

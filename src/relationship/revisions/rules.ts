@@ -33,7 +33,7 @@ export type RevisionNoteBlockState =
   | { readonly kind: "seal-broken"; readonly block: ObservedBlock }
   | { readonly kind: "missing" };
 
-export type ResolveApprovedChapterOutcome =
+type ResolveApprovedChapterOutcome =
   | {
       readonly ok: true;
       readonly entry: ApprovedBlockEntry;

@@ -84,7 +84,24 @@ export function unchangedFaultAnswer(
   };
 }
 
-export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
+export function mapSurfaceFaultOutcome(fault: SurfaceFault):
+  | {
+      readonly kind: "erasure-pending";
+      readonly message: string;
+      readonly requestId: ErasureRequestId;
+    }
+  | { readonly kind: "below-floor"; readonly message: string }
+  | {
+      readonly kind: "unavailable";
+      readonly message: string;
+      readonly retryAfterMs: number | null;
+    }
+  | { readonly kind: "precondition"; readonly message: string }
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly fault: SurfaceFault;
+    } {
   const storeRefusal = storeRefusalFromFault(fault);
   if (storeRefusal !== null) {
     const mapped = storeReadRefusalAnswer(storeRefusal);
@@ -105,8 +122,20 @@ export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
   return {
     kind: "refused",
     message: surfaceRefusalMessage(fault),
-    data: { fault },
+    fault,
   };
+}
+
+export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
+  const mapped = mapSurfaceFaultOutcome(fault);
+  if (mapped.kind === "refused") {
+    return {
+      kind: "refused",
+      message: mapped.message,
+      data: { fault: mapped.fault },
+    };
+  }
+  return mapped;
 }
 
 type UnchangedApplyInput = {

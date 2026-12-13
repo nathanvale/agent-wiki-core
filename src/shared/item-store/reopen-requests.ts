@@ -184,6 +184,84 @@ export function openReopenRequest(input: {
   );
 }
 
+function appendProposedLinesToExisting(
+  database: Database,
+  existing: OpenReopenRequest | ProposedReopenRequest,
+  input: {
+    readonly recordId: RecordId;
+    readonly chapterKey: ChapterKey;
+    readonly lines: readonly [ProposedReopenLine, ...ProposedReopenLine[]];
+    readonly targetSeal: BlockSeal;
+    readonly nowIso: IsoInstant;
+    readonly operationId: OperationId;
+  },
+):
+  | { readonly commit: true; readonly value: RecordProposedLinesOutcome }
+  | { readonly commit: false; readonly value: RecordProposedLinesOutcome } {
+  const merged = mergeProposedReopenLines({
+    existing: existing.proposedLines,
+    incoming: input.lines,
+  });
+  if (!merged.ok) {
+    return {
+      commit: false,
+      value: { kind: "refused", reason: "proposed-lines-too-long" },
+    };
+  }
+  if (merged.added.length === 0) {
+    return {
+      commit: false,
+      value: { kind: "recorded", request: existing, addedLines: [] },
+    };
+  }
+  if (existing.state === "open") {
+    database
+      .query(
+        "UPDATE reopen_requests SET proposed_lines = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
+      )
+      .run(
+        merged.serialized,
+        input.nowIso,
+        input.operationId,
+        input.recordId,
+        input.chapterKey,
+      );
+    const updated: OpenReopenRequest = {
+      ...existing,
+      proposedLines: merged.merged,
+      updatedAt: input.nowIso,
+      operationId: input.operationId,
+    };
+    return {
+      commit: true,
+      value: { kind: "recorded", request: updated, addedLines: merged.added },
+    };
+  }
+  database
+    .query(
+      "UPDATE reopen_requests SET proposed_lines = ?, target_seal = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
+    )
+    .run(
+      merged.serialized,
+      input.targetSeal,
+      input.nowIso,
+      input.operationId,
+      input.recordId,
+      input.chapterKey,
+    );
+  const updated: ProposedReopenRequest = {
+    ...existing,
+    proposedLines: merged.merged,
+    targetSeal: input.targetSeal,
+    updatedAt: input.nowIso,
+    operationId: input.operationId,
+  };
+  return {
+    commit: true,
+    value: { kind: "recorded", request: updated, addedLines: merged.added },
+  };
+}
+
 export function recordProposedReopenLines(input: {
   readonly selection: ItemStoreSelection;
   readonly recordId: RecordId;
@@ -197,93 +275,11 @@ export function recordProposedReopenLines(input: {
     input.selection,
     (database) => {
       const existing = readRowIn(database, input.recordId, input.chapterKey);
-      if (existing !== null && existing.state === "open") {
-        const merged = mergeProposedReopenLines({
-          existing: existing.proposedLines,
-          incoming: input.lines,
-        });
-        if (!merged.ok) {
-          return {
-            commit: false,
-            value: { kind: "refused", reason: "proposed-lines-too-long" },
-          };
-        }
-        if (merged.added.length === 0) {
-          return {
-            commit: false,
-            value: { kind: "recorded", request: existing, addedLines: [] },
-          };
-        }
-        database
-          .query(
-            "UPDATE reopen_requests SET proposed_lines = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
-          )
-          .run(
-            merged.serialized,
-            input.nowIso,
-            input.operationId,
-            input.recordId,
-            input.chapterKey,
-          );
-        const updated: OpenReopenRequest = {
-          ...existing,
-          proposedLines: merged.merged,
-          updatedAt: input.nowIso,
-          operationId: input.operationId,
-        };
-        return {
-          commit: true,
-          value: {
-            kind: "recorded",
-            request: updated,
-            addedLines: merged.added,
-          },
-        };
-      }
-      if (existing !== null && existing.state === "proposed") {
-        const merged = mergeProposedReopenLines({
-          existing: existing.proposedLines,
-          incoming: input.lines,
-        });
-        if (!merged.ok) {
-          return {
-            commit: false,
-            value: { kind: "refused", reason: "proposed-lines-too-long" },
-          };
-        }
-        if (merged.added.length === 0) {
-          return {
-            commit: false,
-            value: { kind: "recorded", request: existing, addedLines: [] },
-          };
-        }
-        database
-          .query(
-            "UPDATE reopen_requests SET proposed_lines = ?, target_seal = ?, updated_at = ?, operation_id = ? WHERE record_id = ? AND chapter_key = ?",
-          )
-          .run(
-            merged.serialized,
-            input.targetSeal,
-            input.nowIso,
-            input.operationId,
-            input.recordId,
-            input.chapterKey,
-          );
-        const updated: ProposedReopenRequest = {
-          ...existing,
-          proposedLines: merged.merged,
-          targetSeal: input.targetSeal,
-          updatedAt: input.nowIso,
-          operationId: input.operationId,
-        };
-        return {
-          commit: true,
-          value: {
-            kind: "recorded",
-            request: updated,
-            addedLines: merged.added,
-          },
-        };
+      if (
+        existing !== null &&
+        (existing.state === "open" || existing.state === "proposed")
+      ) {
+        return appendProposedLinesToExisting(database, existing, input);
       }
       const merged = mergeProposedReopenLines({
         existing: [],

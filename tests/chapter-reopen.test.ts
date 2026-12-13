@@ -11,6 +11,7 @@ import { createChapterApplyCli } from "./support/chapter-apply.ts";
 import { stateHandleFor } from "./support/chapter-apply-settle.ts";
 import {
   attendedEnvironment,
+  copyBlockEntriesToStore,
   readRawReopenRows,
   runChapterReopenInProcess,
   setupApprovedChapterForReopen,
@@ -171,50 +172,7 @@ describe("spec W AC 1 & AC 2: chapter reopen surface, v7 upgrade, open, and dism
     );
     expect(readPragmaUserVersion(v7StorePath)).toBe(7);
 
-    const srcDb = new Database(fixture.storePath, { readonly: true });
-    const dstDb = new Database(v7StorePath, { create: false, readwrite: true });
-    try {
-      type BlockEntryRow = {
-        readonly record_id: string;
-        readonly section: string;
-        readonly block_key: string;
-        readonly version: number;
-        readonly seal: string;
-        readonly fields: string;
-        readonly written_at: string;
-        readonly route: string;
-        readonly operation_id: string;
-        readonly state: string;
-        readonly adapter_key: string | null;
-        readonly plain_text: string | null;
-      };
-      const entries = srcDb
-        .query<BlockEntryRow, []>("SELECT * FROM block_entries")
-        .all();
-      for (const row of entries) {
-        dstDb
-          .query(
-            "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          )
-          .run(
-            row.record_id,
-            row.section,
-            row.block_key,
-            row.version,
-            row.seal,
-            row.fields,
-            row.written_at,
-            row.route,
-            row.operation_id,
-            row.state,
-            row.adapter_key,
-            row.plain_text,
-          );
-      }
-    } finally {
-      srcDb.close();
-      dstDb.close();
-    }
+    copyBlockEntriesToStore(fixture.storePath, v7StorePath);
 
     const reasonPath = writeReasonFile(
       fixture.wiki,
@@ -245,7 +203,7 @@ describe("spec W AC 1 & AC 2: chapter reopen surface, v7 upgrade, open, and dism
     expect(readRawReopenRows(v7StorePath)).toHaveLength(1);
   });
 
-  test("opens a reopen request with independent seal check, 0 note bytes changed, wiki-only scope, idempotent retry, dismiss, and closed -> open clearing stale columns", async () => {
+  test("opens a reopen request with independent seal check, 0 note bytes changed, wiki-only scope, and idempotent retry", async () => {
     const fixture = await setupApprovedChapterForReopen();
     const state = stateHandleFor(fixture.stateHome);
     const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
@@ -361,6 +319,23 @@ describe("spec W AC 1 & AC 2: chapter reopen surface, v7 upgrade, open, and dism
     ]);
     expect(dismissed.exitCode, dismissed.envelope.message).toBe(0);
     expect(readRawReopenRows(fixture.storePath)[0]?.state).toBe("closed");
+
+    const dbSeedLogRow = new Database(fixture.storePath, {
+      create: false,
+      readwrite: true,
+    });
+    try {
+      dbSeedLogRow
+        .query(
+          "UPDATE reopen_requests SET revised_after_log_row = 7 WHERE record_id = ? AND chapter_key = ?",
+        )
+        .run("person_ada", fixture.chapterKey);
+    } finally {
+      dbSeedLogRow.close();
+    }
+    expect(readRawReopenRows(fixture.storePath)[0]?.revised_after_log_row).toBe(
+      7,
+    );
 
     const dismissedAgain = await runChapterReopenInProcess(cli, [
       "--wiki",

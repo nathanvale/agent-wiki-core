@@ -14,6 +14,7 @@ import {
 import { runFixtureCliProcess } from "./support/fixture-process.ts";
 import { fictionalPhone } from "./support/ingestion.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, unattended, and plain", () => {
   test("refuses missing mode option and passes exact boundary reasons (200 non-BMP code points, trailing newline, 4096 bytes)", async () => {
@@ -333,131 +334,135 @@ describe("spec W AC 2: chapter reopen refusals, boundaries, property checks, una
     overwriteNoteFile(fixture.notePath, fixture.cleanNoteText);
   });
 
-  test("refuses pending publication, second open chapter, different reason, and unattended mode", async () => {
-    const fixture = await setupApprovedChapterForReopen();
-    const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
-    const reasonPath = writeReasonFile(
-      fixture.wiki,
-      "Reason one for reopen.",
-      "r1.txt",
-    );
-    const otherReasonPath = writeReasonFile(
-      fixture.wiki,
-      "Reason two for reopen.",
-      "r2.txt",
-    );
+  test(
+    "refuses pending publication, second open chapter, different reason, and unattended mode",
+    async () => {
+      const fixture = await setupApprovedChapterForReopen();
+      const cli = createChapterApplyCli({ stateHome: fixture.stateHome });
+      const reasonPath = writeReasonFile(
+        fixture.wiki,
+        "Reason one for reopen.",
+        "r1.txt",
+      );
+      const otherReasonPath = writeReasonFile(
+        fixture.wiki,
+        "Reason two for reopen.",
+        "r2.txt",
+      );
 
-    const dbPending = new Database(fixture.storePath, {
-      create: false,
-      readwrite: true,
-    });
-    try {
-      dbPending
-        .query(
-          "INSERT INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, 'Relationship', 'pending_intent_test', 'fixture-wiki.chapter.apply', 'op_pending_test', '[]', '[]', NULL)",
-        )
-        .run("person_ada");
-    } finally {
-      dbPending.close();
-    }
+      const dbPending = new Database(fixture.storePath, {
+        create: false,
+        readwrite: true,
+      });
+      try {
+        dbPending
+          .query(
+            "INSERT INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, 'Relationship', 'pending_intent_test', 'fixture-wiki.chapter.apply', 'op_pending_test', '[]', '[]', NULL)",
+          )
+          .run("person_ada");
+      } finally {
+        dbPending.close();
+      }
 
-    const pendingRefusal = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reasonPath,
-    ]);
-    expect(pendingRefusal.exitCode, pendingRefusal.envelope.message).toBe(3);
-    expect(pendingRefusal.envelope.result.causeCode).toBe(
-      "DOMAIN_PRECONDITION_UNMET",
-    );
-
-    const dbClear = new Database(fixture.storePath, {
-      create: false,
-      readwrite: true,
-    });
-    try {
-      dbClear.run("DELETE FROM pending_publications");
-    } finally {
-      dbClear.close();
-    }
-
-    const opened = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reasonPath,
-    ]);
-    expect(opened.exitCode, opened.envelope.message).toBe(0);
-
-    const diffReason = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      otherReasonPath,
-    ]);
-    expect(diffReason.exitCode, diffReason.envelope.message).toBe(3);
-    expect(diffReason.envelope.result.causeCode).toBe(
-      "DOMAIN_PRECONDITION_UNMET",
-    );
-
-    const unattendedFlag = await runChapterReopenInProcess(cli, [
-      "--wiki",
-      fixture.wiki,
-      "--record",
-      "person_ada",
-      "--reference",
-      fixture.chapterKey,
-      "--because-file",
-      reasonPath,
-      "--unattended",
-    ]);
-    expect(unattendedFlag.exitCode, unattendedFlag.envelope.message).toBe(3);
-    expect(unattendedFlag.envelope.result.causeCode).toBe(
-      "DOMAIN_OWNER_REQUIRED",
-    );
-    expect(unattendedFlag.envelope.result.data).toBeNull();
-
-    const unattendedDismiss = await runFixtureCliProcess({
-      script: "consumer-cli.ts",
-      argv: [
-        "chapter",
-        "reopen",
+      const pendingRefusal = await runChapterReopenInProcess(cli, [
         "--wiki",
         fixture.wiki,
         "--record",
         "person_ada",
         "--reference",
         fixture.chapterKey,
-        "--dismiss",
-        "--json",
-      ],
-      env: {
-        XDG_STATE_HOME: fixture.stateHome,
-        FIXTURE_WIKI_INGESTION: "on",
-        FIXTURE_WIKI_RELATIONSHIP: "on",
-        FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
-        WIKI_UNATTENDED: "1",
-      },
-    });
-    expect(
-      unattendedDismiss.kind,
-      `${unattendedDismiss.stderr}${unattendedDismiss.stdout}`,
-    ).toBe("exited");
-    if (unattendedDismiss.kind !== "exited") return;
-    expect(unattendedDismiss.exitCode, unattendedDismiss.stderr).toBe(3);
-    expect(unattendedDismiss.stdout).toContain("DOMAIN_OWNER_REQUIRED");
-  });
+        "--because-file",
+        reasonPath,
+      ]);
+      expect(pendingRefusal.exitCode, pendingRefusal.envelope.message).toBe(3);
+      expect(pendingRefusal.envelope.result.causeCode).toBe(
+        "DOMAIN_PRECONDITION_UNMET",
+      );
+
+      const dbClear = new Database(fixture.storePath, {
+        create: false,
+        readwrite: true,
+      });
+      try {
+        dbClear.run("DELETE FROM pending_publications");
+      } finally {
+        dbClear.close();
+      }
+
+      const opened = await runChapterReopenInProcess(cli, [
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        fixture.chapterKey,
+        "--because-file",
+        reasonPath,
+      ]);
+      expect(opened.exitCode, opened.envelope.message).toBe(0);
+
+      const diffReason = await runChapterReopenInProcess(cli, [
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        fixture.chapterKey,
+        "--because-file",
+        otherReasonPath,
+      ]);
+      expect(diffReason.exitCode, diffReason.envelope.message).toBe(3);
+      expect(diffReason.envelope.result.causeCode).toBe(
+        "DOMAIN_PRECONDITION_UNMET",
+      );
+
+      const unattendedFlag = await runChapterReopenInProcess(cli, [
+        "--wiki",
+        fixture.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        fixture.chapterKey,
+        "--because-file",
+        reasonPath,
+        "--unattended",
+      ]);
+      expect(unattendedFlag.exitCode, unattendedFlag.envelope.message).toBe(3);
+      expect(unattendedFlag.envelope.result.causeCode).toBe(
+        "DOMAIN_OWNER_REQUIRED",
+      );
+      expect(unattendedFlag.envelope.result.data).toBeNull();
+
+      const unattendedDismiss = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [
+          "chapter",
+          "reopen",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          fixture.chapterKey,
+          "--dismiss",
+          "--json",
+        ],
+        env: {
+          XDG_STATE_HOME: fixture.stateHome,
+          FIXTURE_WIKI_INGESTION: "on",
+          FIXTURE_WIKI_RELATIONSHIP: "on",
+          FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
+          WIKI_UNATTENDED: "1",
+        },
+      });
+      expect(
+        unattendedDismiss.kind,
+        `${unattendedDismiss.stderr}${unattendedDismiss.stdout}`,
+      ).toBe("exited");
+      if (unattendedDismiss.kind !== "exited") return;
+      expect(unattendedDismiss.exitCode, unattendedDismiss.stderr).toBe(3);
+      expect(unattendedDismiss.stdout).toContain("DOMAIN_OWNER_REQUIRED");
+    },
+    testTimeoutForCommands(2),
+  );
 });

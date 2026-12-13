@@ -1,26 +1,20 @@
 import { basename, dirname, resolve } from "node:path";
-import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type {
-  NoteSurfaceFactory,
-  PublishSectionOutcome,
-  ReadOptions,
   RecordId,
   SectionAccess,
-  SectionHeading,
   SectionRead,
-  SectionReadOutcome,
-  SectionWrite,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
 import { resolveRequiredItemStore } from "../../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
-import type { readReopenRequest } from "../../shared/item-store/reopen-requests.ts";
+import { readReopenRequest } from "../../shared/item-store/reopen-requests.ts";
 import {
   type IsoInstant,
   type OperationId,
   type ReopenReason,
+  type ReopenRequest,
   parseIsoInstant,
 } from "../../shared/item-store/reopen-requests/rules.ts";
 import {
@@ -29,21 +23,18 @@ import {
 } from "../../shared/item-store/rules.ts";
 import {
   type StoreRefusalAnswer,
+  type StoreRefusalInfo,
   storeReadRefusalAnswer,
-  storeRefusalFromFault,
 } from "../../shared/item-store/store-refusals.ts";
-import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
-import {
-  type MatchedSectionEntries,
-  sealOfBlock,
-} from "../../shared/section-seals.ts";
+import { sealOfBlock } from "../../shared/section-seals.ts";
+import type { ChapterApplyCommandOptions } from "../chapter-apply/prepare.ts";
+import { mapSurfaceFaultOutcome } from "../chapter-apply/settle.ts";
 import { resolveRecordForPlan } from "../plan-prepare.ts";
 import {
   type ApprovedBlockEntry,
   type RevisionNoteBlockState,
   resolveApprovedChapterForRevision,
 } from "../revisions/rules.ts";
-import type { RelationshipSettings } from "../settings/rules.ts";
 import {
   type ChapterReopenData,
   type ReopenCommandMode,
@@ -51,33 +42,20 @@ import {
   reasonFileLimitBytes,
 } from "./rules.ts";
 
-type StateHandle = Pick<
-  ReturnType<typeof stateAddon>,
-  "descriptor" | "transaction"
->;
-
-export type ChapterReopenCommandOptions = {
+export type ChapterReopenCommandOptions = Pick<
+  ChapterApplyCommandOptions,
+  | "environment"
+  | "families"
+  | "state"
+  | "relationship"
+  | "noteSurface"
+  | "sectionAccessFor"
+  | "readSection"
+  | "publishSection"
+  | "matchedEntriesOf"
+> & {
   readonly cli: string;
-  readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly families: readonly string[];
-  readonly state: StateHandle;
-  readonly relationship: RelationshipSettings;
   readonly calendar: Pick<DeclaredCalendar, "read">;
-  readonly noteSurface: NoteSurfaceFactory;
-  readonly sectionAccessFor: (wikiRoot: string) => SectionAccess;
-  readonly readSection: (
-    access: SectionAccess,
-    recordId: RecordId,
-    section: SectionHeading,
-    options?: ReadOptions,
-  ) => Promise<SectionReadOutcome>;
-  readonly publishSection: (
-    access: SectionAccess,
-    write: SectionWrite,
-  ) => PublishSectionOutcome;
-  readonly matchedEntriesOf: (
-    section: SectionRead,
-  ) => MatchedSectionEntries | null;
 };
 
 export type ReopenFailure =
@@ -104,7 +82,7 @@ export type ParsedReopenInput = {
     | { readonly kind: "dismiss" };
 };
 
-export type ParseReopenInputOutcome =
+type ParseReopenInputOutcome =
   | { readonly ok: true; readonly input: ParsedReopenInput }
   | { readonly ok: false; readonly message: string };
 
@@ -189,24 +167,16 @@ export function parseReopenInputs(params: {
 }
 
 export function mapSurfaceFault(fault: SurfaceFault): ReopenFailure {
-  const storeRefusal = storeRefusalFromFault(fault);
-  if (storeRefusal !== null) {
-    const mapped = storeReadRefusalAnswer(storeRefusal);
-    if (mapped.kind === "erasure-pending" || mapped.kind === "below-floor") {
-      return mapped;
-    }
-  }
-  if (fault.kind === "unavailable") {
-    return {
-      kind: "unavailable",
-      message: surfaceRefusalMessage(fault),
-      retryAfterMs: fault.retryAfterMs ?? null,
-    };
-  }
-  if (fault.kind === "missing-record" || fault.kind === "ambiguous-record") {
-    return { kind: "precondition", message: surfaceRefusalMessage(fault) };
-  }
-  return { kind: "refused", message: surfaceRefusalMessage(fault), fault };
+  return mapSurfaceFaultOutcome(fault);
+}
+
+export function captureStoreRefusal(
+  refusal: StoreRefusalInfo,
+): StoreRefusalAnswer | null {
+  const mapped = storeReadRefusalAnswer(refusal);
+  return mapped.kind === "erasure-pending" || mapped.kind === "below-floor"
+    ? mapped
+    : null;
 }
 
 export function mapStoreRefusal(
@@ -223,6 +193,23 @@ export function mapStoreRefusal(
     return { kind: "unavailable", message: mapped.message, retryAfterMs: null };
   }
   return { kind: "precondition", message: mapped.message };
+}
+
+export function readExistingReopenRequest(params: {
+  readonly selection: ItemStoreSelection;
+  readonly recordId: RecordId;
+  readonly chapterKey: ChapterKey;
+}):
+  | { readonly ok: true; readonly request: ReopenRequest | null }
+  | { readonly ok: false; readonly failure: ReopenFailure } {
+  const existing = readReopenRequest(params);
+  if (existing.kind === "refused") {
+    return { ok: false, failure: mapStoreRefusal(existing) };
+  }
+  return {
+    ok: true,
+    request: existing.kind === "ok" ? existing.value : null,
+  };
 }
 
 export function resolveStoreSelection(
@@ -275,13 +262,14 @@ export type ReopenActionPlan = {
     readonly data: ChapterReopenData;
   };
   readonly failedAfterStart: () => boolean;
+  readonly storeRefusal: () => StoreRefusalAnswer | null;
 };
 
 export type PrepareReopenOutcome =
   | { readonly ok: true; readonly plan: ReopenActionPlan }
   | { readonly ok: false; readonly failure: ReopenFailure };
 
-export type ReadReopenChapterOutcome =
+type ReadReopenChapterOutcome =
   | {
       readonly ok: true;
       readonly access: SectionAccess;

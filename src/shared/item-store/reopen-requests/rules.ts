@@ -12,7 +12,7 @@ import {
 export const reopenReasonLimit = 200;
 export const reopenProposedLinesLimit = 2000;
 
-function hasLineBreakOrControl(value: string): boolean {
+export function hasControlOrLineEnd(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code <= 0x1f || code === 0x7f || code === 0x2028 || code === 0x2029) {
@@ -30,7 +30,7 @@ const reopenReasonSchema = z
     (value) =>
       value.length > 0 &&
       value === value.trim() &&
-      !hasLineBreakOrControl(value) &&
+      !hasControlOrLineEnd(value) &&
       [...value].length <= reopenReasonLimit,
   )
   .brand<"ReopenReason">();
@@ -123,7 +123,7 @@ export type OpenReopenRequest = {
   readonly operationId: OperationId;
 };
 
-export type ClosedReopenResolution =
+type ClosedReopenResolution =
   | { readonly kind: "dismissed-proposal" }
   | { readonly kind: "dismissed-open"; readonly reason: ReopenReason }
   | {
@@ -199,7 +199,7 @@ function formatStoredProposedLines(
   return lines.join("\n");
 }
 
-export type MergeProposedLinesOutcome =
+type MergeProposedLinesOutcome =
   | {
       readonly ok: true;
       readonly merged: readonly [ProposedReopenLine, ...ProposedReopenLine[]];

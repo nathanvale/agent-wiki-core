@@ -2,6 +2,7 @@ import { z } from "zod";
 import { contactValues } from "../../contact-values/rules.ts";
 import {
   type ReopenReason,
+  hasControlOrLineEnd,
   parseReopenReasonBrand,
   reopenReasonLimit,
 } from "../../shared/item-store/reopen-requests/rules.ts";
@@ -13,22 +14,12 @@ const bytesSchema = z.int().min(0).brand<"Bytes">();
 
 export const reasonFileLimitBytes: Bytes = bytesSchema.parse(4096);
 
-function hasLineBreakOrControl(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f || code === 0x2028 || code === 0x2029) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export type ReopenCommandMode =
   | { readonly kind: "because-file"; readonly path: string }
   | { readonly kind: "from-edit" }
   | { readonly kind: "dismiss" };
 
-export type ReopenModeParseOutcome =
+type ReopenModeParseOutcome =
   | { readonly ok: true; readonly mode: ReopenCommandMode }
   | { readonly ok: false; readonly message: string };
 
@@ -56,7 +47,7 @@ export function parseReopenCommandMode(parsed: {
   };
 }
 
-export type ReopenReasonParseOutcome =
+type ReopenReasonParseOutcome =
   | { readonly ok: true; readonly reason: ReopenReason }
   | {
       readonly ok: false;
@@ -84,7 +75,7 @@ export function parseReopenReason(input: {
         "The reopen reason file is empty. Repair: write one non-empty line explaining why the chapter is being reopened and run chapter reopen again.",
     };
   }
-  if (hasLineBreakOrControl(trimmed)) {
+  if (hasControlOrLineEnd(trimmed)) {
     return {
       ok: false,
       kind: "multiline-or-control",
