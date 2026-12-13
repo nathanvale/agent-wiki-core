@@ -47,10 +47,12 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
       },
       {
         key: "2026-07 Q3 Jul to Sep",
-        plain: approvedChapterPlain.replace(
-          "26 voice notes",
-          "26 voice notes and 5 other",
-        ),
+        plain: approvedChapterPlain
+          .replace("26 voice notes", "26 voice notes and 5 other")
+          .replace(
+            "approved by Ada",
+            "approved by Ada · revised 4 Oct 2026\nRevised because: Late notes arrived.",
+          ),
         appearance: "approved",
         fields: [
           "window 2026-07-01 to 2026-09-30 Europe/Lisbon",
@@ -68,8 +70,8 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           "claim evidence 1: chat:t62-0924, voice-memo:vm-11, signal-app:msg-42, chapter:2026-07 | 2: chapter 2026-04, mail:m-0412 | 3: chapter 2026-04, chapter 2026-07",
           "recalled ideas Hold Me Tight: Name the cycle / Stay reachable / Repair early",
           "approved 2026-10-03 by Ada",
-          "revised 2026-10-04 by Ada",
-          "replaces 2026-07@1",
+          "revised 2026-10-04",
+          `replaces ${validEvidenceBasis}`,
           "links 1",
         ].join("; "),
       },

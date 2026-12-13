@@ -196,55 +196,71 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
       "approved 2026-10-03 by Ada",
     ] as const;
 
+    const revisedSingleClaimPlain = singleClaimApprovedChapterPlain.replace(
+      "approved by Ada",
+      "approved by Ada · revised 5 Oct 2026\nRevised because: Late notes arrived.",
+    );
+
     const reservedInsertions: readonly {
-      readonly field: string;
+      readonly fields: readonly string[];
+      readonly plain?: string;
       readonly validIndex: number;
       readonly wrongIndex: number;
     }[] = [
       {
-        field: "skipped 2026-05-01 to 2026-05-31",
+        fields: ["skipped 2026-05-01 to 2026-05-31"],
         validIndex: 1,
         wrongIndex: 2,
       },
-      { field: "remembered later 2", validIndex: 5, wrongIndex: 4 },
-      { field: "log rows 4 through L9", validIndex: 5, wrongIndex: 6 },
-      { field: "archetype versions partner@1", validIndex: 5, wrongIndex: 7 },
+      { fields: ["remembered later 2"], validIndex: 5, wrongIndex: 4 },
+      { fields: ["log rows 4 through L9"], validIndex: 5, wrongIndex: 6 },
       {
-        field: "recalled ideas Book: One / Two / Three",
+        fields: ["archetype versions partner@1"],
+        validIndex: 5,
+        wrongIndex: 7,
+      },
+      {
+        fields: ["recalled ideas Book: One / Two / Three"],
         validIndex: 9,
         wrongIndex: 8,
       },
-      { field: "revised 2026-10-05 by Ada", validIndex: 10, wrongIndex: 9 },
-      { field: "replaces 2026-07@1", validIndex: 10, wrongIndex: 9 },
-      { field: "links 1", validIndex: 10, wrongIndex: 9 },
+      {
+        fields: ["revised 2026-10-05", `replaces ${validEvidenceBasis}`],
+        plain: revisedSingleClaimPlain,
+        validIndex: 10,
+        wrongIndex: 9,
+      },
+      { fields: ["links 1"], validIndex: 10, wrongIndex: 9 },
     ];
 
     for (const entry of reservedInsertions) {
+      const label = entry.fields.join("; ");
+      const chapterPlain = entry.plain ?? singleClaimApprovedChapterPlain;
       const validList: string[] = [...baseOrderedFields];
-      validList.splice(entry.validIndex, 0, entry.field);
+      validList.splice(entry.validIndex, 0, ...entry.fields);
       const validFindings = await checkRecordedBlocks([
         {
           key: "2026-07 Q3 Jul to Sep",
-          plain: singleClaimApprovedChapterPlain,
+          plain: chapterPlain,
           appearance: "approved",
           fields: validList.join("; "),
         },
       ]);
-      expect(validFindings, `valid reserved: ${entry.field}`).toEqual([]);
+      expect(validFindings, `valid reserved: ${label}`).toEqual([]);
 
       const wrongList: string[] = [...baseOrderedFields];
-      wrongList.splice(entry.wrongIndex, 0, entry.field);
+      wrongList.splice(entry.wrongIndex, 0, ...entry.fields);
       const wrongFindings = await checkRecordedBlocks([
         {
           key: "2026-07 Q3 Jul to Sep",
-          plain: singleClaimApprovedChapterPlain,
+          plain: chapterPlain,
           appearance: "approved",
           fields: wrongList.join("; "),
         },
       ]);
       expect(
         wrongFindings.map((finding) => finding.kind),
-        `misplaced reserved: ${entry.field}`,
+        `misplaced reserved: ${label}`,
       ).toContain("shape-provenance-order");
     }
 
