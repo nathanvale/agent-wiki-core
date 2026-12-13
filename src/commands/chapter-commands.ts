@@ -16,7 +16,10 @@ import {
 } from "../note-section/section.ts";
 import { briefRefreshFor } from "../relationship/brief-refresh.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
-import type { ChapterApplyCommandOptions } from "../relationship/chapter-apply/prepare.ts";
+import type {
+  ChapterApplyCommandOptions,
+  ChapterReopenStoreSeam,
+} from "../relationship/chapter-apply/prepare.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterReopenFor } from "../relationship/chapter-reopen.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
@@ -38,18 +41,16 @@ type ChapterMountOptions = {
   readonly calendars: Calendars;
   readonly commandOwnedSections?: readonly SectionHeading[];
   readonly weeklyLogApplyFileSeam?: WikiWriteSeam;
+  readonly chapterReopenStoreSeam?: ChapterReopenStoreSeam;
 };
 
-export function chapterCommandsFor<const Cli extends string>(input: {
-  readonly cli: Cli;
+export function chapterApplyOptionsFor(input: {
   readonly options: ChapterMountOptions;
   readonly ingestion: IngestionOption;
   readonly relationship: RelationshipSettings;
   readonly calendar: DeclaredCalendar;
-  readonly familyCheck: FamilyCheckCommandOptions;
-}) {
-  const { cli, options, ingestion, relationship, calendar, familyCheck } =
-    input;
+}): ChapterApplyCommandOptions {
+  const { options, ingestion, relationship, calendar } = input;
   const accessFor = (wikiRoot: string) =>
     createSectionAccessFor(
       {
@@ -60,7 +61,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       },
       wikiRoot,
     );
-  const applyOptions: ChapterApplyCommandOptions = {
+  return {
     environment: options.environment,
     sources: ingestion.sources,
     families: ingestion.families,
@@ -88,7 +89,29 @@ export function chapterCommandsFor<const Cli extends string>(input: {
               ]
             : [],
       ),
+    ...(options.chapterReopenStoreSeam === undefined
+      ? {}
+      : { reopenStoreSeam: options.chapterReopenStoreSeam }),
   };
+}
+
+export function chapterCommandsFor<const Cli extends string>(input: {
+  readonly cli: Cli;
+  readonly options: ChapterMountOptions;
+  readonly ingestion: IngestionOption;
+  readonly relationship: RelationshipSettings;
+  readonly calendar: DeclaredCalendar;
+  readonly familyCheck: FamilyCheckCommandOptions;
+}) {
+  const { cli, options, ingestion, relationship, calendar, familyCheck } =
+    input;
+  const applyOptions = chapterApplyOptionsFor({
+    options,
+    ingestion,
+    relationship,
+    calendar,
+  });
+  const accessFor = applyOptions.sectionAccessFor;
   const excludedSources: ReadonlySet<string> = new Set(
     [relationship.reflectionSource, ingestion.ownWordsSource].flatMap(
       (source) => (source === undefined ? [] : [source]),

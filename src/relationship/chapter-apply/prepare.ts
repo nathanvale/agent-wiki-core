@@ -16,6 +16,7 @@ import type {
   SurfaceFault,
 } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import type { closeReopenRequest } from "../../shared/item-store/reopen-requests.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import {
@@ -30,20 +31,17 @@ import { isHeaderFieldInvalidFinding } from "../draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
 import {
   type RelationshipPlanContext,
-  prepareRelationshipPlanContext,
   resolveRecordForPlan,
 } from "../plan-prepare.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import {
   auditDraftForApply,
   hasBlockingSealFindings,
-  prepareGeneratedBlocksPlan,
 } from "./generated/prepare.ts";
 import {
   type FormatFindingLine,
   type ViewFinding,
   buildMinuteOf,
-  hasDraftGeneratedBlock,
   sectionWithoutGeneratedBlocks,
   withGeneratedBlocksPlan,
 } from "./generated/rules.ts";
@@ -52,7 +50,13 @@ import { archetypeFieldMapOf } from "./read-back.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
-import { surfaceFaultOutcome, unchangedApplyOutcome } from "./settle.ts";
+import {
+  readPlanContextForApply,
+  planGeneratedForParsedDraft,
+  publishSectionPlan,
+  surfaceFaultOutcome,
+  unchangedApplyOutcome,
+} from "./settle.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -65,6 +69,10 @@ type StateHandle = Pick<
   ReturnType<typeof stateAddon>,
   "descriptor" | "transaction"
 >;
+
+export type ChapterReopenStoreSeam = {
+  readonly closeReopenRequest: typeof closeReopenRequest;
+};
 
 export type ChapterApplyCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -95,6 +103,7 @@ export type ChapterApplyCommandOptions = {
     missing: MatchedSectionEntries["missing"],
     options?: { readonly skipGeneratedBlockKeys?: ReadonlySet<BlockKey> },
   ) => readonly SealFindingView[];
+  readonly reopenStoreSeam?: ChapterReopenStoreSeam;
 };
 
 type ChapterApplyRefusalData =
@@ -168,7 +177,7 @@ export type PrepareApplyOutcome =
       readonly publication: PreparedSectionPublication;
     };
 
-function declaredFamilyHeaderKeys(
+export function declaredFamilyHeaderKeys(
   context: RelationshipPlanContext,
 ): ReadonlySet<string> | null {
   if (context.effectiveFamily === null) return null;
@@ -177,7 +186,7 @@ function declaredFamilyHeaderKeys(
   );
 }
 
-function approvedChapterSealFindings(
+export function approvedChapterSealFindings(
   section: SectionRead,
   options: ChapterApplyCommandOptions,
 ): readonly SealFindingView[] {
@@ -195,7 +204,9 @@ function approvedChapterSealFindings(
   );
 }
 
-function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
+export function auditRefusalText(
+  findings: DraftAuditAnswer["findings"],
+): string {
   const first = findings[0];
   const head = `Draft audit refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}`;
   const fallback =
@@ -235,16 +246,11 @@ function publishPlannedApply(
     findings,
     options,
   } = input;
-  const published = options.publishSection(context.access, {
-    base: context.section,
-    edit: editPlan.edit,
-    headerFields: editPlan.headerFields,
-    fields: editPlan.fields,
-    privacy: context.noteLevel,
-    commandIdentity: identity,
-    ...(editPlan.replaceBrokenSealKeys.length === 0
-      ? {}
-      : { replaceBrokenSealKeys: editPlan.replaceBrokenSealKeys }),
+  const published = publishSectionPlan({
+    identity,
+    context,
+    editPlan,
+    options,
   });
   if (published.kind === "refused") {
     return surfaceFaultOutcome(published.fault);
@@ -295,17 +301,12 @@ async function auditAndPlanApply(
       : draftSummaryFromHeader(parsedDraft.header);
   const declaredHeaderKeys = declaredFamilyHeaderKeys(context);
   const roundedNow = buildMinuteOf(context.now);
-  const canPlanGenerated =
-    parsedDraft.kind === "ok" &&
-    !hasDraftGeneratedBlock(parsedDraft.blocks, context.briefHeading);
-  const generatedPlan = canPlanGenerated
-    ? await prepareGeneratedBlocksPlan({
-        context,
-        draftBlocks: parsedDraft.blocks,
-        roundedNow,
-        options,
-      })
-    : null;
+  const generatedPlan = await planGeneratedForParsedDraft({
+    parsedDraft,
+    context,
+    roundedNow,
+    options,
+  });
   const draftLanded =
     parsedDraft.kind === "ok" &&
     generatedPlan !== null &&
@@ -344,7 +345,7 @@ async function auditAndPlanApply(
     if (audit.findings.length > 0) {
       return {
         kind: "refused",
-        message: auditRefusalMessage(audit.findings),
+        message: auditRefusalText(audit.findings),
         data: { findings: audit.findings },
       };
     }
@@ -352,7 +353,7 @@ async function auditAndPlanApply(
   if (parsedDraft.kind !== "ok" || generatedPlan === null) {
     return {
       kind: "refused",
-      message: auditRefusalMessage([]),
+      message: auditRefusalText([]),
       data: { findings: [] },
     };
   }
@@ -429,43 +430,19 @@ export async function prepareChapterApply(
   rawDraftPath: string,
   options: ChapterApplyCommandOptions,
 ): Promise<PrepareApplyOutcome> {
-  const prepared = await prepareRelationshipPlanContext({
+  const loaded = await readPlanContextForApply({
     cli,
     wikiRoot,
     rawRecordId,
-    draftMode: { kind: "audit-draft", draftPath: rawDraftPath },
-    environment: options.environment,
-    sources: options.sources,
-    families: options.families,
-    relationship: options.relationship,
-    calendar: options.calendar,
-    sectionAccessFor: options.sectionAccessFor,
-    readSection: options.readSection,
+    rawDraftPath,
+    options,
   });
-  switch (prepared.kind) {
-    case "erasure-pending":
-    case "below-floor":
-    case "precondition":
-      return prepared;
-    case "surface-fault":
-      return surfaceFaultOutcome(prepared.fault);
-    case "weekly-log-problem":
-      return {
-        kind: "precondition",
-        message:
-          "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running this command.",
-      };
-    case "ok":
-      return auditAndPlanApply({
-        identity,
-        wikiRoot,
-        context: prepared.context,
-        draftText: prepared.context.draftText ?? "",
-        options,
-      });
-    default: {
-      const unhandled: never = prepared;
-      return unhandled;
-    }
-  }
+  if (!loaded.ok) return loaded.outcome;
+  return auditAndPlanApply({
+    identity,
+    wikiRoot,
+    context: loaded.context,
+    draftText: loaded.context.draftText ?? "",
+    options,
+  });
 }

@@ -276,7 +276,7 @@ export function prepareCloseReopen(params: {
           writeFailed = true;
           return Promise.resolve();
         }
-        status = closed.value.kind;
+        status = closed.value.kind === "unchanged" ? "unchanged" : "dismissed";
         return Promise.resolve();
       },
       readBack: () => (writeFailed ? Promise.resolve(false) : checkClosed()),

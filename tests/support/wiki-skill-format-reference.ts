@@ -22,9 +22,16 @@ import {
   provenanceStemFieldKeys,
 } from "../../src/relationship/section/provenance/rules.ts";
 import {
+  formatProvenanceRevisionTail,
+  formatSummaryRevisionTail,
+  readChapterRevisionReasonLine,
+} from "../../src/relationship/section/revision/rules.ts";
+import {
   formatSummaryStem,
   parseSummaryLine,
 } from "../../src/relationship/section/summary-line/rules.ts";
+import { parseBlockSeal } from "../../src/shared/item-store/rules.ts";
+import { parseLocalDay } from "../../src/shared/local-day/rules.ts";
 import {
   parseChapterTitle,
   windowLabelForWindow,
@@ -196,6 +203,14 @@ function liveSummaryLineLabels(): readonly FormatReferenceLabel[] {
     );
   }
 
+  const revisedDay = parseLocalDay("2026-06-10");
+  expect(revisedDay).not.toBeNull();
+  const revisionTail =
+    revisedDay === null
+      ? ""
+      : formatSummaryRevisionTail({ revisedDate: revisedDay });
+  expect(revisionTail).toBe(" · revised 10 Jun 2026");
+
   const draftParts = draftStem.split(blockKeyMark);
   const oneGapParts = oneGapStem.split(blockKeyMark);
   const fourKindParts = fourKindStem.split(blockKeyMark);
@@ -209,6 +224,7 @@ function liveSummaryLineLabels(): readonly FormatReferenceLabel[] {
     (fourKindParts[2] ?? "").replace(/^2 /, "<N> "),
     "approved by <attribution>",
     "not yet approved",
+    revisionTail.trim().replace("10 Jun 2026", "<d Mon> <yyyy>"),
   ].map((span) => ({ scope: "format-reference", span }));
 }
 
@@ -358,73 +374,64 @@ function liveClaimEvidenceAndProvenanceLabels(): readonly FormatReferenceLabel[]
   );
   expect(emptyLogProvenance.faults).toEqual([]);
 
+  const revisedDay = parseLocalDay("2026-06-10");
+  const sampleSeal = parseBlockSeal(`v1:sha256:${"a".repeat(64)}`);
+  if (revisedDay === null || sampleSeal === null) {
+    throw new Error("Expected valid revision date and seal oracle.");
+  }
+  expect(
+    formatProvenanceRevisionTail({
+      revisedDate: revisedDay,
+      replacesSeal: sampleSeal,
+    }),
+  ).toBe(`revised 2026-06-10; replaces v1:sha256:${"a".repeat(64)}`);
+  expect(
+    readChapterRevisionReasonLine({
+      entry: { text: "Revised because: Late reflection arrived.", line: 3 },
+      isDraft: false,
+      isRevised: true,
+    }).kind,
+  ).toBe("present");
+
   return [
     ...provenanceStemFieldKeys.map((span) => ({
       scope: "provenance-fields" as const,
       span,
     })),
-    { scope: "provenance-fields", span: "claim evidence" },
-    { scope: "provenance-fields", span: "none" },
-    { scope: "provenance-fields", span: "<source>:<reference>" },
-    { scope: "provenance-fields", span: "chapter <yyyy-mm>" },
-    { scope: "provenance-fields", span: "log <row id>" },
-    { scope: "provenance-fields", span: "recalled ideas" },
-    { scope: "provenance-fields", span: "approved" },
+    ...[
+      "claim evidence",
+      "none",
+      "<source>:<reference>",
+      "chapter <yyyy-mm>",
+      "log <row id>",
+      "recalled ideas",
+      "approved",
+      "revised",
+      "replaces",
+    ].map((span) => ({ scope: "provenance-fields" as const, span })),
+    { scope: "format-reference", span: "Revised because: <reason>" },
   ];
 }
 
 export function liveFormatReferenceLabels(): readonly FormatReferenceLabel[] {
+  const staticSpans = [
+    `### ${relationshipSectionWords.briefHeading}`,
+    `### ${standingFactsHeading}`,
+    standingFactsHeader.join(" | "),
+    `### ${plansHeading}`,
+    plansHeader.join(" | "),
+    `### ${supersededFactsHeading}`,
+    supersededFactsHeader.join(" | "),
+    `${relationshipSectionWords.suggestedMomentPrefix}<moment title>`,
+    `${relationshipSectionWords.recalledIdeasPrefix}<book>: <idea> / <idea> / <idea>`,
+    `${relationshipSectionWords.provenancePrefix} <fields>`,
+    `${relationshipSectionWords.ownerConfirmed} <YYYY-MM-DD>`,
+    relationshipSectionWords.toneUnclear,
+  ].map((span) => ({ scope: "format-reference" as const, span }));
   return [
     ...liveChapterTitleLabels(),
     ...liveSummaryLineLabels(),
-    {
-      scope: "format-reference",
-      span: `### ${relationshipSectionWords.briefHeading}`,
-    },
-    {
-      scope: "format-reference",
-      span: `### ${standingFactsHeading}`,
-    },
-    {
-      scope: "format-reference",
-      span: standingFactsHeader.join(" | "),
-    },
-    {
-      scope: "format-reference",
-      span: `### ${plansHeading}`,
-    },
-    {
-      scope: "format-reference",
-      span: plansHeader.join(" | "),
-    },
-    {
-      scope: "format-reference",
-      span: `### ${supersededFactsHeading}`,
-    },
-    {
-      scope: "format-reference",
-      span: supersededFactsHeader.join(" | "),
-    },
-    {
-      scope: "format-reference",
-      span: `${relationshipSectionWords.suggestedMomentPrefix}<moment title>`,
-    },
-    {
-      scope: "format-reference",
-      span: `${relationshipSectionWords.recalledIdeasPrefix}<book>: <idea> / <idea> / <idea>`,
-    },
-    {
-      scope: "format-reference",
-      span: `${relationshipSectionWords.provenancePrefix} <fields>`,
-    },
-    {
-      scope: "format-reference",
-      span: `${relationshipSectionWords.ownerConfirmed} <YYYY-MM-DD>`,
-    },
-    {
-      scope: "format-reference",
-      span: relationshipSectionWords.toneUnclear,
-    },
+    ...staticSpans,
     ...liveMemoMarkLabels(),
     ...liveClaimEvidenceAndProvenanceLabels(),
   ];

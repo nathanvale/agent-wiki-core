@@ -10,6 +10,8 @@ import {
 import { dirname } from "node:path";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../../src/note-surface/obsidian.ts";
+import type { ChapterReopenStoreSeam } from "../../src/relationship/chapter-apply/prepare.ts";
+import { closeReopenRequest } from "../../src/shared/item-store/reopen-requests.ts";
 import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { forwardedSurface } from "../support/obsidian-note-surface.ts";
 import { fixtureWiki } from "./consumer.ts";
@@ -75,6 +77,18 @@ const weeklyLogApplyFileSeam =
     : crashAt === "after-rename"
       ? killedAfterRename
       : undefined;
+
+const chapterReopenStoreSeam: ChapterReopenStoreSeam | undefined =
+  crashAt === "after-revision-publish"
+    ? {
+        closeReopenRequest: (input) => {
+          if (input.mode?.kind === "revision") {
+            process.kill(process.pid, "SIGKILL");
+          }
+          return closeReopenRequest(input);
+        },
+      }
+    : undefined;
 
 const noteSurfaceFileSeam: WikiWriteSeam =
   crashAt === "after-temp-file"
@@ -176,6 +190,7 @@ if (import.meta.main) {
       : {}),
     noteSurface: crashingNoteSurface,
     ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
+    ...(chapterReopenStoreSeam === undefined ? {} : { chapterReopenStoreSeam }),
     stateHandle: (state) => ({
       descriptor: state.descriptor,
       report: state.report,

@@ -7,12 +7,17 @@ import type {
   SectionAccess,
   SectionRead,
 } from "../../note-surface/rules.ts";
+import { readSectionStoreState } from "../../shared/item-store/blocks.ts";
+import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
+import { readReopenRequest } from "../../shared/item-store/reopen-requests.ts";
 import { sealOfBlock } from "../../shared/section-seals.ts";
 import type { MatchedSectionEntries } from "../../shared/section-seals.ts";
 import type { ComposedArchetype } from "../archetypes/composed/rules.ts";
 import { archetypeFieldToFamilyField } from "../archetypes/table/rules.ts";
+import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import type { ChapterApplyCommandOptions } from "./prepare.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
+import type { ExpectedRevisionReadBack } from "./revision/rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
 
 export function archetypeFieldMapOf(
@@ -42,7 +47,20 @@ export type ChapterApplyReadBackPlan =
       readonly editPlan: ChapterApplySectionPlan;
       readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
     }
-  | { readonly kind: "repair"; readonly repairPlan: ChapterRepairSectionPlan };
+  | { readonly kind: "repair"; readonly repairPlan: ChapterRepairSectionPlan }
+  | {
+      readonly kind: "revise";
+      readonly selection: ItemStoreSelection;
+      readonly editPlan: ChapterApplySectionPlan;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+      readonly revision: ExpectedRevisionReadBack;
+    }
+  | {
+      readonly kind: "unchanged-revise";
+      readonly selection: ItemStoreSelection;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+      readonly revision: ExpectedRevisionReadBack;
+    };
 
 function headerWritesLanded(
   headerFields: Readonly<Record<string, unknown>>,
@@ -157,6 +175,92 @@ function verifyDraftBlocksSealed(
   );
 }
 
+function matchedRevisionSeal(
+  matched: MatchedSectionEntries | null,
+  revision: ExpectedRevisionReadBack,
+): string | null {
+  if (matched === null) return null;
+  const chapterMatch = matched.matched.find(
+    (pair) => pair.block.key === revision.blockKey,
+  );
+  if (
+    chapterMatch === undefined ||
+    chapterMatch.entry.plainText !== revision.expectedPlain ||
+    sealOfBlock(chapterMatch.block) !== chapterMatch.entry.seal ||
+    chapterMatch.entry.version !== revision.expectedInForceVersion
+  ) {
+    return null;
+  }
+  const parsed = parseChapterProvenance(chapterMatch.entry.fields, false);
+  if (
+    parsed.revision.kind !== "revised" ||
+    parsed.revision.replacesSeal !== revision.targetSeal
+  ) {
+    return null;
+  }
+  return chapterMatch.entry.seal;
+}
+
+function verifyStoredRevisionEntries(input: {
+  readonly selection: ItemStoreSelection;
+  readonly recordId: string;
+  readonly sectionHeading: string;
+  readonly expectedSeal: string;
+  readonly revision: ExpectedRevisionReadBack;
+}): boolean {
+  const { selection, recordId, sectionHeading, expectedSeal, revision } = input;
+  const stored = readSectionStoreState(selection, recordId, sectionHeading);
+  if (stored.kind !== "ok" || stored.value.pending !== null) return false;
+  const superseded = stored.value.entries.find(
+    (entry) =>
+      entry.blockKey === revision.blockKey &&
+      entry.version === revision.supersededVersion,
+  );
+  if (
+    superseded === undefined ||
+    superseded.seal !== revision.targetSeal ||
+    superseded.plainText === null ||
+    superseded.adapterKey !== null
+  ) {
+    return false;
+  }
+  const inForce = stored.value.entries.find(
+    (entry) =>
+      entry.blockKey === revision.blockKey &&
+      entry.version === revision.expectedInForceVersion,
+  );
+  return (
+    inForce !== undefined &&
+    inForce.state === "in-note" &&
+    inForce.seal === expectedSeal &&
+    inForce.plainText === revision.expectedPlain
+  );
+}
+
+function verifyRevisionInvariants(input: {
+  readonly matched: MatchedSectionEntries | null;
+  readonly selection: ItemStoreSelection;
+  readonly recordId: string;
+  readonly sectionHeading: string;
+  readonly revision: ExpectedRevisionReadBack;
+}): boolean {
+  const expectedSeal = matchedRevisionSeal(input.matched, input.revision);
+  if (expectedSeal === null) return false;
+  if (!verifyStoredRevisionEntries({ ...input, expectedSeal })) return false;
+  const requestOutcome = readReopenRequest({
+    selection: input.selection,
+    recordId: input.recordId,
+    chapterKey: input.revision.chapterKey,
+  });
+  return (
+    requestOutcome.kind === "ok" &&
+    requestOutcome.value !== null &&
+    requestOutcome.value.state === "closed" &&
+    requestOutcome.value.resolution.kind === "revised" &&
+    requestOutcome.value.targetSeal === input.revision.targetSeal
+  );
+}
+
 export async function verifyChapterApplyReadBack(
   access: SectionAccess,
   recordId: string,
@@ -208,6 +312,40 @@ export async function verifyChapterApplyReadBack(
           readBack.section,
           plan.preservedHandEditedKeys,
         ) && headerContractValid(access, readBack.section, headerContract)
+      );
+    case "revise":
+      return (
+        verifyDraftBlocksSealed(
+          matched,
+          plan.editPlan,
+          readBack.section,
+          plan.preservedHandEditedKeys,
+        ) &&
+        headerContractValid(access, readBack.section, headerContract) &&
+        verifyRevisionInvariants({
+          matched,
+          selection: plan.selection,
+          recordId,
+          sectionHeading: options.relationship.sectionHeading,
+          revision: plan.revision,
+        })
+      );
+    case "unchanged-revise":
+      return (
+        verifyDraftBlocksSealed(
+          matched,
+          null,
+          readBack.section,
+          plan.preservedHandEditedKeys,
+        ) &&
+        headerContractValid(access, readBack.section, headerContract) &&
+        verifyRevisionInvariants({
+          matched,
+          selection: plan.selection,
+          recordId,
+          sectionHeading: options.relationship.sectionHeading,
+          revision: plan.revision,
+        })
       );
     default: {
       const unhandled: never = plan;
