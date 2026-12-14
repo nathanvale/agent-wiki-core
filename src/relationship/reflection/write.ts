@@ -73,12 +73,18 @@ function checkedCaptureBatch(
     input.reflectionSource,
     input.captureId,
   );
-  if (
-    existing.kind === "ok" &&
-    existing.value.kind === "ready" &&
-    existing.value.existingOccurred !== null
-  ) {
-    return { kind: "existing" };
+  if (existing.kind === "ok" && existing.value.kind === "ready") {
+    switch (existing.value.existingItem.kind) {
+      case "dated":
+      case "undated":
+        return { kind: "existing" };
+      case "none":
+        break;
+      default: {
+        const unhandled: never = existing.value.existingItem;
+        return unhandled;
+      }
+    }
   }
   const prepared = prepareCaptureInOpenStore({
     openedStore: store,

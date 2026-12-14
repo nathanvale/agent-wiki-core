@@ -360,11 +360,16 @@ export function storeBatchRetractions(
   return { retracted, retractionsUnchanged };
 }
 
+type ExistingCaptureItem =
+  | { readonly kind: "none" }
+  | { readonly kind: "dated"; readonly occurred: string }
+  | { readonly kind: "undated" };
+
 export type OpenStoreCaptureContext =
   | {
       readonly kind: "ready";
       readonly storeEpoch: StoreEpoch;
-      readonly existingOccurred: string | null;
+      readonly existingItem: ExistingCaptureItem;
     }
   | {
       readonly kind: "retracted";
@@ -393,9 +398,15 @@ export function readCaptureContextInStore(
       "SELECT occurred FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
     )
     .get(source, itemId);
+  const existingItem: ExistingCaptureItem =
+    existing === null
+      ? { kind: "none" }
+      : existing.occurred === null
+        ? { kind: "undated" }
+        : { kind: "dated", occurred: existing.occurred };
   return {
     kind: "ready",
     storeEpoch,
-    existingOccurred: existing?.occurred ?? null,
+    existingItem,
   };
 }

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { originKey } from "agent-wiki-core/ingestion";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
+import { rescueCaptureIdFor } from "../src/relationship/reflection/rules.ts";
+import { writeCaptureItem } from "../src/relationship/reflection/write.ts";
 import { readStoredItemSnapshots } from "../src/shared/item-store/read-items.ts";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import type { LocalDay } from "../src/shared/local-day/rules.ts";
@@ -15,6 +17,7 @@ import {
   ingestionWiki,
   newStateHome,
   personNote,
+  planArguments,
   pushArguments,
   storeSelectionIn,
   storedIn,
@@ -271,5 +274,155 @@ describe("S2: snooze/completion revisions, subject move A->B, kind change, erasu
     const afterErase = storedIn(stateHome);
     expect(afterErase.revisions).toEqual([]);
     expect(afterErase.items).toEqual([]);
+  });
+
+  test("undated -> dated kind change inside a covered window keeps plan wouldBeLate=0 matching readItemStore late=false while a first-dated arrival in that window is late", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: undatedDeclarations.sources,
+      ingestionKinds: undatedDeclarations.kinds,
+    });
+
+    const firstPush = await cli.inProcess(
+      pushArguments(
+        wiki,
+        remindersBatch([
+          {
+            id: "undated-then-dated",
+            kind: "followup",
+            record: "person_ada_example",
+            locator: "reminders:undated-then-dated",
+          },
+        ]),
+      ),
+    );
+    expect(firstPush).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const datedBatch = remindersBatch([
+      {
+        id: "undated-then-dated",
+        kind: "interaction",
+        record: "person_ada_example",
+        locator: "reminders:undated-then-dated",
+        occurred: "2026-11-03T10:00:00Z",
+      },
+    ]);
+    const secondPush = await cli.inProcess(pushArguments(wiki, datedBatch));
+    expect(secondPush).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const stored = storedIn(stateHome);
+    const revisedItem = stored.items.find(
+      (item) => item.id === "undated-then-dated",
+    );
+    expect(revisedItem?.late).toBe(false);
+
+    const planned = await cli.inProcess(planArguments(wiki, datedBatch));
+    expect(planned).toMatchObject({ kind: "envelope", exitCode: 0 });
+    if (planned.kind !== "envelope") return;
+    expect(planned.envelope.result.data).toMatchObject({
+      wouldRefuse: false,
+      unchanged: 1,
+      wouldBeLate: 0,
+    });
+
+    const lateControlBatch = remindersBatch([
+      {
+        id: "first-dated-late",
+        kind: "interaction",
+        record: "person_ada_example",
+        locator: "reminders:first-dated-late",
+        occurred: "2026-11-04T10:00:00Z",
+      },
+    ]);
+    const plannedControl = await cli.inProcess(
+      planArguments(wiki, lateControlBatch),
+    );
+    expect(plannedControl).toMatchObject({ kind: "envelope", exitCode: 0 });
+    if (plannedControl.kind !== "envelope") return;
+    expect(plannedControl.envelope.result.data).toMatchObject({
+      wouldAdd: 1,
+      wouldBeLate: 1,
+    });
+  });
+
+  test("writeCaptureItem recognizes an existing undated item as existing while writing a new capture ID", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const existingCaptureId = rescueCaptureIdFor({
+      recordId: "person_ada_example",
+      heading: "Notes",
+      keptLines: ["Keep existing undated line."],
+    });
+    const freshCaptureId = rescueCaptureIdFor({
+      recordId: "person_ada_example",
+      heading: "Notes",
+      keptLines: ["Write a fresh capture line."],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: undatedDeclarations.sources,
+      ingestionKinds: undatedDeclarations.kinds,
+    });
+
+    const seeded = await cli.inProcess(
+      pushArguments(wiki, {
+        version: 1,
+        source: "reflection",
+        window: {
+          from: "2026-11-01T00:00:00Z",
+          through: "2026-11-08T00:00:00Z",
+        },
+        records: ["person_ada_example"],
+        items: [
+          {
+            id: existingCaptureId,
+            kind: "followup",
+            record: "person_ada_example",
+            locator: `reflection:${existingCaptureId}`,
+          },
+        ],
+      }),
+    );
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const selection = storeSelectionIn(stateHome, firstStoreId);
+    const onUndated = writeCaptureItem({
+      selection,
+      declarations: undatedDeclarations,
+      reflectionSource: "reflection",
+      reflectionKind: "own-words",
+      recordId: "person_ada_example",
+      captureId: existingCaptureId,
+      locator: `reflection:${existingCaptureId}`,
+      text: "Keep existing undated line.",
+      nowIso: "2026-11-05T10:00:00Z",
+      operationId: "op-undated-existing",
+    });
+    expect(onUndated).toEqual({ kind: "existing" });
+
+    const onFresh = writeCaptureItem({
+      selection,
+      declarations: undatedDeclarations,
+      reflectionSource: "reflection",
+      reflectionKind: "own-words",
+      recordId: "person_ada_example",
+      captureId: freshCaptureId,
+      locator: `reflection:${freshCaptureId}`,
+      text: "Write a fresh capture line.",
+      nowIso: "2026-11-05T10:00:00Z",
+      operationId: "op-fresh-capture",
+    });
+    expect(onFresh.kind).toBe("written");
+
+    const stored = storedIn(stateHome);
+    const preserved = stored.items.find(
+      (item) => item.id === existingCaptureId,
+    );
+    expect(preserved?.eventTime).toEqual({ kind: "undated" });
+    expect(preserved?.revisionCount).toBe(1);
   });
 });

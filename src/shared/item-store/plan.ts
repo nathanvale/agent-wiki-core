@@ -111,19 +111,23 @@ function emptyStorePlan(
 
 function firstRevisionsByKeyOf(
   revisions: ItemStoreContents["revisions"],
-): ReadonlyMap<string, FirstArrivalSubject> {
-  const byKey = new Map<string, FirstArrivalSubject>();
+): ReadonlyMap<string, FirstArrivalSubject | null> {
+  const byKey = new Map<string, FirstArrivalSubject | null>();
   for (const revision of revisions) {
     const key = itemKeyOf(revision.source, revision.id);
     if (byKey.has(key)) continue;
-    if (revision.eventTime.kind !== "dated") continue;
-    byKey.set(key, {
-      source: revision.source,
-      subject: revision.subject,
-      occurredMilliseconds: revision.eventTime.occurredMilliseconds,
-      arrivedMilliseconds: instantMilliseconds(revision.arrivedAt),
-      operationId: revision.operationId,
-    });
+    byKey.set(
+      key,
+      revision.eventTime.kind === "dated"
+        ? {
+            source: revision.source,
+            subject: revision.subject,
+            occurredMilliseconds: revision.eventTime.occurredMilliseconds,
+            arrivedMilliseconds: instantMilliseconds(revision.arrivedAt),
+            operationId: revision.operationId,
+          }
+        : null,
+    );
   }
   return byKey;
 }
@@ -211,9 +215,9 @@ function countPlannedItems(input: {
     }
     if (current === itemFingerprint(item)) unchanged += 1;
     else wouldRevise += 1;
-    const first = firstRevisionByKey.get(key);
+    const first = firstRevisionByKey.get(key) ?? null;
     if (
-      first !== undefined &&
+      first !== null &&
       arrivedLate({
         first,
         coverage: snapshot.coverage,

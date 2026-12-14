@@ -9,6 +9,7 @@ import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import type { LocalDay } from "../src/shared/local-day/rules.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
+  eraseRecordOk,
   firstErasureRequestId,
   pushBatchOk,
 } from "./support/ingestion-erasure.ts";
@@ -158,6 +159,49 @@ describe("S2: Store Format Version 9 upgrades, rollback, and CHECK constraints",
     ]);
   });
 
+  test("erasure prepare and completion on format-seven-store upgrades to Format 9 and removes targeted record rows", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const storePath = copyFixtureStore(stateHome, formatSevenFixtureFile);
+    expect(readPragmaUserVersion(storePath)).toBe(7);
+
+    await eraseRecordOk(
+      stateHome,
+      wiki,
+      firstErasureRequestId,
+      "person_ada_example",
+    );
+
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
+    const after = storedIn(stateHome);
+    expect(after.formatVersion).toBe(expectedStoreFormatVersion);
+    expect(Number(after.storeEpoch)).toBe(1);
+    expect(after.revisions).toEqual([]);
+    expect(after.retractions).toEqual([]);
+    expect(after.items).toEqual([]);
+  });
+
+  test("erasure prepare and completion on format-eight-store upgrades to Format 9 and removes targeted record rows while keeping unrelated party row", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const storePath = copyFixtureStore(stateHome, formatEightFixtureFile);
+    expect(readPragmaUserVersion(storePath)).toBe(8);
+
+    await eraseRecordOk(
+      stateHome,
+      wiki,
+      firstErasureRequestId,
+      "person_ada_example",
+    );
+
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
+    const after = storedIn(stateHome);
+    expect(after.formatVersion).toBe(expectedStoreFormatVersion);
+    expect(Number(after.storeEpoch)).toBe(1);
+    expect(after.retractions).toEqual([]);
+    expect(after.items.map((item) => item.id)).toEqual(["format-8-party-1"]);
+  });
+
   test("mid-step-9 failure rolls back atomically leaving Format 8 intact and zero revisions_v9 table via direct bun:sqlite read", async () => {
     const rollbackHome = newStateHome();
     const wiki = ingestionWiki();
@@ -180,6 +224,11 @@ describe("S2: Store Format Version 9 upgrades, rollback, and CHECK constraints",
       pushArguments(wiki, chatBatch([chatItem("rollback-mid-step")])),
     );
     expect(failedMidStep).toMatchObject({ kind: "envelope", exitCode: 3 });
+    if (failedMidStep.kind === "envelope") {
+      expect(failedMidStep.envelope.message).toContain(
+        "SQLITE_CONSTRAINT_CHECK",
+      );
+    }
 
     const verifyDb = new Database(rollbackPath, { readonly: true });
     try {

@@ -52,25 +52,31 @@ function snapshotsFromRevisions(
   for (const revision of revisions) {
     const key = itemKeyOf(revision.source, revision.id);
     const count = (byKey.get(key)?.count ?? 0) + 1;
-    const {
-      fingerprint: unusedFingerprint,
-      operationId: unusedOperationId,
-      ...fields
-    } = revision;
-    void unusedFingerprint;
-    void unusedOperationId;
-    byKey.set(key, {
-      count,
-      latest: {
-        ...fields,
-        eligibility: itemEligibleStateOf(
-          revision.source,
-          revision.id,
-          retractedKeys,
-        ),
-        revisionCount: count,
-      },
-    });
+    const latest: StoredItemSnapshot = {
+      arrival: revision.arrival,
+      source: revision.source,
+      id: revision.id,
+      kind: revision.kind,
+      subject: revision.subject,
+      locator: revision.locator,
+      eventTime: revision.eventTime,
+      createdAt: revision.createdAt,
+      due: revision.due,
+      completion: revision.completion,
+      originKey: revision.originKey,
+      channel: revision.channel,
+      text: revision.text,
+      refersTo: revision.refersTo,
+      consent: revision.consent,
+      arrivedAt: revision.arrivedAt,
+      eligibility: itemEligibleStateOf(
+        revision.source,
+        revision.id,
+        retractedKeys,
+      ),
+      revisionCount: count,
+    };
+    byKey.set(key, { count, latest });
   }
   return [...byKey.values()].map((entry) => entry.latest);
 }

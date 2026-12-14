@@ -62,12 +62,11 @@ function isInstantPath(path: Path): boolean {
     return second === "from" || second === "through";
   if (path.length === 3 && first === "items")
     return third === "occurred" || third === "createdAt";
-  return (
-    path.length === 4 &&
-    first === "items" &&
-    (third === "due" || third === "completion") &&
-    fourth === "at"
-  );
+  if (path.length === 4 && first === "items") {
+    if (third === "due") return fourth === "at" || fourth === "day";
+    if (third === "completion") return fourth === "at";
+  }
+  return false;
 }
 
 function structuralKind(issue: Issue, path: Path): BatchFindingKind {

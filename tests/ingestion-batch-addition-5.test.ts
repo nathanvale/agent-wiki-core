@@ -185,7 +185,7 @@ describe("S1: Addition 5 checkBatch rules, valid state batches, and single-condi
     expect(checked.findings[0]?.id).toBe("undated-party-1");
   });
 
-  test("malformed createdAt, due.at, completion.at emit instant; malformed due.day and unknown keys emit shape and unknown-key", () => {
+  test("malformed createdAt, due.at, due.day, completion.at emit instant; unknown keys and bad originKey emit unknown-key and shape", () => {
     const cases: readonly [
       string,
       Readonly<Record<string, unknown>>,
@@ -215,7 +215,7 @@ describe("S1: Addition 5 checkBatch rules, valid state batches, and single-condi
         undatedFollowupItem("bad-due-day", {
           due: { kind: "day", day: "2026-02-30" },
         }),
-        ["items.0.due.day shape"],
+        ["items.0.due.day instant"],
       ],
       [
         "extra key on completion open",

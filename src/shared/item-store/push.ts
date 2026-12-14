@@ -476,12 +476,15 @@ export function readOpenStoreCaptureContext(
   source: string,
   itemId: string,
 ): BatchWriteOutcome<OpenStoreCaptureContext> {
-  return store.read((database, formatVersion, floorEpoch) => {
-    if (database === null) {
-      return { kind: "ready", storeEpoch: floorEpoch, existingOccurred: null };
-    }
-    return readCaptureContextInStore(database, formatVersion, source, itemId);
-  });
+  return store.read((database, formatVersion, floorEpoch) =>
+    database === null
+      ? {
+          kind: "ready",
+          storeEpoch: floorEpoch,
+          existingItem: { kind: "none" },
+        }
+      : readCaptureContextInStore(database, formatVersion, source, itemId),
+  );
 }
 
 export function writeBatchToOpenItemStore(
