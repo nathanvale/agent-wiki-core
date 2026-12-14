@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-wiki-core:note-edit-file:version-1",
+  "type": "object",
+  "properties": {
+    "headerWrites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["name", "value"],
+        "additionalProperties": false
+      }
+    },
+    "sectionLineEdits": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "append"
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "string",
+                "minLength": 1
+              },
+              "createIfMissing": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": ["kind", "section", "line"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "replace"
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "matchLine": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nextLine": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["kind", "section", "matchLine", "nextLine"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "remove"
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "matchLine": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["kind", "section", "matchLine"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

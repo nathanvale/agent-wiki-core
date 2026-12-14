@@ -253,9 +253,11 @@ export const extraPatternRuleSamples: readonly PatternSampleCase[] = [
       "Run `note-name plan` to preview renames.",
       "Use `wiki check --wiki .` before pushing.",
       "Run `ingestion-batch plan` first.",
+      "Run `note edit bogus` to fail.",
     ],
     mustAllow: [
       "Run `note check` and `family check`.",
+      "Run `note edit plan --wiki .` to preview edits.",
       "Run `bun check` or `git status`.",
       "```bash\nnote-name plan\n```",
     ],

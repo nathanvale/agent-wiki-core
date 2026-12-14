@@ -425,10 +425,35 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/GitHub.*first 1,000 files/i);
 });
 
+function sectionLinesUnderHeading(
+  markdown: string,
+  headingLine: string,
+): string[] {
+  const lines = markdown.split("\n");
+  const startIndex = lines.findIndex((line) => line.trim() === headingLine);
+  if (startIndex === -1) {
+    throw new Error(`Missing heading ${headingLine}`);
+  }
+  const levelMatch = /^(#+)\s/.exec(headingLine);
+  const headingLevel = levelMatch?.[1]?.length ?? 2;
+  const rest = lines.slice(startIndex + 1);
+  const nextHeadingIndex = rest.findIndex((line) => {
+    const match = /^(#+)\s/.exec(line);
+    return match !== null && (match[1]?.length ?? 0) <= headingLevel;
+  });
+  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
+}
+
 test("worked examples in notes-and-families declare and use no research tag", () => {
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
-  const jsonBlocks = [...reference.matchAll(/```json\n([\s\S]*?)\n```/g)].map(
-    (match) => match[1] ?? "",
+  const workedExampleSections = [
+    "### Variant worked example",
+    "## Worked example",
+  ].map((heading) => sectionLinesUnderHeading(reference, heading).join("\n"));
+  const jsonBlocks = workedExampleSections.flatMap((section) =>
+    [...section.matchAll(/```json\n([\s\S]*?)\n```/g)].map(
+      (match) => match[1] ?? "",
+    ),
   );
   const discoveryTagLists: (readonly string[])[] = [];
   for (const block of jsonBlocks) {

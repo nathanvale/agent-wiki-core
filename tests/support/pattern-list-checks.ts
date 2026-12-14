@@ -262,6 +262,23 @@ function buildRouteVocabulary(commandRoutes: ReadonlySet<string>): {
 
 const nonCommandDocPhrases = new Set<string>(["evidence basis"]);
 
+function matchesDeclaredRoute(
+  tokens: readonly string[],
+  commandRoutes: ReadonlySet<string>,
+): boolean {
+  let prefixLength = 0;
+  for (const token of tokens) {
+    if (!lowercaseWordPattern.test(token)) break;
+    prefixLength += 1;
+  }
+  for (let length = prefixLength; length >= 2; length -= 1) {
+    if (commandRoutes.has(tokens.slice(0, length).join(" "))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isUnknownDocCommandSpan(
   span: string,
   vocabulary: {
@@ -270,7 +287,8 @@ function isUnknownDocCommandSpan(
   },
   commandRoutes: ReadonlySet<string>,
 ): boolean {
-  const [first, second] = span.trim().split(/\s+/);
+  const tokens = span.trim().split(/\s+/);
+  const [first, second] = tokens;
   if (first === undefined || second === undefined) return false;
   if (!lowercaseWordPattern.test(first) || !lowercaseWordPattern.test(second)) {
     return false;
@@ -280,7 +298,7 @@ function isUnknownDocCommandSpan(
   if (!vocabulary.subjects.has(first) && !vocabulary.verbs.has(second)) {
     return false;
   }
-  return !commandRoutes.has(`${first} ${second}`);
+  return !matchesDeclaredRoute(tokens, commandRoutes);
 }
 
 export function findUnknownDocCommandLines(

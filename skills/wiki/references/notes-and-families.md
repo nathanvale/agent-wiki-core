@@ -14,6 +14,55 @@ Run `note create --wiki <root> --family <name> [--variant <name>] --title <text>
 
 Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
 
+## Editing an existing note
+
+Use the two-step plan and apply flow to change header fields or unsealed section lines on a filed note without editing the Markdown file directly:
+
+1. Run `note edit example` to print a valid `--edit-file` JSON document together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
+2. Write the intended `headerWrites` and/or `sectionLineEdits` to a UTF-8 JSON file, then run `note edit plan --wiki <root> --note <path> --edit-file <file>` (or pass `--record <record_id>` instead of `--note <path>`). `--note` and `--record` are mutually exclusive: use `--note` for any filed note addressed by wiki-relative path, or `--record` when addressing a note by its `record_id`. `note edit plan` writes nothing and returns `baseFingerprint`, `afterFingerprint`, and the planned changes.
+3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections.
+
+Worked `--edit-file` JSON example (showing `headerWrites` plus `append` omitting `createIfMissing`, `append` with `createIfMissing: false`, `replace`, and `remove`):
+
+```json
+{
+  "headerWrites": [
+    {
+      "name": "status",
+      "value": "active"
+    },
+    {
+      "name": "serves",
+      "value": "Operations"
+    }
+  ],
+  "sectionLineEdits": [
+    {
+      "kind": "append",
+      "section": "Overview",
+      "line": "- Order cedar siding panels."
+    },
+    {
+      "kind": "append",
+      "section": "Notes",
+      "line": "- Timber delivery confirmed for Friday.",
+      "createIfMissing": false
+    },
+    {
+      "kind": "replace",
+      "section": "Overview",
+      "matchLine": "- Timber delivery tentative.",
+      "nextLine": "- Timber delivery booked for Friday."
+    },
+    {
+      "kind": "remove",
+      "section": "Overview",
+      "matchLine": "- Check spare latch inventory."
+    }
+  ]
+}
+```
+
 ## Base fields
 
 Every family template carries five base fields in order:
@@ -104,7 +153,7 @@ Given a generic `event` family with two variants in `family-table.json`:
 }
 ```
 
-A valid filed record at `wiki/events/Spring Workshop.md` (following `templates/event-workshop.md`, with `Goal` before the variant heading `Materials` and `Follow-up` after it):
+A valid filed record at `wiki/events/spring-workshop.md` (following `templates/event-workshop.md`, with `Goal` before the variant heading `Materials` and `Follow-up` after it):
 
 ```markdown
 ---
@@ -182,7 +231,7 @@ Given a generic `project` family in `family-table.json`:
 }
 ```
 
-A valid filed record at `wiki/projects/Garden Shed.md`:
+A valid filed record at `wiki/projects/garden-shed.md`:
 
 ```markdown
 ---

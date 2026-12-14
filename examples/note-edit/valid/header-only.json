@@ -1,0 +1,28 @@
+{
+  "headerWrites": [
+    {
+      "name": "status",
+      "value": "active"
+    },
+    {
+      "name": "serves",
+      "value": "Operations"
+    },
+    {
+      "name": "area",
+      "value": true
+    },
+    {
+      "name": "active_project_limit",
+      "value": 3
+    },
+    {
+      "name": "aliases",
+      "value": ["Yard Shed", "Tool Shed"]
+    },
+    {
+      "name": "updated",
+      "value": null
+    }
+  ]
+}
