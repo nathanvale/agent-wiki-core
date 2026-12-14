@@ -56,31 +56,62 @@ export function readBoundedUtf8File(
   return { ok: true, text };
 }
 
-export function readDraftUtf8File(
-  rawDraftPath: string,
-  limitBytes: number,
-  options?: { readonly rejectBom?: true },
-):
+export const noteEditFileLimitBytes = 256 * 1024;
+
+type BoundedInputFileRequest = {
+  readonly rawPath: string;
+  readonly flagName: string;
+  readonly label: string;
+  readonly limitBytes: number;
+  readonly rejectBom?: true;
+};
+
+type BoundedInputFileRead =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly message: string } {
-  const trimmed = rawDraftPath.trim();
-  const repair = `Repair: pass --draft one regular UTF-8 file of at most ${String(limitBytes)} bytes.`;
+  | { readonly ok: false; readonly message: string };
+
+export function readBoundedInputUtf8File(
+  request: BoundedInputFileRequest,
+): BoundedInputFileRead {
+  const trimmed = request.rawPath.trim();
+  const repair = `Repair: pass ${request.flagName} one regular UTF-8 file of at most ${String(request.limitBytes)} bytes.`;
+  const capitalizedLabel =
+    request.label.length > 0
+      ? `${request.label.slice(0, 1).toUpperCase()}${request.label.slice(1)}`
+      : "File";
   if (trimmed === "") {
-    return { ok: false, message: `Draft path cannot be blank. ${repair}` };
+    return {
+      ok: false,
+      message: `${capitalizedLabel} path cannot be blank. ${repair}`,
+    };
   }
   const absolute = resolve(trimmed);
   const read = readBoundedUtf8File(
     dirname(absolute),
     basename(absolute),
-    limitBytes,
-    options,
+    request.limitBytes,
+    request.rejectBom === true ? { rejectBom: true } : undefined,
   );
   if (!read.ok) {
     const message =
       read.reason === "utf8-bom"
-        ? "The draft file starts with a UTF-8 BOM. Repair: save the draft file as UTF-8 without a BOM and run the command again."
-        : `The draft file cannot be read (${read.reason}). ${repair}`;
+        ? `The ${request.label} file starts with a UTF-8 BOM. Repair: save the ${request.label} file as UTF-8 without a BOM and run the command again.`
+        : `The ${request.label} file cannot be read (${read.reason}). ${repair}`;
     return { ok: false, message };
   }
   return { ok: true, text: read.text };
+}
+
+export function readDraftUtf8File(
+  rawDraftPath: string,
+  limitBytes: number,
+  options?: { readonly rejectBom?: true },
+): BoundedInputFileRead {
+  return readBoundedInputUtf8File({
+    rawPath: rawDraftPath,
+    flagName: "--draft",
+    label: "draft",
+    limitBytes,
+    ...(options?.rejectBom === true ? { rejectBom: true } : {}),
+  });
 }

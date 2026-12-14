@@ -124,6 +124,7 @@ async function scopeSummaryOf(
     case "brief-refresh":
       return namedResourceSummary(resources, "wiki");
     case "note":
+    case "note-edit":
       return namedResourceSummary(resources, "note");
     case "other":
       return otherScopeSummary(resources);

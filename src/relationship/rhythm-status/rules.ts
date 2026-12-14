@@ -102,6 +102,8 @@ const stateReportLines = {
     "A brief refresh never finished; run the same brief refresh again.",
   note: (title) =>
     `A note write for ${title ?? "a record"} never finished; check the note by hand.`,
+  "note-edit": (title) =>
+    `A note edit for ${title ?? "a record"} never finished; run note edit apply again with the same --edit-file and fingerprints.`,
   other: () => "A change never finished; run state report for its next step.",
   "state-unreadable": () =>
     "The tool's state cannot be read; run state report for the repair.",

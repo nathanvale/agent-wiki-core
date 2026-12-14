@@ -322,6 +322,7 @@ if (import.meta.main) {
       : {}),
     ...(familyClock === undefined ? {} : { familyClock }),
     ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
+    stateOnly: process.env["FIXTURE_WIKI_STATE_ONLY"] === "on",
     ...(ingestionFamilies === undefined ? {} : { ingestionFamilies }),
     ...(ingestionSources === undefined ? {} : { ingestionSources }),
     ...(ingestionClock === undefined ? {} : { ingestionClock }),

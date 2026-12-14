@@ -19,6 +19,7 @@ import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
+import { noteEditApplyFor, noteEditPlanFor } from "../note/edit.ts";
 import { noteFileFor } from "../note/file.ts";
 import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
 import type {
@@ -63,6 +64,7 @@ export type WikiCoreOptions = NoteCheckOptions &
     readonly state?: WikiStateHandle;
     readonly noteCreateFileSeam?: WikiWriteSeam;
     readonly noteFileFileSeam?: WikiWriteSeam;
+    readonly noteEditFileSeam?: WikiWriteSeam;
     readonly weeklyLogApplyFileSeam?: WikiWriteSeam;
     readonly ingestion?: IngestionOption;
     readonly relationship?: RelationshipSettings;
@@ -285,6 +287,23 @@ function noteWriteCommandsFor<const Cli extends string>(
       ...(options.noteFileFileSeam === undefined
         ? {}
         : { fileSeam: options.noteFileFileSeam }),
+    }),
+    noteEditPlanFor(cli, {
+      noteSurface: options.noteSurface,
+      ...(options.commandOwnedSections === undefined
+        ? {}
+        : { commandOwnedSections: options.commandOwnedSections }),
+    }),
+    noteEditApplyFor(cli, {
+      state,
+      noteSurface: options.noteSurface,
+      environment: options.environment,
+      ...(options.commandOwnedSections === undefined
+        ? {}
+        : { commandOwnedSections: options.commandOwnedSections }),
+      ...(options.noteEditFileSeam === undefined
+        ? {}
+        : { fileSeam: options.noteEditFileSeam }),
     }),
   ] as const;
 }

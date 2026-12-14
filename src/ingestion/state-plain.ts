@@ -52,6 +52,7 @@ function unfinishedTargetLabel(
     case "brief-refresh":
       return resourceOrFallbackLabel(kind, path, "unknown wiki");
     case "note":
+    case "note-edit":
       return resourceOrFallbackLabel(kind, path, "unknown note");
     case "other":
       return store !== null
@@ -156,6 +157,7 @@ const laterKinds: readonly UnfinishedCommandKind[] = [
   "weekly-log-apply",
   "brief-refresh",
   "note",
+  "note-edit",
   "other",
 ];
 
