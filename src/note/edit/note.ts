@@ -35,7 +35,11 @@ import {
   parseNoteFingerprint,
   planNoteEdit,
 } from "./rules.ts";
-import type { NoteEditPlanOutcome, NoteFingerprint } from "./rules.ts";
+import type {
+  NoteEditChanges,
+  NoteEditPlanOutcome,
+  NoteFingerprint,
+} from "./rules.ts";
 
 const noteEditTargetLimitBytes = 4 * 1024 * 1024;
 const familyTableLimitBytes = 4 * 1024 * 1024;
@@ -430,20 +434,11 @@ function readOptionalArchetypeTableText(input: {
   }
 }
 
-export function readPlannedNoteEdit(input: {
-  readonly wikiRoot: string;
-  readonly target: ResolvedNoteEditNote;
-  readonly rawEditFile: string;
-  readonly commandOwnedSections: readonly SectionHeading[];
-  readonly route: NoteEditRoute;
-}): ResolveOutcome<Exclude<NoteEditPlanOutcome, { readonly kind: "refused" }>> {
-  const archetypeText = readOptionalArchetypeTableText({
-    wikiRoot: input.wikiRoot,
-    route: input.route,
-  });
-  if (!archetypeText.ok) return archetypeText;
+export function readNoteEditFileChanges(
+  rawEditFile: string,
+): ResolveOutcome<NoteEditChanges> {
   const editFile = readBoundedInputUtf8File({
-    rawPath: input.rawEditFile,
+    rawPath: rawEditFile,
     flagName: "--edit-file",
     label: "note edit",
     limitBytes: noteEditFileLimitBytes,
@@ -452,6 +447,21 @@ export function readPlannedNoteEdit(input: {
   if (!editFile.ok) return editFile;
   const parsedChanges = parseNoteEditFileText(editFile.text);
   if (!parsedChanges.ok) return parsedChanges;
+  return { ok: true, value: parsedChanges.changes };
+}
+
+export function planResolvedNoteEdit(input: {
+  readonly wikiRoot: string;
+  readonly target: ResolvedNoteEditNote;
+  readonly changes: NoteEditChanges;
+  readonly commandOwnedSections: readonly SectionHeading[];
+  readonly route: NoteEditRoute;
+}): ResolveOutcome<Exclude<NoteEditPlanOutcome, { readonly kind: "refused" }>> {
+  const archetypeText = readOptionalArchetypeTableText({
+    wikiRoot: input.wikiRoot,
+    route: input.route,
+  });
+  if (!archetypeText.ok) return archetypeText;
   const planned = planNoteEdit({
     notePath: input.target.notePath,
     noteBytes: input.target.noteBytes,
@@ -460,10 +470,28 @@ export function readPlannedNoteEdit(input: {
       ? {}
       : { archetypeTableText: archetypeText.value }),
     commandOwnedSections: input.commandOwnedSections,
-    changes: parsedChanges.changes,
+    changes: input.changes,
   });
   if (planned.kind === "refused") {
     return { ok: false, message: planned.message };
   }
   return { ok: true, value: planned };
+}
+
+export function readPlannedNoteEdit(input: {
+  readonly wikiRoot: string;
+  readonly target: ResolvedNoteEditNote;
+  readonly rawEditFile: string;
+  readonly commandOwnedSections: readonly SectionHeading[];
+  readonly route: NoteEditRoute;
+}): ResolveOutcome<Exclude<NoteEditPlanOutcome, { readonly kind: "refused" }>> {
+  const changes = readNoteEditFileChanges(input.rawEditFile);
+  if (!changes.ok) return changes;
+  return planResolvedNoteEdit({
+    wikiRoot: input.wikiRoot,
+    target: input.target,
+    changes: changes.value,
+    commandOwnedSections: input.commandOwnedSections,
+    route: input.route,
+  });
 }

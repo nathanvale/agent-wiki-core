@@ -24,7 +24,11 @@ import type {
   NoteEditSectionChange,
   NoteFingerprint,
 } from "./rules.ts";
-import { readPlannedNoteEdit, resolveNoteEditNote } from "./note.ts";
+import {
+  planResolvedNoteEdit,
+  readNoteEditFileChanges,
+  resolveNoteEditNote,
+} from "./note.ts";
 import type { NoteEditAddress } from "./note.ts";
 
 export const writeEffect = "note.edit";
@@ -159,6 +163,10 @@ export async function prepareNoteEditApply(input: {
   if (!target.ok) {
     return { kind: "precondition", message: target.message };
   }
+  const parsedChanges = readNoteEditFileChanges(input.rawEditFile);
+  if (!parsedChanges.ok) {
+    return { kind: "precondition", message: parsedChanges.message };
+  }
   const { notePath, noteBytes, currentFingerprint } = target.value;
   if (currentFingerprint === input.expectedAfter) {
     return {
@@ -176,10 +184,10 @@ export async function prepareNoteEditApply(input: {
       message: `Note "${notePath}" changed on disk (current fingerprint ${currentFingerprint} matches neither --base-fingerprint ${input.expectedBase} nor --after-fingerprint ${input.expectedAfter}). Repair: inspect ${notePath}, run note edit plan again, and retry note edit apply with the new fingerprints.`,
     };
   }
-  const planned = readPlannedNoteEdit({
+  const planned = planResolvedNoteEdit({
     wikiRoot: input.wikiRoot,
     target: target.value,
-    rawEditFile: input.rawEditFile,
+    changes: parsedChanges.value,
     commandOwnedSections: input.options.commandOwnedSections ?? [],
     route: "note edit apply",
   });

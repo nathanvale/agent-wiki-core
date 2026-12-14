@@ -183,6 +183,18 @@ export function makeNoteEditCli(input?: {
   });
 }
 
+const sha256HexPattern = /^[0-9a-f]{64}$/;
+
+function readFingerprint(value: unknown, label: string): string {
+  const raw = readString(value, label);
+  if (!sha256HexPattern.test(raw)) {
+    throw new Error(
+      `Expected 64-character lowercase hex SHA-256 fingerprint for ${label}, got ${JSON.stringify(raw)}. Repair: check the note edit output schema and rerun the test.`,
+    );
+  }
+  return raw;
+}
+
 export function readPlanFingerprints(data: unknown): {
   readonly notePath: string;
   readonly status: string;
@@ -193,11 +205,11 @@ export function readPlanFingerprints(data: unknown): {
   return {
     notePath: readString(record["notePath"], "note edit plan data.notePath"),
     status: readString(record["status"], "note edit plan data.status"),
-    baseFingerprint: readString(
+    baseFingerprint: readFingerprint(
       record["baseFingerprint"],
       "note edit plan data.baseFingerprint",
     ),
-    afterFingerprint: readString(
+    afterFingerprint: readFingerprint(
       record["afterFingerprint"],
       "note edit plan data.afterFingerprint",
     ),

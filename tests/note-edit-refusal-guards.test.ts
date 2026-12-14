@@ -362,4 +362,130 @@ describe("note edit unreadable table files and abort-before-transaction refusals
     expect(snapshotWikiFiles(wiki)).toEqual(before);
     expect(await readUnfinishedCases(cli)).toEqual([]);
   });
+
+  test("validates --edit-file before returning already-landed unchanged on note edit apply", async () => {
+    const wiki = makeNoteEditWiki();
+    const stateHome = newStateHome();
+    const cli = makeNoteEditCli({ stateHome });
+    const editFile = writeEditFile({
+      headerWrites: [{ name: "serves", value: "Operations" }],
+    });
+    const planRun = await cli.inProcess([
+      "note",
+      "edit",
+      "plan",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/projects/garden-shed.md",
+      "--edit-file",
+      editFile,
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind !== "envelope") return;
+    expect(planRun.exitCode, planRun.envelope.message).toBe(0);
+    const planFields = readPlanFingerprints(planRun.envelope.result.data);
+
+    const firstApply = await cli.inProcess([
+      "note",
+      "edit",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/projects/garden-shed.md",
+      "--edit-file",
+      editFile,
+      "--base-fingerprint",
+      planFields.baseFingerprint,
+      "--after-fingerprint",
+      planFields.afterFingerprint,
+    ]);
+    expect(firstApply.kind).toBe("envelope");
+    if (firstApply.kind !== "envelope") return;
+    expect(firstApply.exitCode, firstApply.envelope.message).toBe(0);
+    const afterLanded = snapshotWikiFiles(wiki);
+
+    const positiveApply = await cli.inProcess([
+      "note",
+      "edit",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/projects/garden-shed.md",
+      "--edit-file",
+      editFile,
+      "--base-fingerprint",
+      planFields.baseFingerprint,
+      "--after-fingerprint",
+      planFields.afterFingerprint,
+    ]);
+    expect(positiveApply.kind).toBe("envelope");
+    if (positiveApply.kind !== "envelope") return;
+    expect(positiveApply.exitCode, positiveApply.envelope.message).toBe(0);
+    expect({
+      causeCode: positiveApply.envelope.result.causeCode,
+      status: readPlanFingerprints(positiveApply.envelope.result.data).status,
+    }).toEqual({
+      causeCode: "SUCCESS_COMPLETED",
+      status: "unchanged",
+    });
+
+    const missingEditFile = join(
+      testFolder("note-edit-already-landed-missing-"),
+      "missing.json",
+    );
+    const missingRun = await cli.inProcess([
+      "note",
+      "edit",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/projects/garden-shed.md",
+      "--edit-file",
+      missingEditFile,
+      "--base-fingerprint",
+      planFields.baseFingerprint,
+      "--after-fingerprint",
+      planFields.afterFingerprint,
+    ]);
+    expect(missingRun.kind).toBe("envelope");
+    if (missingRun.kind !== "envelope") return;
+    expect(missingRun.exitCode, missingRun.envelope.message).toBe(3);
+    expect(missingRun.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(missingRun.envelope.message).toContain("missing");
+    expect(missingRun.envelope.message).toContain("Repair:");
+
+    const malformedEditFile = writeEditFile("{ not json");
+    const malformedRun = await cli.inProcess([
+      "note",
+      "edit",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/projects/garden-shed.md",
+      "--edit-file",
+      malformedEditFile,
+      "--base-fingerprint",
+      planFields.baseFingerprint,
+      "--after-fingerprint",
+      planFields.afterFingerprint,
+    ]);
+    expect(malformedRun.kind).toBe("envelope");
+    if (malformedRun.kind !== "envelope") return;
+    expect(malformedRun.exitCode, malformedRun.envelope.message).toBe(3);
+    expect(malformedRun.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(malformedRun.envelope.message).toContain("not valid JSON");
+    expect(malformedRun.envelope.message).toContain("Repair:");
+
+    expect(snapshotWikiFiles(wiki)).toEqual(afterLanded);
+    expect(await readUnfinishedCases(cli)).toEqual([]);
+  });
 });

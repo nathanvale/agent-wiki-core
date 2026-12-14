@@ -36,7 +36,12 @@ function waitForReleaseLine(): void {
   const byte = Buffer.alloc(1);
   for (;;) {
     const read = readSync(0, byte, 0, 1, null);
-    if (read === 0 || byte[0] === 0x0a) return;
+    if (read === 0) {
+      throw new Error(
+        "Truncated stdin release line before rename: received EOF before newline. Repair: write a newline to stdin before closing it.",
+      );
+    }
+    if (byte[0] === 0x0a) return;
   }
 }
 
@@ -186,10 +191,21 @@ function storePathFromDeclaration(declaration: unknown): string | null {
   return entries.map(itemStorePath).find((path) => path !== null) ?? null;
 }
 
+function parseStateOnlyEnv(
+  raw: string | undefined,
+): { readonly stateOnly: true } | { readonly ingestion: true } {
+  if (raw === undefined) return { ingestion: true };
+  if (raw === "on") return { stateOnly: true };
+  throw new Error(
+    `Invalid FIXTURE_WIKI_STATE_ONLY value ${JSON.stringify(raw)}. Repair: set FIXTURE_WIKI_STATE_ONLY=on or unset it.`,
+  );
+}
+
 if (import.meta.main) {
   const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
   const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
   const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
+  const modeOption = parseStateOnlyEnv(process.env["FIXTURE_WIKI_STATE_ONLY"]);
 
   await fixtureWiki({
     environment: process.env,
@@ -197,9 +213,7 @@ if (import.meta.main) {
       ? { calendar: { timeZone: calendarTimeZone } }
       : {}),
     ...(familyClock === undefined ? {} : { familyClock }),
-    ...(process.env["FIXTURE_WIKI_STATE_ONLY"] === "on"
-      ? { stateOnly: true }
-      : { ingestion: true }),
+    ...modeOption,
     ...(ingestionClock === undefined ? {} : { ingestionClock }),
     ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
       ? { relationship: fixtureRelationshipSettings() }
