@@ -10,6 +10,7 @@ import {
   wikiOption,
   withWikiRootAsync,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import type { ViewFinding } from "./chapter-apply/generated/rules.ts";
 import { chapterApplyPlainLines } from "./chapter-apply/plain/rules.ts";
 import { prepareChapterApply } from "./chapter-apply/prepare.ts";
@@ -236,6 +237,7 @@ export function chapterApplyFor<const Cli extends string>(
     route: ["chapter", "apply"],
     summary:
       "Audit one drafted relationship section and write it through the note surface.",
+    group: "Relationships" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

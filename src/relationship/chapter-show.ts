@@ -368,6 +368,7 @@ export function chapterShowFor<const Cli extends string>(
       route: ["chapter", "show"],
       summary:
         "Print one approved chapter from the item store by chapter key without changing the wiki or store.",
+      group: "Relationships",
       noteSurface: options.noteSurface,
       plain: chapterShowPlainLines,
     },

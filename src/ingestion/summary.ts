@@ -150,6 +150,7 @@ export function itemStoreSummaryFor<const Cli extends string>(
       route: ["item-store", "summary"],
       summary:
         "Summarize what the wiki's item store holds without item text or locators.",
+      group: "Ingestion",
       noteSurface: options.noteSurface,
       plain: storeSummaryPlainLines,
     },

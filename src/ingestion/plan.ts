@@ -137,6 +137,7 @@ export function ingestionBatchPlanFor<const Cli extends string>(
       route: ["ingestion-batch", "plan"],
       summary:
         "Inspect what pushing one version 1 ingestion batch would do without changing the item store.",
+      group: "Ingestion",
       noteSurface: options.noteSurface,
       plain: pushPlanPlainLines,
     },

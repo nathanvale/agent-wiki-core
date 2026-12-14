@@ -218,6 +218,7 @@ export function weeklyLogPlanFor<const Cli extends string>(
       route: ["weekly-log", "plan"],
       summary:
         "Plan weekly log updates for one record or run a weekly check-in without changing the wiki or item store.",
+      group: "Relationships",
       noteSurface: options.noteSurface,
       plain: weeklyLogPlanPlainLines,
     },

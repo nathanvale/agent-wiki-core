@@ -9,6 +9,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import { unchangedFaultAnswer } from "./chapter-apply/settle.ts";
 import { briefRefreshPlainLines } from "./brief-refresh/plain/rules.ts";
 import type {
@@ -166,6 +167,7 @@ export function briefRefreshFor<const Cli extends string>(
     route: ["brief", "refresh"],
     summary:
       "Rebuild The story so far and Coming up from the weekly log, the item store and the clock, for one record or all.",
+    group: "Relationships" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

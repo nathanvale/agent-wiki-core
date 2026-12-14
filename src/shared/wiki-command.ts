@@ -230,10 +230,19 @@ export function report(message: string, data: unknown) {
   return { message, data: jsonData(data), effects: noEffects } as const;
 }
 
+export type WikiHelpGroup =
+  | "Notes"
+  | "Families"
+  | "Ingestion"
+  | "Relationships"
+  | "Rhythms"
+  | "State";
+
 type CommandSpec<Identity extends string> = {
   readonly identity: Identity;
   readonly route: readonly string[];
   readonly summary: string;
+  readonly group?: WikiHelpGroup;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly plain?: (envelope: {
     readonly result: { readonly data: unknown };
@@ -282,6 +291,7 @@ function wikiCommandHeader<const Identity extends string>(
     identity: spec.identity,
     route: spec.route,
     summary: spec.summary,
+    ...(spec.group === undefined ? {} : { group: spec.group }),
     capabilities: {},
     ...(spec.plain === undefined ? {} : { plain: spec.plain }),
   };

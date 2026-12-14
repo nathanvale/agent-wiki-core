@@ -3,7 +3,11 @@ import { commonCauses, contractFor, runProcess } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { commands, coreState } from "./commands.ts";
-import { usePathParser, wikiCoreCauses } from "./commands/mount.ts";
+import {
+  usePathParser,
+  wikiCoreCauses,
+  wikiHelpFor,
+} from "./commands/mount.ts";
 
 const coreCauses = {
   ...commonCauses,
@@ -14,6 +18,7 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const contract = contractFor({
     cli: "agent-wiki-core",
+    help: wikiHelpFor("agent-wiki-core", { commands }),
     commands,
     causes: coreCauses,
     installedAddons: ["programs", "diagnostics", "state"],

@@ -339,6 +339,7 @@ export function evidenceShowFor<const Cli extends string>(
       route: ["evidence", "show"],
       summary:
         "Inspect recorded provenance and resolved evidence for one record or reference without changing the wiki or store.",
+      group: "Relationships",
       noteSurface: options.noteSurface,
       plain: evidenceShowPlainLines,
     },

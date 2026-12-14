@@ -161,6 +161,7 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "note check",
       "note create",
       "note file",
+      "state report",
     ]);
     expect(referencedFiles(body).at(-1)).toBe(
       "references/privacy-and-repair.md",

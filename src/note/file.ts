@@ -10,6 +10,7 @@ import {
   stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import { WikiReadRefusal } from "../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
@@ -393,6 +394,7 @@ export function noteFileFor<const Cli extends string>(
     route: ["note", "file"],
     summary:
       "Fill required header fields on an unfiled note and move it to its family folder.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [wikiOption, recordOption, familyOption, variantOption],

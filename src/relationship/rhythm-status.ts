@@ -47,6 +47,7 @@ export function rhythmStatusFor<const Cli extends string>(
       route: ["rhythm", "status"],
       summary:
         "Read what each rhythm owes today: today's records, briefs rebuilt and out of date, uncited items, the weekly check-in, chapters to close, what needs the owner and every rhythm problem, ending in the morning line, without changing anything.",
+      group: "Rhythms",
       plain: plainLinesOf,
     },
     wikiInput,
