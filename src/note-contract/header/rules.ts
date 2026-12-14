@@ -44,7 +44,8 @@ export function singleLineText(value: unknown): string | null {
   return typeof value === "string" &&
     value.trim() !== "" &&
     !value.includes("\n") &&
-    !value.includes("\r")
+    !value.includes("\r") &&
+    value.isWellFormed()
     ? value
     : null;
 }

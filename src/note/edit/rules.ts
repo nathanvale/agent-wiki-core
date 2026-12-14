@@ -15,6 +15,7 @@ import {
 } from "../../relationship/archetypes/table/rules.ts";
 import { applyHeaderEditPhase } from "./header/rules.ts";
 import {
+  ensureRepairText,
   noteFingerprintSchema,
   parseNoteEditChanges,
   parseNoteFingerprint,
@@ -33,7 +34,9 @@ export { parseNoteEditChanges, parseNoteFingerprint };
 export type {
   HeaderFieldKey,
   NoteEditChanges,
+  NoteEditChangesParseOutcome,
   NoteEditHeaderChange,
+  NoteEditHeaderWrite,
   NoteEditPlanInput,
   NoteEditPlanOutcome,
   NoteEditRefusalReason,
@@ -66,12 +69,6 @@ export function parseNoteEditFileText(
 function sha256NoteFingerprint(bytes: Uint8Array): NoteFingerprint {
   const hex = createHash("sha256").update(bytes).digest("hex");
   return noteFingerprintSchema.parse(hex);
-}
-
-function ensureRepairText(message: string, fallbackRepair: string): string {
-  return message.includes("Repair:")
-    ? message
-    : `${message} Repair: ${fallbackRepair}`;
 }
 
 function parseFamilyTableText(

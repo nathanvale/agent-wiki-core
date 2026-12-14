@@ -6,7 +6,7 @@ import type {
   SectionEditEntry,
 } from "agent-wiki-core/notes";
 import { personNote } from "./ingestion-wiki.ts";
-import { parseJsonRecord } from "./json.ts";
+import { parseJsonRecord, readList, readRecord } from "./json.ts";
 
 export function addObsidianScalarFields(tablePath: string): void {
   const rawTable = parseJsonRecord(
@@ -16,19 +16,37 @@ export function addObsidianScalarFields(tablePath: string): void {
   const families = Array.isArray(rawTable["families"])
     ? rawTable["families"]
     : [];
-  const updatedFamilies = families.map((entry: unknown) =>
-    typeof entry === "object" &&
-    entry !== null &&
-    Reflect.get(entry, "family") === "person"
-      ? {
-          ...entry,
-          familyFields: [
-            { name: "area", required: false },
-            { name: "active_project_limit", required: false },
-          ],
-        }
-      : entry,
-  );
+  const updatedFamilies = families.map((entry: unknown, index: number) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return entry;
+    }
+    const record = readRecord(entry, `families[${String(index)}]`);
+    if (record["family"] !== "person") return entry;
+    const rawFields = record["familyFields"];
+    const existingFields = Array.isArray(rawFields)
+      ? readList(rawFields, `families[${String(index)}].familyFields`)
+      : [];
+    const existingNames = new Set(
+      existingFields.flatMap((field, fieldIndex) =>
+        typeof field === "object" && field !== null && !Array.isArray(field)
+          ? [
+              readRecord(
+                field,
+                `families[${String(index)}].familyFields[${String(fieldIndex)}]`,
+              )["name"],
+            ]
+          : [],
+      ),
+    );
+    const extraFields = [
+      { name: "area", required: false },
+      { name: "active_project_limit", required: false },
+    ].filter((field) => !existingNames.has(field.name));
+    return {
+      ...record,
+      familyFields: [...existingFields, ...extraFields],
+    };
+  });
   writeFileSync(
     tablePath,
     JSON.stringify({ ...rawTable, families: updatedFamilies }, null, 2),

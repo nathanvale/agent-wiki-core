@@ -3,6 +3,7 @@ import { writeHeaderFieldText } from "../../../note-contract/header-text/rules.t
 import { planHeaderFieldWrites } from "../../../note-contract/header-write/rules.ts";
 import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
 import {
+  ensureRepairText,
   summarizeHeaderChanges,
   type NoteEditHeaderChange,
   type NoteEditHeaderWrite,
@@ -16,12 +17,6 @@ const immutableIdentityFields: ReadonlySet<string> = new Set([
   "variant",
   "replaced_by",
 ]);
-
-function ensureRepairText(message: string, fallbackRepair: string): string {
-  return message.includes("Repair:")
-    ? message
-    : `${message} Repair: ${fallbackRepair}`;
-}
 
 function checkIdentityHeaderWrites(
   writes: readonly NoteEditHeaderWrite[],
@@ -77,15 +72,16 @@ export function applyHeaderEditPhase(input: {
     archetypeTable: input.archetypeTable,
   });
   if (!planned.ok) {
+    const fallbackRepair =
+      planned.refusal.rule === "writer"
+        ? `remove "${planned.refusal.key}" from headerWrites and run the owning command for that field instead.`
+        : "adjust the header field value to match family-table.json and run the command again.";
     return {
       ok: false,
       refusal: {
         kind: "refused",
         reason: "header-contract-refused",
-        message: ensureRepairText(
-          planned.refusal.repair,
-          "adjust the header field value to match family-table.json and run the command again.",
-        ),
+        message: ensureRepairText(planned.refusal.repair, fallbackRepair),
       },
     };
   }

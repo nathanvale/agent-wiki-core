@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import {
   parseNoteEditChanges,
+  planNoteEdit,
   type NoteEditChanges,
+  type NoteEditPlanOutcome,
+  type SectionHeading,
 } from "agent-wiki-core/notes";
 import { endMarker, startMarker } from "./block-marker-notes.ts";
 
@@ -19,7 +22,7 @@ export function parseValidNoteEditChanges(raw: unknown): NoteEditChanges {
   return parsed.changes;
 }
 
-export const variantAndArchetypeFamilyTable = JSON.stringify({
+const variantAndArchetypeFamilyTable = JSON.stringify({
   baseTag: "wiki",
   families: [
     {
@@ -182,3 +185,203 @@ export const bomCrlfNoEofNote = [
   "",
   "- Existing line.",
 ].join("\r\n");
+
+export function planSectionEdit(input: {
+  readonly notePath: string;
+  readonly noteText: string;
+  readonly sectionLineEdits: readonly Record<string, unknown>[];
+  readonly headerWrites?: readonly Record<string, unknown>[];
+  readonly archetypeTableText?: string;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+}): NoteEditPlanOutcome {
+  return planNoteEdit({
+    notePath: input.notePath,
+    noteBytes: noteEditUtf8(input.noteText),
+    familyTableText: variantAndArchetypeFamilyTable,
+    ...(input.archetypeTableText === undefined
+      ? {}
+      : { archetypeTableText: input.archetypeTableText }),
+    commandOwnedSections: input.commandOwnedSections ?? [],
+    changes: parseValidNoteEditChanges({
+      ...(input.headerWrites === undefined
+        ? {}
+        : { headerWrites: input.headerWrites }),
+      sectionLineEdits: input.sectionLineEdits,
+    }),
+  });
+}
+
+export const markedBlockHeadingNote = [
+  "---",
+  "family: freeform",
+  'title: "Marked Heading"',
+  'summary: "Heading inside marked block."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Outcome",
+  "",
+  startMarker("K"),
+  "## Notes",
+  "",
+  "- gen",
+  endMarker("K"),
+  "",
+].join("\n");
+
+export const markedBlockDeclaredHeadingNote = [
+  "---",
+  "family: person",
+  'title: "Ada Mercer"',
+  'summary: "Ada coordinates the tool shed."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "variant: mentor",
+  "---",
+  "",
+  "## Overview",
+  "",
+  "- First owner line.",
+  "",
+  startMarker("K"),
+  "## Links",
+  "",
+  "- gen",
+  endMarker("K"),
+  "",
+].join("\n");
+
+export const removeBlankCollapseNote = [
+  "---",
+  "family: freeform",
+  'title: "Blank Collapse"',
+  'summary: "Single line between blanks."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Notes",
+  "",
+  "- a",
+  "",
+  "## Log",
+  "",
+  "- b",
+  "",
+].join("\n");
+
+export const unclosedHtmlCommentFreeformNote = [
+  "---",
+  "family: freeform",
+  'title: "Open Comment"',
+  'summary: "Ends in HTML comment."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Notes",
+  "",
+  "- Existing.",
+  "<!-- unclosed comment at eof",
+  "",
+].join("\n");
+
+export const unclosedHtmlCommentDeclaredNote = [
+  "---",
+  "family: person",
+  'title: "Ada Mercer"',
+  'summary: "Ada coordinates the tool shed."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "variant: mentor",
+  "---",
+  "",
+  "## Overview",
+  "",
+  "- First owner line.",
+  "<!-- unclosed comment at eof",
+  "",
+].join("\n");
+
+export const expectedSequentialSectionNote = [
+  "---",
+  "family: person",
+  'title: "Ada Mercer"',
+  'summary: "Ada coordinates the tool shed."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "variant: mentor",
+  "serves: Community",
+  "archetypes: [guide]",
+  "---",
+  "",
+  "## Overview",
+  "",
+  "- First owner line.",
+  "",
+  "### Subsection",
+  "",
+  "- Subsection line.",
+  "",
+  "## Sessions",
+  "",
+  "- 2026-12-10: Reviewed shed tools.",
+  "- 2026-12-14: Planned spring order.",
+  "",
+  "## Links",
+  "",
+  "",
+].join("\n");
+
+export const expectedBomCrlfResult = [
+  "\uFEFF---",
+  "family: freeform",
+  'title: "Windows Note"',
+  'summary: "BOM and CRLF."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Notes",
+  "",
+  "- Existing line.",
+  "- Appended line.",
+  "",
+  "## Extra",
+  "",
+  "- Created section line.",
+].join("\r\n");
+
+export const disallowedSectionLines = [
+  "# Top heading",
+  "## Section heading",
+  "   ### Three-space heading",
+  "```",
+  "```ts",
+  "~~~",
+  "---",
+  "===",
+  "   ---   ",
+  "<!-- unclosed comment",
+  "<!-- ok --> <!-- unclosed",
+  "   ",
+  "line1\nline2",
+  "line1\rline2",
+  "bad\u0000null",
+  "bad\uD800surrogate",
+] as const;
+
+export const disallowedSectionHeadings = [
+  "Notes <!--",
+  "Notes <!-- ok --> <!-- bad",
+  startMarker("K"),
+  endMarker("K"),
+] as const;
+
+export const allowedSectionEdits = [
+  { section: "Overview", line: "    ## Four-space indented heading" },
+  { section: "Overview", line: "Review next week <!-- note -->" },
+  { section: "Overview", line: "<!-- note -->" },
+  { section: "Notes <!-- ok -->", line: "- Plain bullet item" },
+] as const;

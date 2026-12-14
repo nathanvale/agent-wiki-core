@@ -1,9 +1,13 @@
 import { z } from "zod";
+import { parseBlockMarker } from "../../../block-marker/rules.ts";
 import type {
   HeaderValue,
   SectionHeading,
 } from "../../../note-surface/rules.ts";
-import { isValidSingleEditLine } from "../section/line/rules.ts";
+import {
+  hasOpenHtmlComment,
+  isValidSingleEditLine,
+} from "../section/line/rules.ts";
 import type { SectionEditRefusalReason } from "../section/rules.ts";
 
 export const noteFingerprintSchema = z
@@ -34,10 +38,12 @@ const sectionEditHeadingSchema = z
       value.trim() === value &&
       !/[\r\n\0]/.test(value) &&
       !value.startsWith("#") &&
-      value.isWellFormed(),
+      value.isWellFormed() &&
+      !hasOpenHtmlComment(value) &&
+      parseBlockMarker(value) === null,
     {
       message:
-        "Section heading must be trimmed, non-empty, well-formed single-line text without a leading #.",
+        "Section heading must be trimmed, non-empty, well-formed single-line text without a leading #, block marker, or unclosed HTML comment.",
     },
   )
   .brand<"SectionEditHeading">();
@@ -281,6 +287,15 @@ function toNonEmpty<T>(items: readonly T[]): NonEmpty<T> | null {
 function formatZodIssue(issue: z.core.$ZodIssue): string {
   const path = issue.path.length === 0 ? "$" : issue.path.map(String).join(".");
   return `${path}: ${issue.message}`;
+}
+
+export function ensureRepairText(
+  message: string,
+  fallbackRepair: string,
+): string {
+  return message.includes("Repair:")
+    ? message
+    : `${message} Repair: ${fallbackRepair}`;
 }
 
 export function parseNoteFingerprint(value: unknown): NoteFingerprint | null {

@@ -1,15 +1,16 @@
 import { readBlockMarkers } from "../../../block-marker/rules.ts";
-import type { BlockMarkerRead, TextLine } from "../../../block-marker/rules.ts";
+import type { BlockMarkerRead } from "../../../block-marker/rules.ts";
 import {
   bodyStartLineAfterHeader,
   markdownSectionSpans,
   unixLineEndings,
 } from "../../../shared/rules.ts";
 import {
+  addLineToSection,
   addSectionAtEnd,
   addSectionBeforeHeading,
-  ensureLineEol,
   readBodyLineStates,
+  removeMatchedLine,
   textFromLines,
   type BodyLineStates,
 } from "./line/rules.ts";
@@ -63,7 +64,7 @@ function markerLineSetOf(read: BlockMarkerRead): ReadonlySet<number> {
 function ownerZoneEndOf(input: {
   readonly read: BlockMarkerRead;
   readonly rawTexts: readonly string[];
-  readonly lineStates: BodyLineStates;
+  readonly ignoreHeadingLines: readonly boolean[];
   readonly bodyStartLine: number;
   readonly bodyEndLine: number;
   readonly markerLines: ReadonlySet<number>;
@@ -73,7 +74,7 @@ function ownerZoneEndOf(input: {
     input.rawTexts.slice(0, input.bodyEndLine),
     input.bodyStartLine,
     3,
-    { ignoreLines: input.lineStates.commentIgnoreLines },
+    { ignoreLines: input.ignoreHeadingLines },
   );
   const firstSub = thirdSpans[0];
   if (firstSub !== undefined && firstSub.headingLine < limit) {
@@ -87,102 +88,32 @@ function ownerZoneEndOf(input: {
   return limit;
 }
 
-function lastNonBlankLineIn(
-  lines: readonly TextLine[],
-  start: number,
-  end: number,
-): number {
-  let found = -1;
-  for (let index = start; index < end; index += 1) {
-    if ((lines[index]?.text ?? "").trim() !== "") found = index;
-  }
-  return found;
-}
-
-function appendIntoEmptyOwnerZone(input: {
-  readonly output: TextLine[];
-  readonly headingLine: number;
-  readonly bodyStartLine: number;
-  readonly ownerZoneEnd: number;
-  readonly line: string;
-  readonly fileEol: "\r\n" | "\n";
-  readonly hadTrailingNewline: boolean;
-}): string {
-  const { output, fileEol } = input;
-  const eofLine: TextLine = {
-    text: input.line,
-    eol: input.hadTrailingNewline ? fileEol : "",
-  };
-  if (input.bodyStartLine === output.length) {
-    ensureLineEol(output, input.headingLine, fileEol);
-    output.push({ text: "", eol: fileEol }, eofLine);
-    return textFromLines(output);
-  }
-  if (input.bodyStartLine === input.ownerZoneEnd) {
-    ensureLineEol(output, input.headingLine, fileEol);
-    output.splice(
-      input.bodyStartLine,
-      0,
-      { text: "", eol: fileEol },
-      { text: input.line, eol: fileEol },
-      { text: "", eol: fileEol },
-    );
-    return textFromLines(output);
-  }
-  const afterFirstBlank = input.bodyStartLine + 1;
-  ensureLineEol(output, input.bodyStartLine, fileEol);
-  if (afterFirstBlank === output.length) {
-    output.push(eofLine);
-  } else if (afterFirstBlank === input.ownerZoneEnd) {
-    output.splice(
-      afterFirstBlank,
-      0,
-      { text: input.line, eol: fileEol },
-      { text: "", eol: fileEol },
-    );
-  } else {
-    output.splice(afterFirstBlank, 0, { text: input.line, eol: fileEol });
-  }
-  return textFromLines(output);
-}
-
-function appendIntoExistingSection(input: {
+function appendMissingSectionAtEnd(input: {
   readonly read: BlockMarkerRead;
-  readonly headingLine: number;
-  readonly bodyStartLine: number;
-  readonly ownerZoneEnd: number;
+  readonly heading: string;
   readonly line: string;
   readonly hadTrailingNewline: boolean;
-}): string {
-  const output = [...input.read.lines];
-  const fileEol = input.read.eol;
-  const lastNonBlank = lastNonBlankLineIn(
-    output,
-    input.bodyStartLine,
-    input.ownerZoneEnd,
-  );
-  if (lastNonBlank === -1) {
-    return appendIntoEmptyOwnerZone({
-      output,
-      headingLine: input.headingLine,
-      bodyStartLine: input.bodyStartLine,
-      ownerZoneEnd: input.ownerZoneEnd,
-      line: input.line,
-      fileEol,
+  readonly hasOpenHtmlComment: boolean;
+}): SectionEditOutcome {
+  if (input.hasOpenHtmlComment) {
+    return {
+      ok: false,
+      reason: "section-open-fence",
+      message:
+        "The note body ends inside an unclosed HTML comment, so a new section cannot be appended at the end of the note. Repair: close the unclosed HTML comment (-->) in the note and run the command again.",
+    };
+  }
+  return {
+    ok: true,
+    createdSection: true,
+    text: addSectionAtEnd({
+      lines: input.read.lines,
+      heading: input.heading,
+      contentLine: input.line,
+      fileEol: input.read.eol,
       hadTrailingNewline: input.hadTrailingNewline,
-    });
-  }
-  const insertAt = lastNonBlank + 1;
-  ensureLineEol(output, lastNonBlank, fileEol);
-  if (insertAt === output.length) {
-    output.push({
-      text: input.line,
-      eol: input.hadTrailingNewline ? fileEol : "",
-    });
-  } else {
-    output.splice(insertAt, 0, { text: input.line, eol: fileEol });
-  }
-  return textFromLines(output);
+    }),
+  };
 }
 
 function createMissingSection(input: {
@@ -192,20 +123,17 @@ function createMissingSection(input: {
   readonly section: string;
   readonly line: string;
   readonly hadTrailingNewline: boolean;
+  readonly hasOpenHtmlComment: boolean;
 }): SectionEditOutcome {
   const targetKey = input.section.toLowerCase();
   if (input.allowedHeadings.length === 0) {
-    return {
-      ok: true,
-      createdSection: true,
-      text: addSectionAtEnd({
-        lines: input.read.lines,
-        heading: input.section,
-        contentLine: input.line,
-        fileEol: input.read.eol,
-        hadTrailingNewline: input.hadTrailingNewline,
-      }),
-    };
+    return appendMissingSectionAtEnd({
+      read: input.read,
+      heading: input.section,
+      line: input.line,
+      hadTrailingNewline: input.hadTrailingNewline,
+      hasOpenHtmlComment: input.hasOpenHtmlComment,
+    });
   }
   const normalizedAllowed = input.allowedHeadings.map((name) =>
     name.trim().toLowerCase(),
@@ -220,7 +148,9 @@ function createMissingSection(input: {
   }
   const canonicalHeading = input.allowedHeadings[targetPos] ?? input.section;
   const nextSpan = input.spans.find(
-    (span) => normalizedAllowed.indexOf(span.key) > targetPos,
+    (span) =>
+      input.read.insidePair[span.headingLine] !== true &&
+      normalizedAllowed.indexOf(span.key) > targetPos,
   );
   if (nextSpan !== undefined) {
     return {
@@ -235,17 +165,13 @@ function createMissingSection(input: {
       }),
     };
   }
-  return {
-    ok: true,
-    createdSection: true,
-    text: addSectionAtEnd({
-      lines: input.read.lines,
-      heading: canonicalHeading,
-      contentLine: input.line,
-      fileEol: input.read.eol,
-      hadTrailingNewline: input.hadTrailingNewline,
-    }),
-  };
+  return appendMissingSectionAtEnd({
+    read: input.read,
+    heading: canonicalHeading,
+    line: input.line,
+    hadTrailingNewline: input.hadTrailingNewline,
+    hasOpenHtmlComment: input.hasOpenHtmlComment,
+  });
 }
 
 function findMatchingLines(input: {
@@ -334,18 +260,15 @@ function applyMatchLineEdit(input: {
     output[matchIndex] = { text: input.edit.nextLine, eol: matched.eol };
     return { ok: true, createdSection: false, text: textFromLines(output) };
   }
-  output.splice(matchIndex, 1);
-  if (
-    !input.hadTrailingNewline &&
-    matchIndex === input.read.lines.length - 1 &&
-    output.length > 0
-  ) {
-    const last = output[output.length - 1];
-    if (last !== undefined) {
-      output[output.length - 1] = { text: last.text, eol: "" };
-    }
-  }
-  return { ok: true, createdSection: false, text: textFromLines(output) };
+  return {
+    ok: true,
+    createdSection: false,
+    text: removeMatchedLine({
+      lines: input.read.lines,
+      matchIndex,
+      hadTrailingNewline: input.hadTrailingNewline,
+    }),
+  };
 }
 
 export function applySingleSectionEdit(input: {
@@ -376,10 +299,26 @@ export function applySingleSectionEdit(input: {
       message: `Section "${input.edit.section}" is command-owned and cannot be edited by note edit. Repair: use the command that owns "${input.edit.section}" instead.`,
     };
   }
+  const markerLines = markerLineSetOf(read);
   const rawTexts = read.lines.map((line) => line.text);
+  const visibleHeadingIgnoreLines = read.lines.map(
+    (_line, index) =>
+      lineStates.commentIgnoreLines[index] === true ||
+      read.insidePair[index] === true ||
+      markerLines.has(index),
+  );
   const spans = markdownSectionSpans(rawTexts, bodyStart, 2, {
+    ignoreLines: visibleHeadingIgnoreLines,
+  });
+  const allSpans = markdownSectionSpans(rawTexts, bodyStart, 2, {
     ignoreLines: lineStates.commentIgnoreLines,
   });
+  const hasMarkedTargetHeading = allSpans.some(
+    (span) =>
+      span.key === targetKey &&
+      (read.insidePair[span.headingLine] === true ||
+        markerLines.has(span.headingLine)),
+  );
   const matching = spans.filter((span) => span.key === targetKey);
   if (matching.length > 1) {
     return {
@@ -392,6 +331,13 @@ export function applySingleSectionEdit(input: {
     read.lines.length === 0 ? true : (read.lines.at(-1)?.eol ?? "") !== "";
   const targetSpan = matching[0];
   if (targetSpan === undefined) {
+    if (hasMarkedTargetHeading) {
+      return {
+        ok: false,
+        reason: "section-marked-block",
+        message: `Section "## ${input.edit.section}" sits inside a marked block and cannot be edited by note edit. Repair: edit only unsealed sections outside block markers.`,
+      };
+    }
     if (input.edit.kind === "append" && input.edit.createIfMissing) {
       return createMissingSection({
         read,
@@ -400,6 +346,7 @@ export function applySingleSectionEdit(input: {
         section: input.edit.section,
         line: input.edit.line,
         hadTrailingNewline,
+        hasOpenHtmlComment: lineStates.hasOpenHtmlComment,
       });
     }
     const hint =
@@ -412,12 +359,11 @@ export function applySingleSectionEdit(input: {
       message: `Section "## ${input.edit.section}" does not exist in the note. Repair: ${hint} and run the command again.`,
     };
   }
-  const markerLines = markerLineSetOf(read);
   if (input.edit.kind === "append") {
     const ownerZoneEnd = ownerZoneEndOf({
       read,
       rawTexts,
-      lineStates,
+      ignoreHeadingLines: visibleHeadingIgnoreLines,
       bodyStartLine: targetSpan.bodyStartLine,
       bodyEndLine: targetSpan.bodyEndLine,
       markerLines,
@@ -425,8 +371,9 @@ export function applySingleSectionEdit(input: {
     return {
       ok: true,
       createdSection: false,
-      text: appendIntoExistingSection({
-        read,
+      text: addLineToSection({
+        lines: read.lines,
+        fileEol: read.eol,
         headingLine: targetSpan.headingLine,
         bodyStartLine: targetSpan.bodyStartLine,
         ownerZoneEnd,

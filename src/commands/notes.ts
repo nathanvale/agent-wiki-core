@@ -114,7 +114,9 @@ export {
 export type {
   HeaderFieldKey,
   NoteEditChanges,
+  NoteEditChangesParseOutcome,
   NoteEditHeaderChange,
+  NoteEditHeaderWrite,
   NoteEditPlanInput,
   NoteEditPlanOutcome,
   NoteEditRefusalReason,

@@ -3,17 +3,15 @@
 Each word has one owner. Find the glossary that owns the word you need, and
 use its word.
 
-This repository's [GLOSSARY.md](GLOSSARY.md) and the context glossaries listed below are the
-source of truth for the words they define. Where another glossary shows one of
-them, [GLOSSARY.md](GLOSSARY.md) is right.
+[GLOSSARY.md](GLOSSARY.md) and the context glossaries below own their terms; where another glossary overlaps, [GLOSSARY.md](GLOSSARY.md) wins.
 
 | Glossary | Owns | Where |
 | --- | --- | --- |
-| This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
-| Contacts | The contacts capability's words: contact base, contact sources, the contact rule, contact values, contact adapters, adapter prefixes, resolution and the contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
+| This repository | Wiki core, consumer wikis, wiki contents, families, note contract, and check reports | [GLOSSARY.md](GLOSSARY.md) |
+| Contacts | Contacts: contact base, sources, rule, values, adapters, prefixes, resolution and contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
 | Ingestion | The ingestion capability's words, such as connectors, batches and items, locator schemes, pushes, the store epoch and party keys | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
-| Item store | The item store's time, coverage, record resolution, unfiled and orphaned item, record mark, retraction, erasure, store layout, push receipt, item revision, and arrival words | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
-| Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
+| Item store | Item store time, coverage, record resolution, unfiled and orphaned items, record marks, retraction, erasure, layout, push receipts, item revisions and arrivals | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
+| Relationship | Relationship section, chapters, brief, through-line, claims, evidence, drafting, chapter plan, draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
 | Relationship archetypes | Archetypes and their composition, standing facts and the weekly log | [docs/relationship/archetypes/GLOSSARY.md](docs/relationship/archetypes/GLOSSARY.md) |
 | Relationship links | Wiki highest level, cross-note links, link references, released forms, the link guard, locked storage, withheld rows, unavailable placeholders and claim addresses | [docs/relationship/links/GLOSSARY.md](docs/relationship/links/GLOSSARY.md) |
 | Relationship capture | Capture, next-time notes, open rows, suggestions, owner kinds and weekly check-in | [docs/relationship/capture/GLOSSARY.md](docs/relationship/capture/GLOSSARY.md) |

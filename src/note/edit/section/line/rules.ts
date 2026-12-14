@@ -10,9 +10,10 @@ export type BodyLineStates = {
   readonly commentIgnoreLines: readonly boolean[];
   readonly commentExcludedLines: readonly boolean[];
   readonly hasOpenFence: boolean;
+  readonly hasOpenHtmlComment: boolean;
 };
 
-function hasUnclosedHtmlComment(line: string): boolean {
+export function hasOpenHtmlComment(line: string): boolean {
   let cursor = 0;
   while (cursor < line.length) {
     const open = line.indexOf("<!--", cursor);
@@ -55,7 +56,7 @@ export function isValidSingleEditLine(line: string): boolean {
   }
   if (nextFence(null, line) !== null) return false;
   if (isMarkdownHeadingRuleLine(line)) return false;
-  if (hasUnclosedHtmlComment(line)) return false;
+  if (hasOpenHtmlComment(line)) return false;
   return true;
 }
 
@@ -80,10 +81,10 @@ function nextCommentState(
     return {
       ignoreForHeading: true,
       hiddenForMatch: true,
-      nextInComment: hasUnclosedHtmlComment(tail),
+      nextInComment: hasOpenHtmlComment(tail),
     };
   }
-  if (hasUnclosedHtmlComment(line)) {
+  if (hasOpenHtmlComment(line)) {
     return {
       ignoreForHeading: true,
       hiddenForMatch: true,
@@ -130,6 +131,7 @@ export function readBodyLineStates(
     commentIgnoreLines,
     commentExcludedLines,
     hasOpenFence: fence !== null,
+    hasOpenHtmlComment: inComment,
   };
 }
 
@@ -137,7 +139,7 @@ export function textFromLines(lines: readonly TextLine[]): string {
   return lines.map((line) => `${line.text}${line.eol}`).join("");
 }
 
-export function ensureLineEol(
+function ensureLineEol(
   lines: TextLine[],
   index: number,
   fileEol: "\r\n" | "\n",
@@ -194,5 +196,134 @@ export function addSectionAtEnd(input: {
       eol: input.hadTrailingNewline ? input.fileEol : "",
     },
   );
+  return textFromLines(output);
+}
+
+function lastNonBlankLineIn(
+  lines: readonly TextLine[],
+  start: number,
+  end: number,
+): number {
+  let found = -1;
+  for (let index = start; index < end; index += 1) {
+    if ((lines[index]?.text ?? "").trim() !== "") found = index;
+  }
+  return found;
+}
+
+function appendIntoEmptyOwnerZone(input: {
+  readonly output: TextLine[];
+  readonly headingLine: number;
+  readonly bodyStartLine: number;
+  readonly ownerZoneEnd: number;
+  readonly line: string;
+  readonly fileEol: "\r\n" | "\n";
+  readonly hadTrailingNewline: boolean;
+}): string {
+  const { output, fileEol } = input;
+  const eofLine: TextLine = {
+    text: input.line,
+    eol: input.hadTrailingNewline ? fileEol : "",
+  };
+  if (input.bodyStartLine === output.length) {
+    ensureLineEol(output, input.headingLine, fileEol);
+    output.push({ text: "", eol: fileEol }, eofLine);
+    return textFromLines(output);
+  }
+  if (input.bodyStartLine === input.ownerZoneEnd) {
+    ensureLineEol(output, input.headingLine, fileEol);
+    output.splice(
+      input.bodyStartLine,
+      0,
+      { text: "", eol: fileEol },
+      { text: input.line, eol: fileEol },
+      { text: "", eol: fileEol },
+    );
+    return textFromLines(output);
+  }
+  const afterFirstBlank = input.bodyStartLine + 1;
+  ensureLineEol(output, input.bodyStartLine, fileEol);
+  if (afterFirstBlank === output.length) {
+    output.push(eofLine);
+  } else if (afterFirstBlank === input.ownerZoneEnd) {
+    output.splice(
+      afterFirstBlank,
+      0,
+      { text: input.line, eol: fileEol },
+      { text: "", eol: fileEol },
+    );
+  } else {
+    output.splice(afterFirstBlank, 0, { text: input.line, eol: fileEol });
+  }
+  return textFromLines(output);
+}
+
+export function addLineToSection(input: {
+  readonly lines: readonly TextLine[];
+  readonly fileEol: "\r\n" | "\n";
+  readonly headingLine: number;
+  readonly bodyStartLine: number;
+  readonly ownerZoneEnd: number;
+  readonly line: string;
+  readonly hadTrailingNewline: boolean;
+}): string {
+  const output = [...input.lines];
+  const lastNonBlank = lastNonBlankLineIn(
+    output,
+    input.bodyStartLine,
+    input.ownerZoneEnd,
+  );
+  if (lastNonBlank === -1) {
+    return appendIntoEmptyOwnerZone({
+      output,
+      headingLine: input.headingLine,
+      bodyStartLine: input.bodyStartLine,
+      ownerZoneEnd: input.ownerZoneEnd,
+      line: input.line,
+      fileEol: input.fileEol,
+      hadTrailingNewline: input.hadTrailingNewline,
+    });
+  }
+  const insertAt = lastNonBlank + 1;
+  ensureLineEol(output, lastNonBlank, input.fileEol);
+  if (insertAt === output.length) {
+    output.push({
+      text: input.line,
+      eol: input.hadTrailingNewline ? input.fileEol : "",
+    });
+  } else {
+    output.splice(insertAt, 0, { text: input.line, eol: input.fileEol });
+  }
+  return textFromLines(output);
+}
+
+export function removeMatchedLine(input: {
+  readonly lines: readonly TextLine[];
+  readonly matchIndex: number;
+  readonly hadTrailingNewline: boolean;
+}): string {
+  const output = [...input.lines];
+  output.splice(input.matchIndex, 1);
+  const prevLine =
+    input.matchIndex > 0 ? output[input.matchIndex - 1] : undefined;
+  const nextLine = output[input.matchIndex];
+  if (
+    prevLine !== undefined &&
+    nextLine !== undefined &&
+    prevLine.text.trim() === "" &&
+    nextLine.text.trim() === ""
+  ) {
+    output.splice(input.matchIndex, 1);
+  }
+  if (
+    !input.hadTrailingNewline &&
+    input.matchIndex >= output.length &&
+    output.length > 0
+  ) {
+    const last = output[output.length - 1];
+    if (last !== undefined) {
+      output[output.length - 1] = { text: last.text, eol: "" };
+    }
+  }
   return textFromLines(output);
 }
