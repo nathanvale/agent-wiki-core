@@ -2,7 +2,11 @@ import { expect } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { InstallFinding } from "../../src/consumer-guard/index.ts";
-import { WikiReadRefusal } from "../../src/shared/wiki-read.ts";
+import { resolvePackageFolderEntry } from "../../src/shared/installed-package.ts";
+import {
+  WikiReadRefusal,
+  readInstalledPackageTextOptional,
+} from "../../src/shared/wiki-read.ts";
 import { testFolder } from "./test-folder.ts";
 
 export const pinnedCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -110,6 +114,48 @@ export function captureWikiReadRefusal(input: {
   throw new Error("Expected WikiReadRefusal, but no error was thrown.");
 }
 
+export function expectInstalledPackageReadRefusal(input: {
+  readonly wikiRoot: string;
+  readonly path: string;
+  readonly reason: WikiReadRefusal["reason"];
+}): WikiReadRefusal {
+  const refusal = captureWikiReadRefusal({
+    run: () => {
+      readInstalledPackageTextOptional(input.wikiRoot, input.path);
+    },
+  });
+  expect(refusal.reason).toBe(input.reason);
+  expect(refusal.message).toContain("Repair:");
+  return refusal;
+}
+
+export function expectRefusedPackageFolderEntry(input: {
+  readonly nodeModulesPath?: string;
+  readonly entryPath?: string;
+  readonly realRoot: string;
+  readonly originalPath: string;
+  readonly reason:
+    | "linked-folder"
+    | "not-regular"
+    | "symbolic-link"
+    | "outside-root";
+}): string {
+  const outcome = resolvePackageFolderEntry({
+    nodeModulesPath:
+      input.nodeModulesPath ?? join(input.realRoot, "node_modules"),
+    entryPath: input.entryPath ?? join(input.realRoot, input.originalPath),
+    realRoot: input.realRoot,
+    originalPath: input.originalPath,
+  });
+  expect(outcome.kind).toBe("refused");
+  if (outcome.kind !== "refused") {
+    throw new Error(`Expected refused outcome, got ${outcome.kind}.`);
+  }
+  expect(outcome.reason).toBe(input.reason);
+  expect(outcome.message).toContain("Repair:");
+  return outcome.message;
+}
+
 export function expectSingleNestedKernelFinding(input: {
   readonly findings: readonly InstallFinding[];
 }): InstallFinding {
@@ -122,6 +168,23 @@ export function expectSingleNestedKernelFinding(input: {
   expect(finding.detail.length).toBeGreaterThan(0);
   expect(finding.repair.length).toBeGreaterThan(0);
   return finding;
+}
+
+export function withTempWikiFolders(input: {
+  readonly prefix: string;
+  readonly check: (roots: {
+    readonly wikiRoot: string;
+    readonly outsideRoot: string;
+  }) => void;
+}): void {
+  const wikiRoot = testFolder(`${input.prefix}wiki-`);
+  const outsideRoot = testFolder(`${input.prefix}outside-`);
+  try {
+    input.check({ wikiRoot, outsideRoot });
+  } finally {
+    rmSync(wikiRoot, { recursive: true, force: true });
+    rmSync(outsideRoot, { recursive: true, force: true });
+  }
 }
 
 export function withIsolatedConsumerWiki(input: IsolatedWikiInput): void {

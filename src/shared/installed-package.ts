@@ -57,13 +57,21 @@ type RecheckInstalledPackageFileOutcome =
       readonly message: string;
     };
 
-function realpathPackageTarget(path: string): string | undefined {
+type RealpathPackageTargetOutcome =
+  | { readonly kind: "ok"; readonly targetPath: string }
+  | { readonly kind: "unresolvable" }
+  | { readonly kind: "denied" };
+
+function realpathPackageTarget(path: string): RealpathPackageTargetOutcome {
   try {
-    return realpathSync.native(path);
+    return { kind: "ok", targetPath: realpathSync.native(path) };
   } catch (error) {
     const code = errorCode(error);
     if (code === "ENOENT" || code === "ELOOP" || code === "ENOTDIR") {
-      return undefined;
+      return { kind: "unresolvable" };
+    }
+    if (code === "EACCES") {
+      return { kind: "denied" };
     }
     throw error;
   }
@@ -158,14 +166,22 @@ function resolveLinkedPackageTarget(input: {
     realRoot,
     originalPath,
   } = input;
-  const resolvedTarget = realpathPackageTarget(canonicalEntryPath);
-  if (resolvedTarget === undefined) {
+  const resolved = realpathPackageTarget(canonicalEntryPath);
+  if (resolved.kind === "denied") {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${canonicalEntryPath} whose realpath failed with EACCES. Repair: fix folder permissions inside ${canonicalNodeModulesPath} or reinstall dependencies with bun install --frozen-lockfile.`,
+    };
+  }
+  if (resolved.kind === "unresolvable") {
     return {
       kind: "refused",
       reason: "linked-folder",
       message: `${originalPath} crosses linked folder ${canonicalEntryPath} whose target cannot be resolved inside ${canonicalNodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
     };
   }
+  const resolvedTarget = resolved.targetPath;
   const relInsideNodeModules = relativeInsideRoot(
     canonicalNodeModulesPath,
     resolvedTarget,

@@ -243,6 +243,15 @@ function nestedKernelPresentFinding(path = nestedKernelPath): InstallFinding {
   };
 }
 
+function topLevelKernelMissingFinding(path = nestedKernelPath): InstallFinding {
+  return {
+    kind: "nested-kernel",
+    path,
+    detail: `node_modules/${kernelPackage} is missing while ${corePackage} carries its own sibling kernel at ${path}.`,
+    repair: `pin ${kernelPackage} in package.json and run bun install --frozen-lockfile.`,
+  };
+}
+
 function isolatedSiblingKernelFindings(
   realRoot: string,
   resolvedCoreFolder: string,
@@ -271,10 +280,10 @@ function isolatedSiblingKernelFindings(
   if (topLevelKernel.kind === "refused") {
     return [nestedKernelUnreadableFinding(`node_modules/${kernelPackage}`)];
   }
-  if (
-    topLevelKernel.kind === "missing" ||
-    topLevelKernel.folderPath !== siblingKernel.folderPath
-  ) {
+  if (topLevelKernel.kind === "missing") {
+    return [topLevelKernelMissingFinding(siblingRelativePath)];
+  }
+  if (topLevelKernel.folderPath !== siblingKernel.folderPath) {
     return [nestedKernelPresentFinding(siblingRelativePath)];
   }
   return [];
