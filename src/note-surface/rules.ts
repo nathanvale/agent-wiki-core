@@ -165,7 +165,7 @@ export type BlockAppearance =
   | { readonly kind: "generated"; readonly rebuiltAt: string }
   | { readonly kind: "command"; readonly writtenOn: string };
 
-export type HeaderValue = string | readonly string[] | null;
+export type HeaderValue = string | number | boolean | readonly string[] | null;
 
 export type HeaderFieldWrite = {
   readonly name: string;

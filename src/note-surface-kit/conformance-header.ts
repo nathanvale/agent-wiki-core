@@ -145,6 +145,42 @@ async function publishHeaderStep(
   return { ok: true, after: reread };
 }
 
+function customHeaderScalarFinding(
+  fixture: NoteSurfaceConformanceFixture,
+  writes: readonly HeaderFieldWrite[],
+): NoteSurfaceConformanceFinding | null {
+  if (fixture.checkBooleanAndNumberScalars !== true) return null;
+  const hasBoolean = writes.some((write) => typeof write.value === "boolean");
+  const hasNumber = writes.some((write) => typeof write.value === "number");
+  if (hasBoolean && hasNumber) return null;
+  return {
+    check: "header-fields-read-back",
+    detail:
+      "checkBooleanAndNumberScalars requires headerFieldCheck.writes to include boolean and number scalar values.",
+  };
+}
+
+async function checkCustomHeaderFields(
+  fixture: NoteSurfaceConformanceFixture,
+  base: NoteRead,
+  check: NonNullable<NoteSurfaceConformanceFixture["headerFieldCheck"]>,
+): Promise<NoteSurfaceConformanceFinding | null> {
+  const scalarFinding = customHeaderScalarFinding(fixture, check.writes);
+  if (scalarFinding !== null) return scalarFinding;
+  const step = await publishHeaderStep({
+    fixture,
+    base,
+    writes: check.writes,
+    intentKey: "conformance-header-custom",
+    operationId: "op-header-custom",
+    commandIdentity: check.commandIdentity ?? "conformance.write",
+    ...(check.expectedOrder === undefined
+      ? {}
+      : { expectedOrder: check.expectedOrder }),
+  });
+  return step.ok ? null : step.finding;
+}
+
 export async function checkHeaderFieldsReadBack(
   subject: NoteSurfaceConformanceSubject,
 ): Promise<NoteSurfaceConformanceFinding | null> {
@@ -161,19 +197,7 @@ export async function checkHeaderFieldsReadBack(
     };
   }
   if (fixture.headerFieldCheck !== undefined) {
-    const step = await publishHeaderStep({
-      fixture,
-      base,
-      writes: fixture.headerFieldCheck.writes,
-      intentKey: "conformance-header-custom",
-      operationId: "op-header-custom",
-      commandIdentity:
-        fixture.headerFieldCheck.commandIdentity ?? "conformance.write",
-      ...(fixture.headerFieldCheck.expectedOrder === undefined
-        ? {}
-        : { expectedOrder: fixture.headerFieldCheck.expectedOrder }),
-    });
-    return step.ok ? null : step.finding;
+    return checkCustomHeaderFields(fixture, base, fixture.headerFieldCheck);
   }
 
   const firstStep = await publishHeaderStep({
@@ -200,5 +224,21 @@ export async function checkHeaderFieldsReadBack(
     operationId: "op-header-update",
     commandIdentity: "conformance.write",
   });
-  return secondStep.ok ? null : secondStep.finding;
+  if (!secondStep.ok) return secondStep.finding;
+  if (fixture.checkBooleanAndNumberScalars !== true) return null;
+
+  const scalarStep = await publishHeaderStep({
+    fixture,
+    base: secondStep.after,
+    writes: [
+      { name: "conformance_flag", value: true },
+      { name: "conformance_limit", value: 5 },
+      { name: "conformance_flag_text", value: "true" },
+      { name: "conformance_limit_text", value: "5" },
+    ],
+    intentKey: "conformance-header-scalars",
+    operationId: "op-header-scalars",
+    commandIdentity: "conformance.write",
+  });
+  return scalarStep.ok ? null : scalarStep.finding;
 }

@@ -31,8 +31,9 @@ function plainReadsBack(text: string, place: ItemPlace): boolean {
     const parsed: unknown = Bun.YAML.parse(readsBackAt(place, text));
     const expected = place === "scalar" ? text : [text];
     return Bun.deepEquals(parsed, { k: expected }, true);
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
   }
 }
 
@@ -104,6 +105,30 @@ export const headerRenderings: readonly HeaderRendering[] = [
     },
   },
   {
+    name: "boolean value",
+    holds: (field, lines, value) => {
+      const rendered = valueAfter(field, lines);
+      return (
+        rendered !== null &&
+        typeof value === "boolean" &&
+        rendered === String(value)
+      );
+    },
+  },
+  {
+    name: "number value",
+    holds: (field, lines, value) => {
+      const rendered = valueAfter(field, lines);
+      return (
+        rendered !== null &&
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        !Object.is(value, -0) &&
+        rendered === String(value)
+      );
+    },
+  },
+  {
     name: "flow list",
     holds: (field, lines, value) => {
       const rendered = valueAfter(field, lines);
@@ -142,9 +167,12 @@ export function isBlockList(field: string, lines: readonly string[]): boolean {
 
 export function renderHeaderField(
   field: string,
-  value: string | readonly string[],
+  value: string | number | boolean | readonly string[],
   asBlockList: boolean,
 ): readonly string[] {
+  if (typeof value === "boolean" || typeof value === "number") {
+    return [`${field}: ${String(value)}`];
+  }
   if (typeof value === "string") {
     return [`${field}: ${writtenItem(value, "scalar")}`];
   }

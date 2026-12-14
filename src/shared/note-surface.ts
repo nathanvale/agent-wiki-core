@@ -304,7 +304,7 @@ export function planSurfaceHeaderWrites(
       : { familyName: options.familyName }),
     baseHeaderFields: input.base.context.headerFields,
     writes: input.headerFields,
-    commandIdentity: input.commandIdentity,
+    writer: { kind: "command", commandIdentity: input.commandIdentity },
     table: loadedTable === null ? null : loadedTable.table,
     archetypeTable:
       loadedArchetypes !== null && loadedArchetypes.kind === "valid"

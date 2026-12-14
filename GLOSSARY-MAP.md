@@ -73,6 +73,7 @@ These pairs are easy to cross:
 - **Generated block** is rebuilt mechanically (`The story so far`, `Coming up`). **Approved chapter** is drafted, audited, approved, and kept verbatim.
 - **View check** rebuilds a generated block from its `read` cursor (`view`, `view-differs`). **Seal check** verifies a block's hash (`seal`).
 - **Rescue** saves a hand edit via `brief refresh --rescue` (`owner-note`). **Capture** stores an explicit reflection via `reflection add`.
+- **Note edit** changes a filed note's header fields or unsealed lines. **Name change** moves its file and rewrites relative links.
 
 A consumer wiki pointing here stops defining these words itself.
 
@@ -83,6 +84,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Note check | `src/note/` | routes `note check`, `note create`, `note file`, `noteCheckFor`, `noteCreateFor`, `noteFileFor`, `DOMAIN_NOTES_*`, `DOMAIN_NOTE_CREATE_*`, `DOMAIN_NOTE_FILE_*` |
+| Note edit | `src/note/edit/` | `planNoteEdit`, `parseNoteEditChanges`, `parseNoteFingerprint`, `NoteEdit*`, `SectionLineEdit`, `NoteFingerprint` on `./notes` |
 | Consumer guard | `src/consumer-guard/` | `installFindings` |
 | Install finding | inside `src/consumer-guard/` | type `InstallFinding`, kind `nested-kernel` |
 | Wiki skill | `skills/wiki/` | skill name `wiki` |
@@ -96,7 +98,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check | inside `src/family/` | `checkNote`, `Finding` |
 | Variant | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
-| Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
+| Header fields | inside `src/shared/`, `src/note-contract/header-text/rules.ts` | `headerFields` on a note |
 | Public surface | `recorded-surface.json` |  |
 | Shipped content | `tests/shipped-content.test.ts` |  |
 | Example | `examples/` | route `family example`, `data.entry` |

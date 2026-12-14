@@ -7,7 +7,6 @@ import type {
 } from "../../family-table/rules.ts";
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
 import { baseFields } from "../../shared/rules.ts";
-import { routeFromCommandIdentity } from "../../shared/text/rules.ts";
 import { composedArchetypeFor } from "../../relationship/archetypes/composed/rules.ts";
 import { selectRecordArchetypes } from "../../relationship/archetypes/selection/rules.ts";
 import {
@@ -27,6 +26,8 @@ import {
   singleLineText,
   uniqueStringList,
 } from "../header/rules.ts";
+
+import { type HeaderFieldWriter, writerRefusalReason } from "./writer/rules.ts";
 
 type HeaderFieldWriteRefusal = {
   readonly key: string;
@@ -49,7 +50,7 @@ type HeaderFieldWriteInput = {
   readonly familyName?: string;
   readonly baseHeaderFields: Readonly<Record<string, unknown>>;
   readonly writes: readonly HeaderFieldWrite[];
-  readonly commandIdentity: string;
+  readonly writer: HeaderFieldWriter;
   readonly table: FamilyTable | null;
   readonly archetypeTable: ArchetypeTable | null;
   readonly unsupportedKeys?: ReadonlySet<string>;
@@ -216,7 +217,7 @@ function validateSingleContractWrite(
     readonly notePath: string;
     readonly familyName: string;
     readonly expectedFamily: string | null;
-    readonly commandIdentity: string;
+    readonly writer: HeaderFieldWriter;
     readonly table: FamilyTable;
     readonly fixedIndex: ReadonlyMap<string, number>;
     readonly archetypeFields: ReadonlyMap<string, FamilyField>;
@@ -244,16 +245,12 @@ function validateSingleContractWrite(
     );
   }
   const descriptor = context.descriptors.get(write.name);
-  if (
-    descriptor?.writer !== undefined &&
-    descriptor.writer !== context.commandIdentity &&
-    descriptor.writer !== routeFromCommandIdentity(context.commandIdentity)
-  ) {
-    return refusalFor(
-      write.name,
-      "writer",
-      `only "${descriptor.writer}" may write it (caller is "${context.commandIdentity}").`,
-    );
+  const writerRefusal = writerRefusalReason({
+    descriptor,
+    writer: context.writer,
+  });
+  if (writerRefusal !== null) {
+    return refusalFor(write.name, "writer", writerRefusal);
   }
   if (write.value === null) {
     if (descriptor?.required === true) {
@@ -288,7 +285,7 @@ function validateSingleContractWrite(
     return refusalFor(
       write.name,
       "valueType",
-      "value must be single-line text, a list of single-line strings, or null.",
+      "value must be single-line text, a finite number, a boolean, a list of single-line strings, or null.",
     );
   }
   return null;
@@ -359,7 +356,7 @@ function planUncontractedWrites(
       return refusalFor(
         write.name,
         "valueType",
-        "value must be single-line text, a list of single-line strings, or null.",
+        "value must be single-line text, a finite number, a boolean, a list of single-line strings, or null.",
       );
     }
   }
@@ -456,7 +453,7 @@ export function planHeaderFieldWrites(
       notePath: input.notePath,
       familyName,
       expectedFamily: placement.expectedFamily,
-      commandIdentity: input.commandIdentity,
+      writer: input.writer,
       table: input.table,
       fixedIndex,
       archetypeFields,

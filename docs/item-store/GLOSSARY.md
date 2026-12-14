@@ -161,8 +161,8 @@ _Avoid_: health report, status report, recovery list
 
 **Unfinished case**:
 A journal case of a changing command (a push, an erasure, a capture, a chapter
-apply, a chapter reopen, a weekly-log apply, a brief refresh, a note create or
-a note file) that never finished. The state report lists it with its next step;
+apply, a chapter reopen, a weekly-log apply, a brief refresh, a note create,
+a note file or a note edit) that never finished. The state report lists it with its next step;
 running the same command again closes most of them.
 _Avoid_: stuck job, open transaction, pending operation
 
@@ -187,7 +187,7 @@ receipt (unqualified)
 One stored version of an item. A push that brings an item with changed content
 adds an item revision and never replaces one. Code may say version and update.
 _Avoid_: revision (unqualified: a chapter revision is the relationship
-context's); edit, copy
+context's); edit (for a stored item revision: a note edit changes a filed note); copy
 
 **Current item revision**:
 The item revision that readers use: its latest arrival.

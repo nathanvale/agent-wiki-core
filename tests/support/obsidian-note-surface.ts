@@ -1,10 +1,39 @@
 import { expect } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import type {
   NoteRead,
   NoteSurface,
   SectionEditEntry,
 } from "agent-wiki-core/notes";
 import { personNote } from "./ingestion-wiki.ts";
+import { parseJsonRecord } from "./json.ts";
+
+export function addObsidianScalarFields(tablePath: string): void {
+  const rawTable = parseJsonRecord(
+    readFileSync(tablePath, "utf8"),
+    "family-table.json",
+  );
+  const families = Array.isArray(rawTable["families"])
+    ? rawTable["families"]
+    : [];
+  const updatedFamilies = families.map((entry: unknown) =>
+    typeof entry === "object" &&
+    entry !== null &&
+    Reflect.get(entry, "family") === "person"
+      ? {
+          ...entry,
+          familyFields: [
+            { name: "area", required: false },
+            { name: "active_project_limit", required: false },
+          ],
+        }
+      : entry,
+  );
+  writeFileSync(
+    tablePath,
+    JSON.stringify({ ...rawTable, families: updatedFamilies }, null, 2),
+  );
+}
 
 export function noteWithSection(
   recordId: string,

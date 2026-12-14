@@ -55,6 +55,7 @@ export type NoteSurfaceConformanceFixture = {
     readonly expectedOrder?: readonly string[];
     readonly commandIdentity?: string;
   };
+  readonly checkBooleanAndNumberScalars?: boolean;
 };
 
 export type NoteSurfaceConformanceSubject = {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { writeHeaderFieldText } from "../src/note-surface/obsidian-header.ts";
+import { writeHeaderFieldText } from "../src/note-contract/header-text/rules.ts";
 import { headerRun, writeHeaderFields } from "./support/header-field-runs.ts";
 
 const header = [

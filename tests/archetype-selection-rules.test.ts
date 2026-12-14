@@ -157,7 +157,7 @@ describe("P1-1, P1-2, P2-1, and P2-4 regressions", () => {
       notePath: "wiki/people/ada-mercer.md",
       baseHeaderFields: { ...baseFields, archetypes: ["old-role"] },
       writes: [{ name: "legacy_note", value: "Still written" }],
-      commandIdentity: "owner",
+      writer: { kind: "owner-confirmed" },
       table: familyTable,
       archetypeTable,
     });
@@ -171,7 +171,7 @@ describe("P1-1, P1-2, P2-1, and P2-4 regressions", () => {
       notePath: "wiki/people/ada-mercer.md",
       baseHeaderFields: { ...baseFields, archetypes: ["ghost-role"] },
       writes: [{ name: "summary", value: "Ada still coordinates the shed." }],
-      commandIdentity: "wiki.chapter.apply",
+      writer: { kind: "command", commandIdentity: "wiki.chapter.apply" },
       table: familyTable,
       archetypeTable,
     });

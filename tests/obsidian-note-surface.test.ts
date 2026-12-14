@@ -8,10 +8,13 @@ import type { NoteSurface } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { collectFilesRecursively } from "./support/files.ts";
-import { forwardedSurface } from "./support/obsidian-note-surface.ts";
+import {
+  addObsidianScalarFields,
+  forwardedSurface,
+  noteWithSection,
+} from "./support/obsidian-note-surface.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
-import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import {
   armedFaultSeam,
   obsidianWriteFaultPoints,
@@ -72,6 +75,7 @@ function conformanceSubjectForObsidian(
         },
       });
       const noteFullPath = join(wiki, noteRelativePath);
+      addObsidianScalarFields(join(wiki, "family-table.json"));
       const faults = armedFaultSeam();
       const surface = createObsidianNoteSurface(
         { wikiRoot: wiki, families: ["person"] },
@@ -102,10 +106,13 @@ function conformanceSubjectForObsidian(
             faults.arm(matched);
           }
         },
+        checkBooleanAndNumberScalars: true,
         headerFieldCheck: {
           writes: [
             { name: "summary", value: "Ada example, written by the kit." },
             { name: "aliases", value: ["Ada E", "true"] },
+            { name: "area", value: true },
+            { name: "active_project_limit", value: 5 },
           ],
           expectedOrder: [
             "family",
@@ -115,6 +122,8 @@ function conformanceSubjectForObsidian(
             "tags",
             "record_id",
             "aliases",
+            "area",
+            "active_project_limit",
           ],
         },
       };
