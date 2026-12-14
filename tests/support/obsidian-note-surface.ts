@@ -8,24 +8,38 @@ import type {
 import { personNote } from "./ingestion-wiki.ts";
 import { parseJsonRecord, readList, readRecord } from "./json.ts";
 
+function readFamilyTableList(value: unknown, path: string): unknown[] {
+  try {
+    return readList(value, path);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Cannot update family-table.json (${detail}). Repair: ensure "${path}" is a JSON array in family-table.json and run the test helper again.`,
+      { cause: error },
+    );
+  }
+}
+
 export function addObsidianScalarFields(tablePath: string): void {
   const rawTable = parseJsonRecord(
     readFileSync(tablePath, "utf8"),
     "family-table.json",
   );
-  const families = Array.isArray(rawTable["families"])
-    ? rawTable["families"]
-    : [];
+  const families = readFamilyTableList(rawTable["families"], "families");
   const updatedFamilies = families.map((entry: unknown, index: number) => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       return entry;
     }
     const record = readRecord(entry, `families[${String(index)}]`);
-    if (record["family"] !== "person") return entry;
     const rawFields = record["familyFields"];
-    const existingFields = Array.isArray(rawFields)
-      ? readList(rawFields, `families[${String(index)}].familyFields`)
-      : [];
+    const existingFields =
+      rawFields === undefined
+        ? []
+        : readFamilyTableList(
+            rawFields,
+            `families[${String(index)}].familyFields`,
+          );
+    if (record["family"] !== "person") return entry;
     const existingNames = new Set(
       existingFields.flatMap((field, fieldIndex) =>
         typeof field === "object" && field !== null && !Array.isArray(field)

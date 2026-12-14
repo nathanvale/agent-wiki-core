@@ -11,6 +11,7 @@ import {
   addSectionBeforeHeading,
   readBodyLineStates,
   removeMatchedLine,
+  sectionLastLineIn,
   textFromLines,
   type BodyLineStates,
 } from "./line/rules.ts";
@@ -57,45 +58,44 @@ type SectionEditOutcome =
       readonly message: string;
     };
 
+type SectionRefusal = Extract<SectionEditOutcome, { readonly ok: false }>;
+type MarkdownSectionSpan = ReturnType<typeof markdownSectionSpans>[number];
+
 function markerLineSetOf(read: BlockMarkerRead): ReadonlySet<number> {
   return new Set(read.markers.map((marker) => marker.line));
 }
 
 function unpairedMarkerRefusal(
   marker: BlockMarkerRead["unpaired"][number],
-): Extract<SectionEditOutcome, { readonly ok: false }> {
-  let markerKind: "BEGIN" | "END";
+): SectionRefusal {
   switch (marker.kind) {
     case "start":
-      markerKind = "BEGIN";
-      break;
-    case "end":
-      markerKind = "END";
-      break;
+    case "end": {
+      const markerKind = marker.kind === "start" ? "BEGIN" : "END";
+      return {
+        ok: false,
+        reason: "section-marked-block",
+        message: `The note body contains an unpaired ${markerKind} block marker for "${marker.key}". Repair: restore or remove the unmatched BEGIN/END block marker in the note and run the command again.`,
+      };
+    }
     default: {
       const unhandled: never = marker;
       return unhandled;
     }
   }
-  return {
-    ok: false,
-    reason: "section-marked-block",
-    message: `The note body contains an unpaired ${markerKind} block marker for "${marker.key}". Repair: restore or remove the unmatched BEGIN/END block marker in the note and run the command again.`,
-  };
 }
 
 function ownerZoneEndOf(input: {
   readonly read: BlockMarkerRead;
   readonly rawTexts: readonly string[];
   readonly ignoreHeadingLines: readonly boolean[];
-  readonly bodyStartLine: number;
-  readonly bodyEndLine: number;
+  readonly targetSpan: MarkdownSectionSpan;
   readonly markerLines: ReadonlySet<number>;
 }): number {
-  let limit = input.bodyEndLine;
+  let limit = input.targetSpan.bodyEndLine;
   const thirdSpans = markdownSectionSpans(
-    input.rawTexts.slice(0, input.bodyEndLine),
-    input.bodyStartLine,
+    input.rawTexts.slice(0, input.targetSpan.bodyEndLine),
+    input.targetSpan.bodyStartLine,
     3,
     { ignoreLines: input.ignoreHeadingLines },
   );
@@ -103,7 +103,7 @@ function ownerZoneEndOf(input: {
   if (firstSub !== undefined && firstSub.headingLine < limit) {
     limit = firstSub.headingLine;
   }
-  for (let index = input.bodyStartLine; index < limit; index += 1) {
+  for (let index = input.targetSpan.bodyStartLine; index < limit; index += 1) {
     if (input.read.insidePair[index] === true || input.markerLines.has(index)) {
       return index;
     }
@@ -201,8 +201,7 @@ function findMatchingLines(input: {
   readonly read: BlockMarkerRead;
   readonly lineStates: BodyLineStates;
   readonly markerLines: ReadonlySet<number>;
-  readonly bodyStartLine: number;
-  readonly bodyEndLine: number;
+  readonly targetSpan: MarkdownSectionSpan;
   readonly matchLine: string;
 }): {
   readonly visibleMatches: readonly number[];
@@ -210,7 +209,11 @@ function findMatchingLines(input: {
 } {
   const visibleMatches: number[] = [];
   let markedBlockHit = false;
-  for (let index = input.bodyStartLine; index < input.bodyEndLine; index += 1) {
+  for (
+    let index = input.targetSpan.bodyStartLine;
+    index < input.targetSpan.bodyEndLine;
+    index += 1
+  ) {
     const line = input.read.lines[index];
     if (line === undefined || line.text !== input.matchLine) continue;
     if (input.read.insidePair[index] === true || input.markerLines.has(index)) {
@@ -232,8 +235,7 @@ function applyMatchLineEdit(input: {
   readonly read: BlockMarkerRead;
   readonly lineStates: BodyLineStates;
   readonly markerLines: ReadonlySet<number>;
-  readonly bodyStartLine: number;
-  readonly bodyEndLine: number;
+  readonly targetSpan: MarkdownSectionSpan;
   readonly hadTrailingNewline: boolean;
   readonly edit: Extract<
     RawSectionEdit,
@@ -244,8 +246,7 @@ function applyMatchLineEdit(input: {
     read: input.read,
     lineStates: input.lineStates,
     markerLines: input.markerLines,
-    bodyStartLine: input.bodyStartLine,
-    bodyEndLine: input.bodyEndLine,
+    targetSpan: input.targetSpan,
     matchLine: input.edit.matchLine,
   });
   if (visibleMatches.length === 0) {
@@ -300,7 +301,7 @@ function bodyPreflightRefusal(input: {
   readonly commandOwnedKeys: ReadonlySet<string>;
   readonly section: string;
   readonly targetKey: string;
-}): Extract<SectionEditOutcome, { readonly ok: false }> | null {
+}): SectionRefusal | null {
   if (input.lineStates.hasOpenFence) {
     return {
       ok: false,
@@ -358,6 +359,52 @@ function handleMissingTargetSection(input: {
     ok: false,
     reason: "section-missing",
     message: `Section "## ${input.edit.section}" does not exist in the note. Repair: ${hint} and run the command again.`,
+  };
+}
+
+function applyAppendEdit(input: {
+  readonly read: BlockMarkerRead;
+  readonly lineStates: BodyLineStates;
+  readonly rawTexts: readonly string[];
+  readonly visibleHeadingIgnoreLines: readonly boolean[];
+  readonly markerLines: ReadonlySet<number>;
+  readonly targetSpan: MarkdownSectionSpan;
+  readonly hadTrailingNewline: boolean;
+  readonly section: string;
+  readonly line: string;
+}): SectionEditOutcome {
+  const ownerZoneEnd = ownerZoneEndOf({
+    read: input.read,
+    rawTexts: input.rawTexts,
+    ignoreHeadingLines: input.visibleHeadingIgnoreLines,
+    targetSpan: input.targetSpan,
+    markerLines: input.markerLines,
+  });
+  const lastLine = sectionLastLineIn({
+    lines: input.read.lines,
+    headingLine: input.targetSpan.headingLine,
+    bodyStartLine: input.targetSpan.bodyStartLine,
+    ownerZoneEnd,
+  });
+  if (input.lineStates.commentOpenAfterLine[lastLine] === true) {
+    return {
+      ok: false,
+      reason: "section-open-fence",
+      message: `Section "## ${input.section}" ends inside an unclosed HTML comment, so a line cannot be appended there. Repair: close the unclosed HTML comment (-->) in the note and run the command again.`,
+    };
+  }
+  return {
+    ok: true,
+    createdSection: false,
+    text: addLineToSection({
+      lines: input.read.lines,
+      fileEol: input.read.eol,
+      headingLine: input.targetSpan.headingLine,
+      bodyStartLine: input.targetSpan.bodyStartLine,
+      ownerZoneEnd,
+      line: input.line,
+      hadTrailingNewline: input.hadTrailingNewline,
+    }),
   };
 }
 
@@ -425,34 +472,23 @@ export function applySingleSectionEdit(input: {
     });
   }
   if (input.edit.kind === "append") {
-    const ownerZoneEnd = ownerZoneEndOf({
+    return applyAppendEdit({
       read,
+      lineStates,
       rawTexts,
-      ignoreHeadingLines: visibleHeadingIgnoreLines,
-      bodyStartLine: targetSpan.bodyStartLine,
-      bodyEndLine: targetSpan.bodyEndLine,
+      visibleHeadingIgnoreLines,
       markerLines,
+      targetSpan,
+      hadTrailingNewline,
+      section: input.edit.section,
+      line: input.edit.line,
     });
-    return {
-      ok: true,
-      createdSection: false,
-      text: addLineToSection({
-        lines: read.lines,
-        fileEol: read.eol,
-        headingLine: targetSpan.headingLine,
-        bodyStartLine: targetSpan.bodyStartLine,
-        ownerZoneEnd,
-        line: input.edit.line,
-        hadTrailingNewline,
-      }),
-    };
   }
   return applyMatchLineEdit({
     read,
     lineStates,
     markerLines,
-    bodyStartLine: targetSpan.bodyStartLine,
-    bodyEndLine: targetSpan.bodyEndLine,
+    targetSpan,
     hadTrailingNewline,
     edit: input.edit,
   });

@@ -154,21 +154,35 @@ function checkSectionEditLines(
   return null;
 }
 
+type AllowedHeadingsOutcome =
+  | { readonly ok: true; readonly headings: readonly string[] }
+  | { readonly ok: false; readonly message: string };
+
 function archetypeSectionHeadingsFor(
   headerFields: Readonly<Record<string, unknown>>,
   family: Family,
   archetypeTable: ArchetypeTable,
   notePath: string,
-): readonly string[] {
+): AllowedHeadingsOutcome {
   const composed = composedArchetypeFor({
     headerFields,
     family,
     table: archetypeTable,
     path: notePath,
   });
-  return composed.kind === "composed"
-    ? composed.composed.sections.map((section) => section.title.trim())
-    : [];
+  if (composed.kind === "refused") {
+    return {
+      ok: false,
+      message: ensureRepairText(
+        composed.findings[0].detail,
+        "fix the note's archetypes header field and run the command again.",
+      ),
+    };
+  }
+  return {
+    ok: true,
+    headings: composed.composed.sections.map((section) => section.title.trim()),
+  };
 }
 
 function composedAllowedHeadings(input: {
@@ -176,7 +190,7 @@ function composedAllowedHeadings(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly familyTable: FamilyTable;
   readonly archetypeTable: ArchetypeTable | null;
-}): readonly string[] {
+}): AllowedHeadingsOutcome {
   const rawFamily = input.headerFields["family"];
   const familyName =
     typeof rawFamily === "string" && rawFamily !== "" ? rawFamily : null;
@@ -185,7 +199,7 @@ function composedAllowedHeadings(input: {
     input.familyTable,
   );
   const family: Family | null = placement.effectiveFamily;
-  if (family === null) return [];
+  if (family === null) return { ok: true, headings: [] };
   const rawVariant = input.headerFields["variant"];
   const variant =
     typeof rawVariant === "string" && family.variants !== undefined
@@ -203,25 +217,29 @@ function composedAllowedHeadings(input: {
             .filter((heading) => heading.afterVariants === true)
             .map((heading) => heading.name),
         ];
-  const archetypeHeadings =
+  const archetypeOutcome: AllowedHeadingsOutcome =
     input.archetypeTable === null
-      ? []
+      ? { ok: true, headings: [] }
       : archetypeSectionHeadingsFor(
           input.headerFields,
           family,
           input.archetypeTable,
           input.notePath,
         );
+  if (!archetypeOutcome.ok) return archetypeOutcome;
   const seen = new Set<string>();
   const combined: string[] = [];
-  for (const heading of [...orderedFamilyHeadings, ...archetypeHeadings]) {
+  for (const heading of [
+    ...orderedFamilyHeadings,
+    ...archetypeOutcome.headings,
+  ]) {
     const key = heading.trim().toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
       combined.push(heading);
     }
   }
-  return combined;
+  return { ok: true, headings: combined };
 }
 
 function decodeStrictUtf8(bytes: Uint8Array): string | null {
@@ -262,12 +280,23 @@ function applySectionEditPhase(input: {
   const commandOwnedKeys = new Set(
     input.commandOwnedSections.map((heading) => heading.trim().toLowerCase()),
   );
-  const allowedHeadings = composedAllowedHeadings({
+  const allowedOutcome = composedAllowedHeadings({
     notePath: input.notePath,
     headerFields: input.headerFields,
     familyTable: input.familyTable,
     archetypeTable: input.archetypeTable,
   });
+  if (!allowedOutcome.ok) {
+    return {
+      ok: false,
+      refusal: {
+        kind: "refused",
+        reason: "section-undeclared",
+        message: allowedOutcome.message,
+      },
+    };
+  }
+  const allowedHeadings = allowedOutcome.headings;
   let currentText = input.startText;
   const sectionChanges: NoteEditSectionChange[] = [];
   for (const edit of input.edits) {

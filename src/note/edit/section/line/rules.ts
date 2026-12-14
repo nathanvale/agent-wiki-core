@@ -9,6 +9,7 @@ export type BodyLineStates = {
   readonly fenceLines: readonly boolean[];
   readonly commentIgnoreLines: readonly boolean[];
   readonly commentExcludedLines: readonly boolean[];
+  readonly commentOpenAfterLine: readonly boolean[];
   readonly hasOpenFence: boolean;
   readonly hasOpenHtmlComment: boolean;
 };
@@ -108,6 +109,10 @@ export function readBodyLineStates(
     { length: lines.length },
     () => false,
   );
+  const commentOpenAfterLine = Array.from(
+    { length: lines.length },
+    () => false,
+  );
   let fence: string | null = null;
   let inComment = false;
 
@@ -118,6 +123,7 @@ export function readBodyLineStates(
       if (fence !== null || updatedFence !== null) {
         fenceLines[index] = true;
         fence = updatedFence;
+        commentOpenAfterLine[index] = false;
         continue;
       }
     }
@@ -125,11 +131,13 @@ export function readBodyLineStates(
     commentIgnoreLines[index] = comment.ignoreForHeading;
     commentExcludedLines[index] = comment.hiddenForMatch;
     inComment = comment.nextInComment;
+    commentOpenAfterLine[index] = inComment;
   }
   return {
     fenceLines,
     commentIgnoreLines,
     commentExcludedLines,
+    commentOpenAfterLine,
     hasOpenFence: fence !== null,
     hasOpenHtmlComment: inComment,
   };
@@ -209,6 +217,20 @@ function lastNonBlankLineIn(
     if ((lines[index]?.text ?? "").trim() !== "") found = index;
   }
   return found;
+}
+
+export function sectionLastLineIn(input: {
+  readonly lines: readonly TextLine[];
+  readonly headingLine: number;
+  readonly bodyStartLine: number;
+  readonly ownerZoneEnd: number;
+}): number {
+  const lastNonBlank = lastNonBlankLineIn(
+    input.lines,
+    input.bodyStartLine,
+    input.ownerZoneEnd,
+  );
+  return lastNonBlank === -1 ? input.headingLine : lastNonBlank;
 }
 
 function appendIntoEmptyOwnerZone(input: {
@@ -320,6 +342,12 @@ export function removeMatchedLine(input: {
     input.matchIndex >= output.length &&
     output.length > 0
   ) {
+    while (
+      output.length > 1 &&
+      (output[output.length - 1]?.text ?? "").trim() === ""
+    ) {
+      output.pop();
+    }
     const last = output[output.length - 1];
     if (last !== undefined) {
       output[output.length - 1] = { text: last.text, eol: "" };

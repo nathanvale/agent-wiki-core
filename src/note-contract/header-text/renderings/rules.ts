@@ -24,17 +24,26 @@ function readsBackAt(place: ItemPlace, text: string): string {
   return `k:\n  - ${text}`;
 }
 
+function parseYamlProbe(
+  source: string,
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } {
+  try {
+    return { ok: true, value: Bun.YAML.parse(source) };
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof RangeError) {
+      return { ok: false };
+    }
+    throw error;
+  }
+}
+
 function plainReadsBack(text: string, place: ItemPlace): boolean {
   if (text.includes("\n") || text.includes("\r")) return false;
   if (otherReadersNonText.has(text.toLowerCase())) return false;
-  try {
-    const parsed: unknown = Bun.YAML.parse(readsBackAt(place, text));
-    const expected = place === "scalar" ? text : [text];
-    return Bun.deepEquals(parsed, { k: expected }, true);
-  } catch (error) {
-    if (error instanceof SyntaxError) return false;
-    throw error;
-  }
+  const probed = parseYamlProbe(readsBackAt(place, text));
+  if (!probed.ok) return false;
+  const expected = place === "scalar" ? text : [text];
+  return Bun.deepEquals(probed.value, { k: expected }, true);
 }
 
 function writtenItem(text: string, place: ItemPlace): string {
