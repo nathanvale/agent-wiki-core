@@ -25,4 +25,18 @@ export type {
   PartyKeyOptions,
   PartyKeyOutcome,
 } from "../ingestion/party-key/rules.ts";
+export { readStoredItems } from "../ingestion/read-items.ts";
+export type {
+  ReadStoredItemsOptions,
+  ReadStoredItemsOutcome,
+  StoredCoverageView,
+  StoredInstantSpan,
+  StoredItemCompletion,
+  StoredItemConsentView,
+  StoredItemDue,
+  StoredItemEventTime,
+  StoredItemRevisionView,
+  StoredItemSubject,
+  StoredItemView,
+} from "../ingestion/read-items/rules.ts";
 export type { IngestionDeclarations } from "../ingestion/rules.ts";

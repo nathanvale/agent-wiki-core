@@ -208,6 +208,13 @@ _Avoid_: sequence, offset, cursor, revision number
 The highest arrival number in the item store when a read was made.
 _Avoid_: high-water mark, watermark, checkpoint, cursor
 
+**Stored item read**:
+A narrow, read-only read of stored items, each with its full oldest-to-newest
+item revision history, together with matching coverage claims, filtered without
+opening block entries or pending publications and without upgrading older store
+format versions.
+_Avoid_: item query, store dump, live read
+
 ## Names in code
 
 | Term | Folder or file | Symbols, routes and causes |
@@ -233,3 +240,4 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 | Late item | `src/shared/item-store/late-item.ts` | `arrivedLate`, `FirstArrivalSubject`, `scheduledSourcesOf`, fields `late`, `wouldBeLate` |
 | State report, Unfinished case | `src/ingestion/state-report.ts`, `src/ingestion/state-report/rules.ts`, `src/ingestion/state-report/read.ts` | route `state report`, `readStateReport`, `StateReportRead` (`read`, `refused`), `UnfinishedCommandKind`, `stateCommandKind`, `unfinishedNextSteps` |
 | Interrupted write | `src/shared/item-store/refusals.ts`, `src/shared/item-store/rules.ts` | refusal reason and store condition `interrupted-write`, matched by SQLite code `SQLITE_READONLY_ROLLBACK` |
+| Stored item read | `src/ingestion/read-items.ts`, `src/ingestion/read-items/rules.ts`, `src/shared/item-store/read-items.ts`, `src/commands/ingestion.ts` | `readStoredItems`, `parseReadStoredItemsOptions`, `readStoredItemsIn`, `revisionsSelectFor`, `coverageSelectFor`, types `StoredItemSubject`, `StoredItemEventTime`, `StoredItemDue`, `StoredItemCompletion`, `StoredItemConsentView`, `StoredInstantSpan`, `StoredItemView`, `StoredItemRevisionView`, `StoredCoverageView`, `ReadStoredItemsOptions`, `ReadStoredItemsOutcome` |
