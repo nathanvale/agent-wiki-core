@@ -359,7 +359,7 @@ function currentItemRevisions(input: {
       {
         ...current,
         late:
-          first.eventTime.kind === "dated"
+          first.eventTime.kind === "dated" && current.eventTime.kind === "dated"
             ? arrivedLate({
                 first: {
                   source: first.source,

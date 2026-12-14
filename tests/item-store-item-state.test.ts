@@ -3,6 +3,7 @@ import { originKey } from "agent-wiki-core/ingestion";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { rescueCaptureIdFor } from "../src/relationship/reflection/rules.ts";
 import { writeCaptureItem } from "../src/relationship/reflection/write.ts";
+import { readItemStore } from "../src/shared/item-store/read.ts";
 import { readStoredItemSnapshots } from "../src/shared/item-store/read-items.ts";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import type { LocalDay } from "../src/shared/local-day/rules.ts";
@@ -424,5 +425,76 @@ describe("S2: snooze/completion revisions, subject move A->B, kind change, erasu
     );
     expect(preserved?.eventTime).toEqual({ kind: "undated" });
     expect(preserved?.revisionCount).toBe(1);
+  });
+
+  test("dated late revision revised to undated clears late to false in readItemStore while dated late control stays late=true", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: undatedDeclarations.sources,
+      ingestionKinds: undatedDeclarations.kinds,
+    });
+
+    const coverPush = await cli.inProcess(
+      pushArguments(wiki, remindersBatch([])),
+    );
+    expect(coverPush).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const latePush = await cli.inProcess(
+      pushArguments(
+        wiki,
+        remindersBatch([
+          {
+            id: "dated-then-undated",
+            kind: "interaction",
+            record: "person_ada_example",
+            locator: "reminders:dated-then-undated",
+            occurred: "2026-11-03T10:00:00Z",
+          },
+          {
+            id: "dated-stays-dated",
+            kind: "interaction",
+            record: "person_ada_example",
+            locator: "reminders:dated-stays-dated",
+            occurred: "2026-11-04T10:00:00Z",
+          },
+        ]),
+      ),
+    );
+    expect(latePush).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const undatedRevision = await cli.inProcess(
+      pushArguments(
+        wiki,
+        remindersBatch([
+          {
+            id: "dated-then-undated",
+            kind: "followup",
+            record: "person_ada_example",
+            locator: "reminders:dated-then-undated",
+          },
+        ]),
+      ),
+    );
+    expect(undatedRevision).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const outcome = readItemStore(storeSelectionIn(stateHome, firstStoreId), {
+      readOnly: true,
+    });
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    const nowUndated = outcome.value.items.find(
+      (item) => item.id === "dated-then-undated",
+    );
+    const stillDated = outcome.value.items.find(
+      (item) => item.id === "dated-stays-dated",
+    );
+    expect(nowUndated?.eventTime).toEqual({ kind: "undated" });
+    expect(nowUndated?.revisionCount).toBe(2);
+    expect(nowUndated?.late).toBe(false);
+    expect(stillDated?.eventTime.kind).toBe("dated");
+    expect(stillDated?.late).toBe(true);
   });
 });

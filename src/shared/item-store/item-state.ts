@@ -1,6 +1,8 @@
+import { z } from "zod";
 import type { IngestedItemV1 } from "../../ingestion/batch/rules.ts";
 import { parseOriginKey } from "../../ingestion/origin-key/rules.ts";
 import type { OriginKey } from "../../ingestion/origin-key/rules.ts";
+import { ingestionStringShapes } from "../../ingestion/rules.ts";
 import { parseLocalDay } from "../local-day/rules.ts";
 import type { LocalDay } from "../local-day/rules.ts";
 import { instantMilliseconds } from "./fingerprints.ts";
@@ -65,6 +67,10 @@ type ItemStateColumnsRow = {
   readonly origin_key: string | null;
 };
 
+const instantSchema = z
+  .string()
+  .regex(new RegExp(ingestionStringShapes.instant));
+
 function parseInstantPair(
   instant: string | null,
   milliseconds: number | null,
@@ -74,13 +80,22 @@ function parseInstantPair(
   if (
     typeof instant !== "string" ||
     typeof milliseconds !== "number" ||
-    !Number.isFinite(milliseconds)
+    !Number.isInteger(milliseconds)
   ) {
     refuseStoreLayout(
       `the store table "revisions" holds a mismatched item ${field}`,
     );
   }
-  return { at: instant, atMilliseconds: milliseconds };
+  const parsedInstant = instantSchema.safeParse(instant);
+  if (
+    !parsedInstant.success ||
+    instantMilliseconds(parsedInstant.data) !== milliseconds
+  ) {
+    refuseStoreLayout(
+      `the store table "revisions" holds a mismatched item ${field}`,
+    );
+  }
+  return { at: parsedInstant.data, atMilliseconds: milliseconds };
 }
 
 export function storedItemEventTimeOf(row: EventTimeColumnsRow): ItemEventTime {

@@ -338,4 +338,108 @@ describe("S3: ItemEventTime isolates relationship readers while preserving locat
       reason: "corrupt",
     });
   });
+
+  test("corrupt SQLite row with malformed created_at instant text is refused at readItemStore and readStoredItemSnapshots", async () => {
+    const stateHome = newStateHome();
+    const wiki = rhythmWiki([{ recordId: "person_ada", name: "Ada Mercer" }]);
+    const pushCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: undatedDeclarations.sources,
+      ingestionKinds: undatedDeclarations.kinds,
+    });
+    await pushBatchInProcess(pushCli, wiki, {
+      version: 1,
+      source: "reminders",
+      window: {
+        from: "2026-05-15T00:00:00Z",
+        through: "2026-05-20T00:00:00Z",
+      },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "bad-instant-target",
+          kind: "followup",
+          record: "person_ada",
+          locator: "reminders:bad-instant-target",
+        },
+      ],
+    });
+
+    const selection = storeSelectionIn(stateHome, firstStoreId);
+    expect(readItemStore(selection, { readOnly: true }).kind).toBe("ok");
+
+    const db = new Database(storePathIn(stateHome, firstStoreId), {
+      create: false,
+      readwrite: true,
+    });
+    try {
+      db.run(
+        "UPDATE revisions SET created_at = 'not-an-instant', created_at_ms = 0 WHERE id = 'bad-instant-target'",
+      );
+    } finally {
+      db.close();
+    }
+
+    expect(readItemStore(selection, { readOnly: true })).toMatchObject({
+      kind: "refused",
+      reason: "corrupt",
+    });
+    expect(readStoredItemSnapshots(selection)).toMatchObject({
+      kind: "refused",
+      reason: "corrupt",
+    });
+  });
+
+  test("corrupt SQLite row with valid created_at text and mismatched created_at_ms is refused at readItemStore and readStoredItemSnapshots", async () => {
+    const stateHome = newStateHome();
+    const wiki = rhythmWiki([{ recordId: "person_ada", name: "Ada Mercer" }]);
+    const pushCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: undatedDeclarations.sources,
+      ingestionKinds: undatedDeclarations.kinds,
+    });
+    await pushBatchInProcess(pushCli, wiki, {
+      version: 1,
+      source: "reminders",
+      window: {
+        from: "2026-05-15T00:00:00Z",
+        through: "2026-05-20T00:00:00Z",
+      },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "mismatch-ms-target",
+          kind: "followup",
+          record: "person_ada",
+          locator: "reminders:mismatch-ms-target",
+        },
+      ],
+    });
+
+    const selection = storeSelectionIn(stateHome, firstStoreId);
+    expect(readItemStore(selection, { readOnly: true }).kind).toBe("ok");
+
+    const db = new Database(storePathIn(stateHome, firstStoreId), {
+      create: false,
+      readwrite: true,
+    });
+    try {
+      db.run(
+        "UPDATE revisions SET created_at = '2026-11-03T10:00:00Z', created_at_ms = 0 WHERE id = 'mismatch-ms-target'",
+      );
+    } finally {
+      db.close();
+    }
+
+    expect(readItemStore(selection, { readOnly: true })).toMatchObject({
+      kind: "refused",
+      reason: "corrupt",
+    });
+    expect(readStoredItemSnapshots(selection)).toMatchObject({
+      kind: "refused",
+      reason: "corrupt",
+    });
+  });
 });

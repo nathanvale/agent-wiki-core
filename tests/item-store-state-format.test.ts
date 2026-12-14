@@ -46,6 +46,16 @@ function mustLocalDay(value: string): LocalDay {
   return parsed;
 }
 
+function sqliteErrorCode(run: () => void): string | null {
+  try {
+    run();
+    return null;
+  } catch (error) {
+    const code: unknown = Reflect.get(Object(error), "code");
+    return typeof code === "string" ? code : String(error);
+  }
+}
+
 function copyFixtureStore(stateHome: string, fixtureFile: string): string {
   mkdirSync(storeFolderIn(stateHome), { recursive: true });
   const storePath = storePathIn(stateHome, firstStoreId);
@@ -299,6 +309,32 @@ describe("S2: Store Format Version 9 upgrades, rollback, and CHECK constraints",
           db.run(sql);
         }).toThrow(/CHECK constraint failed/i);
       }
+    } finally {
+      db.close();
+    }
+  });
+
+  test("Format 9 CHECK constraint rejects completion_at when completion_kind is NULL while allowing completed with NULL completion_at", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    await pushBatchOk(stateHome, wiki, chatBatch([chatItem("seed-comp-9")]));
+    const storePath = storePathIn(stateHome, firstStoreId);
+
+    const db = new Database(storePath, { create: false, readwrite: true });
+    try {
+      const rejectedCode = sqliteErrorCode(() => {
+        db.run(
+          "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, completion_kind, completion_at, completion_at_ms, arrived_at, operation_id) VALUES (20, 'chat', 'bad-null-comp', 'fp', 'interaction', 'person_ada_example', NULL, 'chat:bad-null-comp', NULL, NULL, NULL, '2026-11-04T10:00:00Z', 1793786400000, '2026-11-08T10:00:00Z', 'op')",
+        );
+      });
+      expect(rejectedCode).toBe("SQLITE_CONSTRAINT_CHECK");
+
+      const allowedCode = sqliteErrorCode(() => {
+        db.run(
+          "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, completion_kind, completion_at, completion_at_ms, arrived_at, operation_id) VALUES (21, 'chat', 'ok-completed-null-at', 'fp', 'interaction', 'person_ada_example', NULL, 'chat:ok-completed-null-at', NULL, NULL, 'completed', NULL, NULL, '2026-11-08T10:00:00Z', 'op')",
+        );
+      });
+      expect(allowedCode).toBeNull();
     } finally {
       db.close();
     }
