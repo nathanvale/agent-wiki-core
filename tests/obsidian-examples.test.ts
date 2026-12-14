@@ -231,6 +231,7 @@ function viewNamesOf(
 const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
   "agent-guard/claude-settings.json",
   "archetypes/archetype-table.schema.json",
+  "note-edit/edit-file.schema.json",
 ]);
 
 const typeKeyAllowedExampleFolders: readonly string[] = ["ingestion/"];
@@ -336,6 +337,32 @@ describe("shipped Obsidian settings", () => {
         '{ "type": "object" }',
       ),
     ).toEqual(["saved-views/research.base.json: contains removed type field"]);
+  });
+
+  test("note-edit/edit-file.schema.json skips only the type key rule", () => {
+    expect(
+      removedFieldFindingsFor(
+        "note-edit/edit-file.schema.json",
+        '{ "type": "object", "note": "note.type", "x": "research_type" }',
+      ),
+    ).toEqual([
+      "note-edit/edit-file.schema.json: contains research_type",
+      "note-edit/edit-file.schema.json: contains removed type field",
+    ]);
+    expect(
+      removedFieldFindingsFor(
+        "note-edit/edit-file.schema.json",
+        '{ "type": "object" }',
+      ),
+    ).toEqual([]);
+    expect(
+      removedFieldFindingsFor(
+        "note-edit/valid/header-only.json",
+        '{ "type": "object" }',
+      ),
+    ).toEqual([
+      "note-edit/valid/header-only.json: contains removed type field",
+    ]);
   });
 
   test("no file under examples/ names removed header fields", () => {
