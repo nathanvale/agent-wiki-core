@@ -30,13 +30,58 @@ function utcInstant(instant: string): string {
   return new Date(instantMilliseconds(instant)).toISOString();
 }
 
+function canonicalDue(
+  due: NonNullable<IngestedItemV1["due"]>,
+): Record<string, unknown> {
+  switch (due.kind) {
+    case "day":
+      return { kind: "day", day: due.day };
+    case "instant":
+      return { kind: "instant", at: utcInstant(due.at) };
+    default: {
+      const unhandled: never = due;
+      return unhandled;
+    }
+  }
+}
+
+function canonicalCompletion(
+  completion: NonNullable<IngestedItemV1["completion"]>,
+): Record<string, unknown> {
+  switch (completion.kind) {
+    case "open":
+      return { kind: "open" };
+    case "completed":
+      return {
+        kind: "completed",
+        ...(completion.at === undefined
+          ? {}
+          : { at: utcInstant(completion.at) }),
+      };
+    default: {
+      const unhandled: never = completion;
+      return unhandled;
+    }
+  }
+}
+
 function canonicalItemFields(item: IngestedItemV1): Record<string, unknown> {
   return {
     kind: item.kind,
     ...(item.record === undefined ? {} : { record: item.record }),
     ...(item.party === undefined ? {} : { party: item.party }),
     locator: item.locator,
-    occurred: utcInstant(item.occurred),
+    ...(item.occurred === undefined
+      ? {}
+      : { occurred: utcInstant(item.occurred) }),
+    ...(item.createdAt === undefined
+      ? {}
+      : { createdAt: utcInstant(item.createdAt) }),
+    ...(item.due === undefined ? {} : { due: canonicalDue(item.due) }),
+    ...(item.completion === undefined
+      ? {}
+      : { completion: canonicalCompletion(item.completion) }),
+    ...(item.originKey === undefined ? {} : { originKey: item.originKey }),
     ...(item.channel === undefined ? {} : { channel: item.channel }),
     ...(item.text === undefined ? {} : { text: item.text }),
     ...(item.refersTo === undefined

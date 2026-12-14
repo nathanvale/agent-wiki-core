@@ -315,7 +315,11 @@ describe("spec S ticket 3: scheduled push, read-time late-item boundaries, move,
       (item) => item.id === "cal-movable",
     );
     expect(moved?.locator).toBe("calendar:event/v1.bmv2g43s");
-    expect(moved?.occurred).toBe("2026-11-12T15:30:00Z");
+    expect(moved?.eventTime).toEqual({
+      kind: "dated",
+      occurred: "2026-11-12T15:30:00Z",
+      occurredMilliseconds: Date.parse("2026-11-12T15:30:00Z"),
+    });
     expect(moved?.revisionCount).toBe(2);
     expect(moved?.eligibility).toBe("eligible");
     expect(moved?.late).toBe(false);

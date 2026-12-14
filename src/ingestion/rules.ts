@@ -20,6 +20,7 @@ export const ingestionStringShapes = {
   locator: `^${nameShape}:${referenceShape}$`,
   recordId: idShape,
   partyKey: "^pk1_[0-9a-f]{64}$",
+  originKey: "^ok1_[0-9a-f]{64}$",
   itemId: idShape,
   family: idShape,
   text: `^${scalarCharacter}*$`,
@@ -38,6 +39,7 @@ type KindDeclaration = {
   readonly text: TextRule;
   readonly consent?: "required";
   readonly holds?: "strictest";
+  readonly undated?: true;
 };
 
 type SourceCountName = {
@@ -195,6 +197,13 @@ function isKindHoldsRule(value: unknown): boolean {
   return holds === undefined || holds === "strictest";
 }
 
+function isKindUndatedRule(value: unknown): boolean {
+  const entries = new Map(namedEntries(value));
+  if (!entries.has("undated")) return true;
+  const undated = entries.get("undated");
+  return undated === undefined || undated === true;
+}
+
 function kindsFault(kinds: unknown): string | null {
   const entries = namedEntries(kinds);
   if (entries.length === 0) return "no item kind is declared";
@@ -206,6 +215,8 @@ function kindsFault(kinds: unknown): string | null {
     return 'an item kind\'s consent rule must be "required" when set';
   if (entries.some(([, kind]) => !isKindHoldsRule(kind)))
     return 'an item kind\'s holds rule must be "strictest" when set';
+  if (entries.some(([, kind]) => !isKindUndatedRule(kind)))
+    return "an item kind's undated flag must be true when set";
   return null;
 }
 
@@ -247,6 +258,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     ownWordsSourceFault(declarations, sources);
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", any kind holds as "strictest", and any ownWordsSource naming a declared non-scheduled source.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", any kind holds as "strictest", any kind undated as true, and any ownWordsSource naming a declared non-scheduled source.`,
     );
 }

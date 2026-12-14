@@ -389,7 +389,7 @@ export function readCaptureContextInStore(
     return { kind: "retracted", storeEpoch };
   }
   const existing = itemStore
-    .query<{ occurred: string }, [string, string]>(
+    .query<{ occurred: string | null }, [string, string]>(
       "SELECT occurred FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
     )
     .get(source, itemId);

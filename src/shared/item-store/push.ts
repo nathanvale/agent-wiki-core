@@ -22,6 +22,7 @@ import {
 } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { itemConsentColumnsOf } from "./item-consent.ts";
+import { itemEventTimeColumnsOf, itemStateColumnsOf } from "./item-state.ts";
 import { requireItemSubject } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
@@ -157,10 +158,12 @@ type Push = {
 function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
   const { item, subject, fingerprint } = verdict;
   const arrival = allocateArrival(push.database);
+  const eventTime = itemEventTimeColumnsOf(item.occurred);
+  const state = itemStateColumnsOf(item);
   const consent = itemConsentColumnsOf(item.consent);
   push.database
     .query(
-      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, created_at, created_at_ms, due_day, due_at, due_at_ms, completion_kind, completion_at, completion_at_ms, origin_key, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       arrival,
@@ -171,8 +174,17 @@ function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
       subject.kind === "record" ? subject.record : null,
       subject.kind === "party" ? subject.party : null,
       item.locator,
-      item.occurred,
-      instantMilliseconds(item.occurred),
+      eventTime.occurred,
+      eventTime.occurred_ms,
+      state.created_at,
+      state.created_at_ms,
+      state.due_day,
+      state.due_at,
+      state.due_at_ms,
+      state.completion_kind,
+      state.completion_at,
+      state.completion_at_ms,
+      state.origin_key,
       item.channel ?? null,
       item.text ?? null,
       item.refersTo?.from ?? null,

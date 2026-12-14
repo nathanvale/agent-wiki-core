@@ -6,6 +6,8 @@ import {
 import { readingStore, storeFormatVersionOf } from "./database.ts";
 import type { StoreRefusalReason } from "./rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import { storedItemEventTimeOf } from "./item-state.ts";
+import type { ItemEventTime } from "./item-state.ts";
 import {
   type ItemSubject,
   itemKeyOf,
@@ -40,7 +42,8 @@ type RawRevisionRow = {
   readonly record: string | null;
   readonly party: string | null;
   readonly locator: string;
-  readonly occurred_ms: number;
+  readonly occurred: string | null;
+  readonly occurred_ms: number | null;
 };
 
 type RawRetractionRow = {
@@ -55,6 +58,10 @@ type StoredRevisionPoint = {
   readonly kind: string;
   readonly subject: ItemSubject;
   readonly locator: string;
+  readonly eventTime: ItemEventTime;
+};
+
+type DatedRevisionPoint = StoredRevisionPoint & {
   readonly occurredMilliseconds: number;
 };
 
@@ -73,12 +80,17 @@ function queryRevisionsThrough(
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
   const rows = database
     .query<RawRevisionRow, [number]>(
-      `SELECT arrival, source, id, kind, ${subjectColumns}, locator, occurred_ms FROM revisions WHERE arrival <= ? ORDER BY arrival`,
+      `SELECT arrival, source, id, kind, ${subjectColumns}, locator, occurred, occurred_ms FROM revisions WHERE arrival <= ? ORDER BY arrival`,
     )
     .all(maxArrival);
   return rows.flatMap((row): readonly StoredRevisionPoint[] => {
     const arrival = parseStoreArrival(row.arrival);
     if (arrival === null) return [];
+    const eventTime = storedItemEventTimeOf({
+      occurred: row.occurred,
+      occurred_ms: row.occurred_ms,
+      party: row.party,
+    });
     return [
       {
         arrival,
@@ -87,7 +99,7 @@ function queryRevisionsThrough(
         kind: row.kind,
         subject: requireStoredItemSubject(row.record, row.party, "revisions"),
         locator: row.locator,
-        occurredMilliseconds: row.occurred_ms,
+        eventTime,
       },
     ];
   });
@@ -116,11 +128,14 @@ function resolveEligibleItems(input: {
   for (const revision of input.revisions) {
     latestByKey.set(itemKeyOf(revision.source, revision.id), revision);
   }
-  const eligible: StoredRevisionPoint[] = [];
+  const eligible: DatedRevisionPoint[] = [];
   for (const [key, revision] of latestByKey) {
-    if (!input.retractedKeys.has(key)) {
-      eligible.push(revision);
-    }
+    if (input.retractedKeys.has(key)) continue;
+    if (revision.eventTime.kind !== "dated") continue;
+    eligible.push({
+      ...revision,
+      occurredMilliseconds: revision.eventTime.occurredMilliseconds,
+    });
   }
   const resolvedItems: StoreReadThroughItem[] = [];
   for (const { item, resolution } of resolveItemSubjects(

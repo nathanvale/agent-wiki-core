@@ -30,6 +30,7 @@ const knownBatchFindingKinds = [
   "refers-to-order",
   "retraction-subject",
   "consent-missing",
+  "undated-party",
 ] as const;
 
 export type BatchFindingKind = (typeof knownBatchFindingKinds)[number];
@@ -56,10 +57,17 @@ type Issue = z.core.$ZodIssue;
 const knownKindSchema = z.enum(knownBatchFindingKinds);
 
 function isInstantPath(path: Path): boolean {
-  const [first, second, third] = path;
+  const [first, second, third, fourth] = path;
   if (path.length === 2 && first === "window")
     return second === "from" || second === "through";
-  return path.length === 3 && first === "items" && third === "occurred";
+  if (path.length === 3 && first === "items")
+    return third === "occurred" || third === "createdAt";
+  return (
+    path.length === 4 &&
+    first === "items" &&
+    (third === "due" || third === "completion") &&
+    fourth === "at"
+  );
 }
 
 function structuralKind(issue: Issue, path: Path): BatchFindingKind {

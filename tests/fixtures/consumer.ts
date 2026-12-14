@@ -59,6 +59,7 @@ type FixtureSettings = {
   readonly ingestion?: boolean;
   readonly ingestionFamilies?: readonly string[];
   readonly ingestionSources?: IngestionDeclarations["sources"];
+  readonly ingestionKinds?: IngestionDeclarations["kinds"];
   readonly ingestionClock?: () => Date;
   readonly relationship?: RelationshipSettings;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
@@ -272,6 +273,9 @@ function ingestionFixture(settings: FixtureSettings) {
       ...(settings.ingestionSources === undefined
         ? {}
         : { sources: settings.ingestionSources }),
+      ...(settings.ingestionKinds === undefined
+        ? {}
+        : { kinds: settings.ingestionKinds }),
       ...(settings.ingestionFamilies === undefined
         ? {}
         : { families: settings.ingestionFamilies }),

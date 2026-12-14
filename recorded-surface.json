@@ -7193,6 +7193,9 @@
       "OpaqueBytesOutcome": "type",
       "OpaqueCode": "type",
       "OpaqueCodeOutcome": "type",
+      "OriginKey": "type",
+      "OriginKeyOptions": "type",
+      "OriginKeyOutcome": "type",
       "OriginalAccess": "type",
       "OriginalOutcome": "type",
       "OriginalResolver": "type",
@@ -7203,6 +7206,8 @@
       "checkBatch": "value",
       "opaqueBytes": "value",
       "opaqueCode": "value",
+      "originKey": "value",
+      "parseOriginKey": "value",
       "partyKey": "value"
     },
     "./note-name": {

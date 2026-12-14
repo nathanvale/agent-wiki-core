@@ -13,6 +13,12 @@ export type {
   OriginalOutcome,
   OriginalResolver,
 } from "../ingestion/locator/rules.ts";
+export { originKey, parseOriginKey } from "../ingestion/origin-key/rules.ts";
+export type {
+  OriginKey,
+  OriginKeyOptions,
+  OriginKeyOutcome,
+} from "../ingestion/origin-key/rules.ts";
 export { partyKey } from "../ingestion/party-key/rules.ts";
 export type {
   PartyKey,
