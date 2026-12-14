@@ -21,7 +21,7 @@ export type StoredItemInstant = {
   readonly atMilliseconds: number;
 };
 
-export type StoredItemDue =
+export type ItemDueState =
   | { readonly kind: "day"; readonly day: LocalDay }
   | {
       readonly kind: "instant";
@@ -29,7 +29,7 @@ export type StoredItemDue =
       readonly atMilliseconds: number;
     };
 
-export type StoredItemCompletion =
+export type ItemCompletionState =
   | { readonly kind: "open" }
   | {
       readonly kind: "completed";
@@ -44,8 +44,8 @@ export type StoredItemCompletion =
 
 type StoredItemState = {
   readonly createdAt: StoredItemInstant | null;
-  readonly due: StoredItemDue | null;
-  readonly completion: StoredItemCompletion | null;
+  readonly due: ItemDueState | null;
+  readonly completion: ItemCompletionState | null;
   readonly originKey: OriginKey | null;
 };
 
@@ -120,7 +120,7 @@ export function storedItemEventTimeOf(row: EventTimeColumnsRow): ItemEventTime {
   };
 }
 
-function storedItemDueOf(row: ItemStateColumnsRow): StoredItemDue | null {
+function storedItemDueOf(row: ItemStateColumnsRow): ItemDueState | null {
   if (row.due_day !== null && (row.due_at !== null || row.due_at_ms !== null)) {
     refuseStoreLayout(
       'the store table "revisions" holds both due_day and due_at',
@@ -147,7 +147,7 @@ function storedItemDueOf(row: ItemStateColumnsRow): StoredItemDue | null {
 
 function storedItemCompletionOf(
   row: ItemStateColumnsRow,
-): StoredItemCompletion | null {
+): ItemCompletionState | null {
   const completedAt = parseInstantPair(
     row.completion_at,
     row.completion_at_ms,

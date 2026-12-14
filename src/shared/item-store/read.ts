@@ -25,9 +25,9 @@ import { storedItemConsentOf } from "./item-consent.ts";
 import type { StoredItemConsent } from "./item-consent.ts";
 import { storedItemEventTimeOf, storedItemStateOf } from "./item-state.ts";
 import type {
+  ItemCompletionState,
+  ItemDueState,
   ItemEventTime,
-  StoredItemCompletion,
-  StoredItemDue,
   StoredItemInstant,
 } from "./item-state.ts";
 import { itemKeyOf, requireStoredItemSubject } from "./item-subject.ts";
@@ -54,8 +54,8 @@ export type StoredItemRevision = {
   readonly locator: string;
   readonly eventTime: ItemEventTime;
   readonly createdAt: StoredItemInstant | null;
-  readonly due: StoredItemDue | null;
-  readonly completion: StoredItemCompletion | null;
+  readonly due: ItemDueState | null;
+  readonly completion: ItemCompletionState | null;
   readonly originKey: OriginKey | null;
   readonly channel: string | null;
   readonly text: string | null;
@@ -144,7 +144,7 @@ export type ItemStoreContents = {
   readonly pendingPublications: readonly StoredPendingPublication[];
 };
 
-type RevisionRow = {
+export type RevisionRow = {
   readonly arrival: number;
   readonly source: string;
   readonly id: string;
@@ -175,7 +175,7 @@ type RevisionRow = {
   readonly operation_id: string;
 };
 
-type CoverageRow = {
+export type CoverageRow = {
   readonly operation_id: string;
   readonly source: string;
   readonly record: string | null;
@@ -186,10 +186,7 @@ type CoverageRow = {
   readonly through_ms: number;
 };
 
-export function revisionsIn(
-  itemStore: Database,
-  formatVersion: number,
-): StoredItemRevision[] {
+export function revisionSelectColumnsFor(formatVersion: number): string {
   const subjectColumns =
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
   const consentColumns =
@@ -200,46 +197,71 @@ export function revisionsIn(
     formatVersion < 9
       ? "NULL AS created_at, NULL AS created_at_ms, NULL AS due_day, NULL AS due_at, NULL AS due_at_ms, NULL AS completion_kind, NULL AS completion_at, NULL AS completion_at_ms, NULL AS origin_key"
       : "created_at, created_at_ms, due_day, due_at, due_at_ms, completion_kind, completion_at, completion_at_ms, origin_key";
+  return `arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, ${stateColumns}, channel, text, refers_to_from, refers_to_through, ${consentColumns}, arrived_at, operation_id`;
+}
+
+export function revisionFromRow(row: RevisionRow): StoredItemRevision {
+  const eventTime = storedItemEventTimeOf({
+    occurred: row.occurred,
+    occurred_ms: row.occurred_ms,
+    party: row.party,
+  });
+  const state = storedItemStateOf(row);
+  if ((row.refers_to_from === null) !== (row.refers_to_through === null)) {
+    refuseStoreLayout(
+      'the store table "revisions" holds a mismatched refersTo span',
+    );
+  }
+  return {
+    arrival: row.arrival,
+    source: row.source,
+    id: row.id,
+    fingerprint: row.fingerprint,
+    kind: row.kind,
+    subject: requireStoredItemSubject(row.record, row.party, "revisions"),
+    locator: row.locator,
+    eventTime,
+    createdAt: state.createdAt,
+    due: state.due,
+    completion: state.completion,
+    originKey: state.originKey,
+    channel: row.channel,
+    text: row.text,
+    refersTo:
+      row.refers_to_from !== null && row.refers_to_through !== null
+        ? { from: row.refers_to_from, through: row.refers_to_through }
+        : null,
+    consent: storedItemConsentOf({
+      consent_from: row.consent_from,
+      consent_recorded: row.consent_recorded,
+      consent_reference: row.consent_reference,
+    }),
+    arrivedAt: row.arrived_at,
+    operationId: row.operation_id,
+  };
+}
+
+export function revisionsIn(
+  itemStore: Database,
+  formatVersion: number,
+): StoredItemRevision[] {
+  const columns = revisionSelectColumnsFor(formatVersion);
   return itemStore
-    .query<RevisionRow, []>(
-      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, ${stateColumns}, channel, text, refers_to_from, refers_to_through, ${consentColumns}, arrived_at, operation_id FROM revisions ORDER BY arrival`,
-    )
+    .query<RevisionRow, []>(`SELECT ${columns} FROM revisions ORDER BY arrival`)
     .all()
-    .map((row) => {
-      const eventTime = storedItemEventTimeOf({
-        occurred: row.occurred,
-        occurred_ms: row.occurred_ms,
-        party: row.party,
-      });
-      const state = storedItemStateOf(row);
-      return {
-        arrival: row.arrival,
-        source: row.source,
-        id: row.id,
-        fingerprint: row.fingerprint,
-        kind: row.kind,
-        subject: requireStoredItemSubject(row.record, row.party, "revisions"),
-        locator: row.locator,
-        eventTime,
-        createdAt: state.createdAt,
-        due: state.due,
-        completion: state.completion,
-        originKey: state.originKey,
-        channel: row.channel,
-        text: row.text,
-        refersTo:
-          row.refers_to_from !== null && row.refers_to_through !== null
-            ? { from: row.refers_to_from, through: row.refers_to_through }
-            : null,
-        consent: storedItemConsentOf({
-          consent_from: row.consent_from,
-          consent_recorded: row.consent_recorded,
-          consent_reference: row.consent_reference,
-        }),
-        arrivedAt: row.arrived_at,
-        operationId: row.operation_id,
-      };
-    });
+    .map(revisionFromRow);
+}
+
+export function coverageClaimFromRow(row: CoverageRow): StoredCoverageClaim {
+  return {
+    operationId: row.operation_id,
+    source: row.source,
+    subject: requireStoredItemSubject(row.record, row.party, "coverage"),
+    from: row.from_instant,
+    through: row.through_instant,
+    fromMilliseconds: row.from_ms,
+    throughMilliseconds: row.through_ms,
+  };
 }
 
 export function coverageClaimsIn(
@@ -253,15 +275,7 @@ export function coverageClaimsIn(
       `SELECT operation_id, source, ${subjectColumns}, from_instant, through_instant, from_ms, through_ms FROM coverage ORDER BY claim`,
     )
     .all()
-    .map((row) => ({
-      operationId: row.operation_id,
-      source: row.source,
-      subject: requireStoredItemSubject(row.record, row.party, "coverage"),
-      from: row.from_instant,
-      through: row.through_instant,
-      fromMilliseconds: row.from_ms,
-      throughMilliseconds: row.through_ms,
-    }));
+    .map(coverageClaimFromRow);
 }
 
 type PartyKeyItemRow = {
