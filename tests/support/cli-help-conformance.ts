@@ -23,14 +23,18 @@ export type DeclaredCommandSignature = {
   readonly options: ReadonlySet<string>;
 };
 
-export const validWikiHelpGroups = new Set<WikiHelpGroup>([
+const wikiHelpGroupValues: readonly WikiHelpGroup[] = [
   "Notes",
   "Families",
   "Ingestion",
   "Relationships",
   "Rhythms",
   "State",
-]);
+];
+
+export const validWikiHelpGroups: ReadonlySet<string> = new Set<string>(
+  wikiHelpGroupValues,
+);
 
 export const expectedWikiCoreGroups: Readonly<Record<string, WikiHelpGroup>> = {
   "note check": "Notes",
@@ -227,7 +231,7 @@ function verifyOptionTokens(input: {
           `undeclared option "${optionName}" for route "${routeName}" in "${input.commandText}"`,
         );
       }
-      sawOption = true;
+      sawOption = !token.includes("=");
     } else if (isPlaceholderToken(token) && sawOption) {
       sawOption = false;
     } else {
@@ -291,4 +295,77 @@ export function verifyAgentStartEntries(input: {
       declaredCommands: input.declaredCommands,
     }),
   );
+}
+
+function auditExcludedRoutes(
+  byRoute: ReadonlyMap<string, HelpCommandSummary>,
+  excludedRoutes: ReadonlySet<string>,
+): readonly string[] {
+  const failures: string[] = [];
+  for (const excluded of excludedRoutes) {
+    const entry = byRoute.get(excluded);
+    if (entry === undefined) {
+      failures.push(`missing fixture-only route "${excluded}"`);
+    } else if (entry.group !== undefined) {
+      failures.push(
+        `fixture-only route "${excluded}" must be ungrouped, got "${entry.group}"`,
+      );
+    }
+  }
+  return failures;
+}
+
+function auditLiveWikiEntry(
+  entry: HelpCommandSummary,
+  expectedGroups: Readonly<Record<string, WikiHelpGroup>>,
+): string | null {
+  const route = entry.route.join(" ");
+  const expectedGroup = expectedGroups[route];
+  if (expectedGroup === undefined) {
+    return `unexpected live wikiCoreFor route "${route}" (group: ${entry.group ?? "missing"})`;
+  }
+  if (entry.group === undefined || !validWikiHelpGroups.has(entry.group)) {
+    return `${route}: invalid or missing live group "${entry.group ?? "missing"}"`;
+  }
+  if (entry.group !== expectedGroup) {
+    return `${route}: expected ${expectedGroup}, got ${entry.group}`;
+  }
+  return null;
+}
+
+export function auditWikiHelpGroups(input: {
+  readonly commands: readonly HelpCommandSummary[];
+  readonly excludedRoutes: ReadonlySet<string>;
+  readonly expectedGroups: Readonly<Record<string, WikiHelpGroup>>;
+}): readonly string[] {
+  const byRoute = new Map(
+    input.commands.map((entry) => [entry.route.join(" "), entry] as const),
+  );
+  const failures: string[] = [
+    ...auditExcludedRoutes(byRoute, input.excludedRoutes),
+  ];
+
+  const liveWikiCommands = input.commands.filter(
+    (entry) => !input.excludedRoutes.has(entry.route.join(" ")),
+  );
+  const expectedRoutes = Object.keys(input.expectedGroups);
+  if (liveWikiCommands.length !== expectedRoutes.length) {
+    failures.push(
+      `live wikiCoreFor route count ${String(liveWikiCommands.length)} !== expected ${String(expectedRoutes.length)}`,
+    );
+  }
+
+  const seenLiveRoutes = new Set<string>();
+  for (const entry of liveWikiCommands) {
+    seenLiveRoutes.add(entry.route.join(" "));
+    const mismatch = auditLiveWikiEntry(entry, input.expectedGroups);
+    if (mismatch !== null) failures.push(mismatch);
+  }
+
+  for (const expectedRoute of expectedRoutes) {
+    if (!seenLiveRoutes.has(expectedRoute)) {
+      failures.push(`missing expected wikiCoreFor route "${expectedRoute}"`);
+    }
+  }
+  return failures;
 }

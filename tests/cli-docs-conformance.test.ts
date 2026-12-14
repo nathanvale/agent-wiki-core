@@ -101,6 +101,36 @@ describe("S4: route-to-skill completeness, file-option manifest, schema drift, a
     expect(locatorFailures[0]).toContain(
       "ingestion-and-connectors.md|## Locator scheme grammar and opaque codes",
     );
+
+    const renamedLocatorFiles = {
+      ...referenceFiles,
+      "ingestion-and-connectors.md": (
+        referenceFiles["ingestion-and-connectors.md"] ?? ""
+      ).replace('"locator":', '"locatorScheme":'),
+    };
+    const renamedLocatorFailures =
+      auditReferenceJsonBlocks(renamedLocatorFiles);
+    expect(renamedLocatorFailures.length).toBe(1);
+    expect(renamedLocatorFailures[0]).toContain(
+      "ingestion-and-connectors.md|## Locator scheme grammar and opaque codes",
+    );
+    expect(renamedLocatorFailures[0]).toContain("locatorScheme");
+
+    const emptyLocatorFiles = {
+      ...referenceFiles,
+      "ingestion-and-connectors.md": (
+        referenceFiles["ingestion-and-connectors.md"] ?? ""
+      ).replace(
+        /```json\n\{\n\s+"locator":[\s\S]*?\n\}\n```/,
+        "```json\n{}\n```",
+      ),
+    };
+    const emptyLocatorFailures = auditReferenceJsonBlocks(emptyLocatorFiles);
+    expect(emptyLocatorFailures.length).toBe(1);
+    expect(emptyLocatorFailures[0]).toContain(
+      "ingestion-and-connectors.md|## Locator scheme grammar and opaque codes",
+    );
+    expect(emptyLocatorFailures[0]).toContain(".locator");
   });
 
   test("both paired worked-example Markdown notes pass live familyCheckFor and mutated note heading or filename fails RED", async () => {

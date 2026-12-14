@@ -85,7 +85,7 @@ const curatedAgentStartCandidates: readonly AgentStartCandidate[] = [
 ];
 
 function routeKeyOf(route: readonly string[]): string {
-  return route.join("\0");
+  return JSON.stringify(route);
 }
 
 function validateHelpCli(rawCli: unknown): string {

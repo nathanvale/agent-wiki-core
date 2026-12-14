@@ -138,9 +138,16 @@ function auditLocatorSchemeBlock(
   parsed: Record<string, unknown>,
   label: string,
 ): readonly string[] {
+  const unexpectedKeys = Object.keys(parsed).filter((key) => key !== "locator");
+  if (unexpectedKeys.length > 0) {
+    return [
+      `${label}: unexpected top-level keys (${unexpectedKeys.join(", ")})`,
+    ];
+  }
   try {
+    const locator = readRecord(parsed["locator"], `${label}.locator`);
     assertIngestionDeclarations({
-      sources: { chat: { channels: ["direct"], locator: parsed["locator"] } },
+      sources: { chat: { channels: ["direct"], locator } },
       kinds: { interaction: { text: false } },
       families: ["person"],
     });

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { wikiHelpFor } from "agent-wiki-core/commands";
+import { fixtureReaderCommands } from "./fixtures/consumer-read-commands.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  auditWikiHelpGroups,
   expectedWikiCoreGroups,
   readDeclaredCommands,
   readHelpData,
@@ -165,6 +167,18 @@ describe("S3: wikiHelpFor trust-boundary validation and fallback", () => {
       },
     });
   });
+
+  test("does not match synthetic routes containing a null byte against multi-word curated routes", () => {
+    const built = wikiHelpFor("custom-wiki", {
+      commands: [{ route: ["family\0list"] }],
+    });
+    expect(built.agentStart?.commands).toEqual([
+      {
+        command: "custom-wiki --discover-command <identity>",
+        summary: "Inspect one command's options and possible results.",
+      },
+    ]);
+  });
 });
 
 describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
@@ -190,13 +204,18 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
       .filter((entry) => {
         const route = entry.route.join(" ");
         const expected = expectedWikiCoreGroups[route];
-        return expected === undefined || entry.group !== expected;
+        return (
+          expected === undefined ||
+          entry.group === undefined ||
+          !validWikiHelpGroups.has(entry.group) ||
+          entry.group !== expected
+        );
       })
       .map((entry) => `${entry.route.join(" ")} -> ${entry.group ?? "none"}`);
     expect(mismatches).toEqual([]);
   });
 
-  test("all 25 wikiCoreFor routes carry a valid closed WikiHelpGroup on the full consumer fixture CLI", async () => {
+  test("all 25 live wikiCoreFor routes carry a valid closed WikiHelpGroup on the full consumer fixture CLI while fixture-only routes stay ungrouped", async () => {
     const stateHome = newStateHome();
     const fullCli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
@@ -207,26 +226,57 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
       await runFixtureJson({ cli: fullCli, argv: ["--help"] }),
       "full fixture --help",
     );
-    const byRoute = new Map(
-      help.commands.map((entry) => [entry.route.join(" "), entry.group]),
-    );
-    const expectedEntries = Object.entries(expectedWikiCoreGroups);
-    expect(expectedEntries.length).toBe(25);
+    const fixtureOnlyRoutes = new Set<string>([
+      ...fixtureReaderCommands.map((entry) => entry.route.join(" ")),
+      "fixture-block put",
+    ]);
+    expect(fixtureOnlyRoutes.size).toBe(7);
 
-    const groupMismatches: string[] = [];
-    for (const [route, expectedGroup] of expectedEntries) {
-      const actualGroup = byRoute.get(route);
-      if (
-        actualGroup === undefined ||
-        actualGroup !== expectedGroup ||
-        !validWikiHelpGroups.has(expectedGroup)
-      ) {
-        groupMismatches.push(
-          `${route}: expected ${expectedGroup}, got ${actualGroup ?? "missing"}`,
-        );
-      }
-    }
-    expect(groupMismatches).toEqual([]);
+    const liveWikiRoutes = help.commands.filter(
+      (entry) => !fixtureOnlyRoutes.has(entry.route.join(" ")),
+    );
+    expect(liveWikiRoutes.length).toBe(
+      Object.keys(expectedWikiCoreGroups).length,
+    );
+    expect(
+      auditWikiHelpGroups({
+        commands: help.commands,
+        excludedRoutes: fixtureOnlyRoutes,
+        expectedGroups: expectedWikiCoreGroups,
+      }),
+    ).toEqual([]);
+
+    const withExtraUngrouped = [
+      ...help.commands,
+      {
+        commandIdentity: "fixture-wiki.extra.run",
+        route: ["extra", "run"],
+        group: undefined,
+      },
+    ];
+    expect(
+      auditWikiHelpGroups({
+        commands: withExtraUngrouped,
+        excludedRoutes: fixtureOnlyRoutes,
+        expectedGroups: expectedWikiCoreGroups,
+      }),
+    ).toEqual([
+      "live wikiCoreFor route count 26 !== expected 25",
+      'unexpected live wikiCoreFor route "extra run" (group: missing)',
+    ]);
+
+    const withDroppedGroup = help.commands.map((entry) =>
+      entry.route.join(" ") === "note check"
+        ? { ...entry, group: undefined }
+        : entry,
+    );
+    expect(
+      auditWikiHelpGroups({
+        commands: withDroppedGroup,
+        excludedRoutes: fixtureOnlyRoutes,
+        expectedGroups: expectedWikiCoreGroups,
+      }),
+    ).toEqual(['note check: invalid or missing live group "missing"']);
   });
 
   test("placeholder-aware agentStart verifier passes on core, read-only, state-only, and full fixture CLIs", async () => {
@@ -287,7 +337,7 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
     }
   });
 
-  test("planted negative controls fail agentStart verification for unmounted route, wrong CLI prefix, and unknown option", () => {
+  test("planted negative controls fail agentStart verification for unmounted route, wrong CLI prefix, unknown option, and stray placeholder after equals option", () => {
     const declaredCommands: readonly DeclaredCommandSignature[] = [
       { route: ["family", "list"], options: new Set(["--wiki"]) },
       { route: ["state", "report"], options: new Set() },
@@ -346,6 +396,21 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
       }),
     ).toEqual([
       'undeclared option "--wiki" for route "state report" in "fixture-wiki state report --wiki <root>"',
+    ]);
+
+    expect(
+      verifyAgentStartEntries({
+        cli: "fixture-wiki",
+        agentStartCommands: [
+          {
+            command: "fixture-wiki family list --wiki=<root> <stray>",
+            summary: "List.",
+          },
+        ],
+        declaredCommands,
+      }),
+    ).toEqual([
+      'unexpected token "<stray>" for route "family list" in "fixture-wiki family list --wiki=<root> <stray>"',
     ]);
   });
 
