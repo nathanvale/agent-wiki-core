@@ -19,6 +19,7 @@ import {
   wikiStations,
   withWikiRootAsync,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import { noteEditDiagnosticsFor } from "./edit/diagnostics.ts";
 import {
   noteEditSurfaceRefusal,
@@ -242,6 +243,7 @@ export function noteEditPlanFor<const Cli extends string>(
     route: ["note", "edit", "plan"],
     summary:
       "Plan owner-confirmed header or section line edits to a filed note without writing.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [wikiOption, noteOption, recordOption, editFileOption],
@@ -352,6 +354,7 @@ export function noteEditApplyFor<const Cli extends string>(
     route: ["note", "edit", "apply"],
     summary:
       "Apply a planned owner-confirmed header or section line edit to a filed note.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

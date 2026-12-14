@@ -5,6 +5,7 @@ import {
   stationWords,
   succeeded,
 } from "../../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../../shared/wiki-command.ts";
 import { noteEditJsonSchemaFile, noteEditSchemaId } from "./parse/rules.ts";
 
 type NoteEditExampleHeaderWrite = {
@@ -74,6 +75,7 @@ export function noteEditExampleFor<const Cli extends string>(cli: Cli) {
     route: ["note", "edit", "example"],
     summary:
       "Print a valid --edit-file JSON example for note edit plan and apply.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: noInput,
     capabilities: {},
     stations: [

@@ -41,6 +41,7 @@ export function familyDriftFor<const Cli extends string>(
       route: ["family", "drift"],
       summary:
         "Compare installed family templates against the wiki's family table.",
+      group: "Families",
       ...(options?.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),

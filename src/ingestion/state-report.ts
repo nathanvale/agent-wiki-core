@@ -6,6 +6,7 @@ import {
   preconditionUnmet,
   stationWords,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
 import { statePlainLines } from "./state-plain.ts";
 import { readStateReport } from "./state-report/read.ts";
@@ -41,6 +42,7 @@ export function stateReportFor<const Cli extends string>(
     identity,
     route: ["state", "report"],
     summary: "List the changes that never finished.",
+    group: "State" satisfies WikiHelpGroup,
     input: noInput,
     capabilities: {},
     stations: [

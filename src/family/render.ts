@@ -86,6 +86,7 @@ export function familyRenderFor<const Cli extends string>(
       identity,
       route: ["family", "render"],
       summary: "Render templates or one: --family, --variant, --title.",
+      group: "Families",
       ...(options.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),

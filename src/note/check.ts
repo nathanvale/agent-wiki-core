@@ -19,6 +19,7 @@ import {
   stationWords,
   wikiInput,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 
 const noteCheckCauses = {
   ...commonCauses,
@@ -215,6 +216,7 @@ export function noteCheckFor<const Cli extends string>(
     route: ["note", "check"],
     summary:
       "Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: wikiInput,
     capabilities: { programs: true, diagnostics: true },
     stations: noteCheckStations,

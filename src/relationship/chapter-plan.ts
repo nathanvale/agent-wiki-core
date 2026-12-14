@@ -333,6 +333,7 @@ export function chapterPlanFor<const Cli extends string>(
       route: ["chapter", "plan"],
       summary:
         "Plan the next chapter window or a reopened chapter revision for one record without changing the wiki or item store.",
+      group: "Relationships",
       noteSurface: options.noteSurface,
       plain: chapterPlanPlainLines,
     },

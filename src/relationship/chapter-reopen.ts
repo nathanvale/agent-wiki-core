@@ -16,6 +16,7 @@ import {
   wikiOption,
   withWikiRootAsync,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import { wikiWriteCauseOf } from "./wiki-write-stations.ts";
 import {
   prepareCloseReopen,
@@ -331,6 +332,7 @@ export function chapterReopenFor<const Cli extends string>(
     route: ["chapter", "reopen"],
     summary:
       "Open, propose from a hand edit, or dismiss a reopen request for one approved chapter.",
+    group: "Relationships" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

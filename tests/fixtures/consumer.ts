@@ -20,6 +20,7 @@ import {
   usePathParser,
   wikiCoreCauses,
   wikiCoreFor,
+  wikiHelpFor,
   wikiStateFolders,
 } from "agent-wiki-core/commands";
 import type {
@@ -196,6 +197,7 @@ function plainFixture(settings: FixtureSettings) {
   const commands = [...mountedCoreCommands, ...fixtureReaderCommands];
   const contract = contractFor({
     cli: cliName,
+    help: wikiHelpFor(cliName, { commands }),
     commands,
     causes,
     installedAddons: ["programs", "diagnostics"],
@@ -227,6 +229,7 @@ function statefulRunnersFor<
 }) {
   const contract = contractFor<typeof cliName, D>({
     cli: cliName,
+    help: wikiHelpFor(cliName, { commands: input.commands }),
     commands: input.commands,
     causes,
     state: input.state.descriptor,

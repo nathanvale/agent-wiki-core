@@ -26,6 +26,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../../shared/wiki-command.ts";
 import { unattendedOption } from "../../shared/unattended/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import {
@@ -373,6 +374,7 @@ export function reflectionAddFor<const Cli extends string>(
     route: ["reflection", "add"],
     summary:
       "Capture one reflection for a filed record into the wiki's item store.",
+    group: "Relationships" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

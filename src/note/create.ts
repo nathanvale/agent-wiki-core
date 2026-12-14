@@ -8,6 +8,7 @@ import {
   stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import {
   hasRootedBytes,
   hasRootedEntry,
@@ -156,6 +157,7 @@ export function noteCreateFor<const Cli extends string>(
     route: ["note", "create"],
     summary:
       "Create a new record from its family template at its expected path.",
+    group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [wikiOption, familyOption, variantOption, titleOption],

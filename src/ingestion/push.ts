@@ -17,6 +17,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import type { ErasureCommandOutcome } from "./erasure-prepare.ts";
 import {
   erasureOption,
@@ -67,6 +68,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
     route: ["ingestion-batch", "push"],
     summary:
       "Check one version 1 ingestion batch and store its items in the wiki's item store, or run an erasure.",
+    group: "Ingestion" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [

@@ -17,6 +17,7 @@ export function familyListFor<const Cli extends string>(
       route: ["family", "list"],
       summary:
         "List the families, reserved families, tags, folders and renames in the wiki's family table.",
+      group: "Families",
       ...(options?.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),

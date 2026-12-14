@@ -1,0 +1,405 @@
+import { describe, expect, test } from "bun:test";
+import { wikiHelpFor } from "agent-wiki-core/commands";
+import { fixtureWiki } from "./fixtures/consumer.ts";
+import {
+  expectedWikiCoreGroups,
+  readDeclaredCommands,
+  readHelpData,
+  validWikiHelpGroups,
+  verifyAgentStartEntries,
+} from "./support/cli-help-conformance.ts";
+import type { DeclaredCommandSignature } from "./support/cli-help-conformance.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
+import { parseJsonRecord, readRecord } from "./support/json.ts";
+import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import { spawnCoreCliJson, spawnCoreCliPlain } from "./support/wiki.ts";
+
+async function runFixtureJson(input: {
+  readonly cli: ReturnType<typeof fixtureWiki>;
+  readonly argv: readonly string[];
+}): Promise<Record<string, unknown>> {
+  const run = await input.cli.inProcess([...input.argv, "--json"]);
+  expect(run.kind, input.argv.join(" ")).toBe("envelope");
+  if (run.kind !== "envelope") {
+    throw new Error(`Expected envelope for ${input.argv.join(" ")}`);
+  }
+  expect(run.exitCode, run.envelope.message).toBe(0);
+  return readRecord(run.envelope, input.argv.join(" "));
+}
+
+describe("S3: wikiHelpFor trust-boundary validation and fallback", () => {
+  test("refuses blank, untrimmed, whitespace, control-character, and oversized cli values with Repair", () => {
+    const validCommands = [{ route: ["note", "edit", "plan"] }];
+    const invalidCliCases: readonly {
+      readonly name: string;
+      readonly cli: string;
+      readonly expected: RegExp;
+    }[] = [
+      {
+        name: "blank cli",
+        cli: "",
+        expected: /trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "untrimmed cli",
+        cli: " example-wiki ",
+        expected: /trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "internal whitespace cli",
+        cli: "example wiki",
+        expected: /whitespace.*Repair:/s,
+      },
+      {
+        name: "control character cli",
+        cli: "example\u0007wiki",
+        expected: /control or format.*Repair:/s,
+      },
+      {
+        name: "oversized cli exceeding 120 chars",
+        cli: "a".repeat(70),
+        expected: /exceeds 120 characters.*Repair:/s,
+      },
+    ];
+
+    for (const item of invalidCliCases) {
+      expect(
+        () => wikiHelpFor(item.cli, { commands: validCommands }),
+        item.name,
+      ).toThrow(item.expected);
+    }
+  });
+
+  test("refuses empty commands and invalid summary or note overrides with Repair", () => {
+    const validCommands = [{ route: ["family", "list"] }];
+    expect(() => wikiHelpFor("example-wiki", { commands: [] })).toThrow(
+      /non-empty array.*Repair:/s,
+    );
+
+    const invalidTextCases: readonly {
+      readonly name: string;
+      readonly field: "summary" | "note";
+      readonly value: string;
+      readonly expected: RegExp;
+    }[] = [
+      {
+        name: "blank summary",
+        field: "summary",
+        value: "",
+        expected: /summary.*trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "untrimmed summary",
+        field: "summary",
+        value: " valid ",
+        expected: /summary.*trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "control character summary",
+        field: "summary",
+        value: "valid\ntext",
+        expected: /summary.*control or format.*Repair:/s,
+      },
+      {
+        name: "oversized summary",
+        field: "summary",
+        value: "s".repeat(241),
+        expected: /summary.*at most 240 characters.*Repair:/s,
+      },
+      {
+        name: "blank note",
+        field: "note",
+        value: "",
+        expected: /note.*trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "untrimmed note",
+        field: "note",
+        value: " valid ",
+        expected: /note.*trimmed and non-empty.*Repair:/s,
+      },
+      {
+        name: "control character note",
+        field: "note",
+        value: "valid\u001btext",
+        expected: /note.*control or format.*Repair:/s,
+      },
+      {
+        name: "oversized note",
+        field: "note",
+        value: "n".repeat(241),
+        expected: /note.*at most 240 characters.*Repair:/s,
+      },
+    ];
+
+    for (const item of invalidTextCases) {
+      expect(
+        () =>
+          wikiHelpFor("example-wiki", {
+            commands: validCommands,
+            [item.field]: item.value,
+          }),
+        item.name,
+      ).toThrow(item.expected);
+    }
+  });
+
+  test("falls back to --discover-command when custom commands match zero curated routes and accepts 240-char overrides", () => {
+    const boundarySummary = "s".repeat(240);
+    const boundaryNote = "n".repeat(240);
+    const built = wikiHelpFor("custom-wiki", {
+      commands: [{ route: ["custom", "ping"] }],
+      summary: boundarySummary,
+      note: boundaryNote,
+    });
+    expect(built).toEqual({
+      summary: boundarySummary,
+      agentStart: {
+        note: boundaryNote,
+        commands: [
+          {
+            command: "custom-wiki --discover-command <identity>",
+            summary: "Inspect one command's options and possible results.",
+          },
+        ],
+      },
+    });
+  });
+});
+
+describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
+  test("every mounted wikiCoreFor route carries its expected WikiHelpGroup on core CLI while status stays ungrouped", () => {
+    const helpRun = spawnCoreCliJson(["--help"]);
+    expect(helpRun.exitCode, helpRun.stderr).toBe(0);
+    const help = readHelpData(
+      parseJsonRecord(helpRun.stdout, "core --help --json"),
+      "core --help",
+    );
+
+    const statusCommand = help.commands.find(
+      (entry) => entry.route.join(" ") === "status",
+    );
+    expect(statusCommand).toBeDefined();
+    expect(statusCommand?.group).toBeUndefined();
+
+    const coreWikiCommands = help.commands.filter(
+      (entry) => entry.route.join(" ") !== "status",
+    );
+    expect(coreWikiCommands.length).toBe(12);
+    const mismatches = coreWikiCommands
+      .filter((entry) => {
+        const route = entry.route.join(" ");
+        const expected = expectedWikiCoreGroups[route];
+        return expected === undefined || entry.group !== expected;
+      })
+      .map((entry) => `${entry.route.join(" ")} -> ${entry.group ?? "none"}`);
+    expect(mismatches).toEqual([]);
+  });
+
+  test("all 25 wikiCoreFor routes carry a valid closed WikiHelpGroup on the full consumer fixture CLI", async () => {
+    const stateHome = newStateHome();
+    const fullCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      relationship: defaultCombinedRelationshipSettings,
+    });
+    const help = readHelpData(
+      await runFixtureJson({ cli: fullCli, argv: ["--help"] }),
+      "full fixture --help",
+    );
+    const byRoute = new Map(
+      help.commands.map((entry) => [entry.route.join(" "), entry.group]),
+    );
+    const expectedEntries = Object.entries(expectedWikiCoreGroups);
+    expect(expectedEntries.length).toBe(25);
+
+    const groupMismatches: string[] = [];
+    for (const [route, expectedGroup] of expectedEntries) {
+      const actualGroup = byRoute.get(route);
+      if (
+        actualGroup === undefined ||
+        actualGroup !== expectedGroup ||
+        !validWikiHelpGroups.has(expectedGroup)
+      ) {
+        groupMismatches.push(
+          `${route}: expected ${expectedGroup}, got ${actualGroup ?? "missing"}`,
+        );
+      }
+    }
+    expect(groupMismatches).toEqual([]);
+  });
+
+  test("placeholder-aware agentStart verifier passes on core, read-only, state-only, and full fixture CLIs", async () => {
+    const coreHelp = spawnCoreCliJson(["--help"]);
+    const coreDiscover = spawnCoreCliJson(["--discover-all"]);
+    expect(coreHelp.exitCode, coreHelp.stderr).toBe(0);
+    expect(coreDiscover.exitCode, coreDiscover.stderr).toBe(0);
+    expect(
+      verifyAgentStartEntries({
+        cli: "agent-wiki-core",
+        agentStartCommands: readHelpData(
+          parseJsonRecord(coreHelp.stdout, "core help"),
+          "core help",
+        ).agentStartCommands,
+        declaredCommands: readDeclaredCommands(
+          parseJsonRecord(coreDiscover.stdout, "core discover"),
+          "core discover",
+        ),
+      }),
+    ).toEqual([]);
+
+    const fixtureVariants = [
+      { label: "read-only fixture", cli: fixtureWiki({ environment: {} }) },
+      {
+        label: "state-only fixture",
+        cli: fixtureWiki({
+          environment: { XDG_STATE_HOME: newStateHome() },
+          stateOnly: true,
+        }),
+      },
+      {
+        label: "full fixture",
+        cli: fixtureWiki({
+          environment: { XDG_STATE_HOME: newStateHome() },
+          ingestion: true,
+          relationship: defaultCombinedRelationshipSettings,
+        }),
+      },
+    ];
+
+    for (const variant of fixtureVariants) {
+      const help = readHelpData(
+        await runFixtureJson({ cli: variant.cli, argv: ["--help"] }),
+        variant.label,
+      );
+      const declared = readDeclaredCommands(
+        await runFixtureJson({ cli: variant.cli, argv: ["--discover-all"] }),
+        variant.label,
+      );
+      expect(
+        verifyAgentStartEntries({
+          cli: "fixture-wiki",
+          agentStartCommands: help.agentStartCommands,
+          declaredCommands: declared,
+        }),
+        variant.label,
+      ).toEqual([]);
+    }
+  });
+
+  test("planted negative controls fail agentStart verification for unmounted route, wrong CLI prefix, and unknown option", () => {
+    const declaredCommands: readonly DeclaredCommandSignature[] = [
+      { route: ["family", "list"], options: new Set(["--wiki"]) },
+      { route: ["state", "report"], options: new Set() },
+    ];
+
+    expect(
+      verifyAgentStartEntries({
+        cli: "fixture-wiki",
+        agentStartCommands: [
+          {
+            command: "fixture-wiki chapter plan --wiki <root>",
+            summary: "Plan.",
+          },
+        ],
+        declaredCommands,
+      }),
+    ).toEqual(['unmounted route in "fixture-wiki chapter plan --wiki <root>"']);
+
+    expect(
+      verifyAgentStartEntries({
+        cli: "fixture-wiki",
+        agentStartCommands: [
+          { command: "other-cli family list --wiki <root>", summary: "List." },
+        ],
+        declaredCommands,
+      }),
+    ).toEqual([
+      'wrong CLI prefix "other-cli" (expected "fixture-wiki") in "other-cli family list --wiki <root>"',
+    ]);
+
+    expect(
+      verifyAgentStartEntries({
+        cli: "fixture-wiki",
+        agentStartCommands: [
+          {
+            command: "fixture-wiki family list --wiki <root> --bogus <x>",
+            summary: "List.",
+          },
+        ],
+        declaredCommands,
+      }),
+    ).toEqual([
+      'undeclared option "--bogus" for route "family list" in "fixture-wiki family list --wiki <root> --bogus <x>"',
+    ]);
+
+    expect(
+      verifyAgentStartEntries({
+        cli: "fixture-wiki",
+        agentStartCommands: [
+          {
+            command: "fixture-wiki state report --wiki <root>",
+            summary: "State.",
+          },
+        ],
+        declaredCommands,
+      }),
+    ).toEqual([
+      'undeclared option "--wiki" for route "state report" in "fixture-wiki state report --wiki <root>"',
+    ]);
+  });
+
+  test("route-prefix scoped help exits 0 and lists only its matching subcommands", () => {
+    const scopedCases: readonly {
+      readonly prefix: readonly string[];
+      readonly expectedRoutes: readonly string[];
+    }[] = [
+      {
+        prefix: ["note"],
+        expectedRoutes: [
+          "note check",
+          "note create",
+          "note edit apply",
+          "note edit example",
+          "note edit plan",
+          "note file",
+        ],
+      },
+      {
+        prefix: ["note", "edit"],
+        expectedRoutes: [
+          "note edit apply",
+          "note edit example",
+          "note edit plan",
+        ],
+      },
+      {
+        prefix: ["family"],
+        expectedRoutes: [
+          "family check",
+          "family drift",
+          "family example",
+          "family list",
+          "family render",
+        ],
+      },
+    ];
+
+    for (const item of scopedCases) {
+      const plain = spawnCoreCliPlain([...item.prefix, "--help"]);
+      expect(plain.exitCode, plain.stderr).toBe(0);
+      expect(plain.stderr).toBe("");
+      expect(plain.stdout).not.toContain("Start here (for AI agents):");
+
+      const json = spawnCoreCliJson([...item.prefix, "--help"]);
+      expect(json.exitCode, json.stderr).toBe(0);
+      const help = readHelpData(
+        parseJsonRecord(json.stdout, `${item.prefix.join(" ")} --help`),
+        `${item.prefix.join(" ")} --help`,
+      );
+      expect(help.commands.map((entry) => entry.route.join(" "))).toEqual([
+        ...item.expectedRoutes,
+      ]);
+    }
+  });
+});

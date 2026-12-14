@@ -8,6 +8,7 @@ import {
   stationWords,
   succeeded,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import {
   copiedExampleEntry,
   exampleFingerprint,
@@ -68,6 +69,7 @@ export function familyExampleFor<const Cli extends string>(cli: Cli) {
     route: ["family", "example"],
     summary:
       "Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
+    group: "Families" satisfies WikiHelpGroup,
     input: familyExampleInput,
     capabilities: {},
     stations: [

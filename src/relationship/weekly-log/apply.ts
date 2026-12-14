@@ -13,6 +13,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../../shared/wiki-command.ts";
 import { weeklyLogApplyDiagnosticsFor } from "./apply/diagnostics.ts";
 import { weeklyLogApplyPlainLines } from "./apply/plain/rules.ts";
 import {
@@ -241,6 +242,7 @@ export function weeklyLogApplyFor<const Cli extends string>(
     route: ["weekly-log", "apply"],
     summary:
       "Audit, seal, and append drafted weekly log rows to the latest year file.",
+    group: "Relationships" satisfies WikiHelpGroup,
     input: {
       ...noInput,
       options: [wikiOption, recordOption, draftOption, unattendedOption],

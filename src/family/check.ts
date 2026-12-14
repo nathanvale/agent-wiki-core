@@ -4,6 +4,7 @@ import {
   wikiReadCommand,
   wikiStoreReadCommand,
 } from "../shared/wiki-command.ts";
+import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import type {
   WikiReadAnswer,
   WikiStoreReadAnswer,
@@ -184,11 +185,13 @@ export function familyCheckFor<const Cli extends string>(
 ) {
   let hasRelationshipSectionSeal = false;
   const identity: `${Cli}.family.check` = `${cli}.family.check`;
+  const group: WikiHelpGroup = "Families";
   const spec = {
     identity,
     route: ["family", "check"],
     summary:
       "Check every record in the wiki against the note contract and its family's heading rule.",
+    group,
     ...(options.noteSurface === undefined
       ? {}
       : { noteSurface: options.noteSurface }),
