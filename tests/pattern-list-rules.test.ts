@@ -43,6 +43,7 @@ const sampleContext: PatternScanContext = {
     "chapter plan",
     "family check",
     "note check",
+    "note edit plan",
     "status",
   ]),
   testsTree: new Map<string, string>(),

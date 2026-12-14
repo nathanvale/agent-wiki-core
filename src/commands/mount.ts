@@ -20,6 +20,7 @@ import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
 import { noteEditApplyFor, noteEditPlanFor } from "../note/edit.ts";
+import { noteEditExampleFor } from "../note/edit/example.ts";
 import { noteFileFor } from "../note/file.ts";
 import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
 import type {
@@ -305,6 +306,7 @@ function noteWriteCommandsFor<const Cli extends string>(
         ? {}
         : { fileSeam: options.noteEditFileSeam }),
     }),
+    noteEditExampleFor(cli),
   ] as const;
 }
 

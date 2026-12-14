@@ -84,3 +84,18 @@ Treat the agent guard as defense in depth, not a sandbox. It does not block:
 - `WIKI_COMMAND_WRITE` set in an agent's shell environment (bypasses the git pre-commit check only; the Claude Code file-tool check still calls `editDecision` and refuses note writes)
 
 Once the **Agent guard** is bypassed (for example via a shell write or `git commit --no-verify`), seal checks only catch edits to sealed blocks and sealed weekly-log rows; direct changes to hand-kept text, new notes, or My notes carry no seal.
+
+## Checking unfinished writes with state report
+
+Run `state report` (taking no options other than global `--json`) to inspect the tool's state folder for unfinished changes, pending erasures, and store conditions after an interrupted or unconfirmed command.
+
+Follow the matching recovery step reported by `state report`, then run `state report` again to confirm the state folder is clear:
+
+- **Unfinished `ingestion-batch push`**: push the same batch again. An identical re-send is safe and settles the unfinished push.
+- **Pending or unconfirmed erasure**: run `ingestion-batch push --resume-erase <requestId>` with the reported request ID.
+- **Unfinished `note edit apply`**: rerun `note edit apply` with the same `--edit-file`, `--base-fingerprint`, and `--after-fingerprint`. If you restore the note from git first, rerun `note edit apply` with the same options afterward so the unfinished entry clears, then run `state report`.
+- **Unfinished `note create` or `note file`**: inspect the reported note path on disk by hand before retrying.
+- **Unfinished `chapter apply`**: rerun the same `chapter apply` command with the same `--draft` file, or rerun `chapter apply --repair`.
+- **Unfinished `chapter reopen` or `brief refresh`**: rerun the same command with the same options.
+- **Unfinished `weekly-log apply`**: rerun the same `weekly-log apply` command with the same `--draft` file.
+- **Unfinished `reflection add`**: rerun the same capture today, or on a later day check the week's check-in and capture again only if the words are absent.

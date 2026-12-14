@@ -18,7 +18,7 @@ import {
 import { root } from "./support/wiki.ts";
 
 describe("note edit state-only mount surface (S4)", () => {
-  test("mounts note edit plan and note edit apply under state-only wikiCoreFor without ingestion", () => {
+  test("mounts note edit plan, note edit apply, and note edit example under state-only wikiCoreFor without ingestion", () => {
     const stateHome = newStateHome();
     const environment = { XDG_STATE_HOME: stateHome };
     const folders = wikiStateFolders("state-only-wiki", environment);
@@ -36,6 +36,7 @@ describe("note edit state-only mount surface (S4)", () => {
 
     expect(identities).toContain("state-only-wiki.note.edit.plan");
     expect(identities).toContain("state-only-wiki.note.edit.apply");
+    expect(identities).toContain("state-only-wiki.note.edit.example");
     expect(identities).toContain("state-only-wiki.state.report");
     expect(identities).not.toContain("state-only-wiki.ingestion-batch.plan");
     expect(identities).not.toContain("state-only-wiki.ingestion-batch.push");
@@ -49,6 +50,9 @@ describe("note edit state-only mount surface (S4)", () => {
     );
     expect(readOnlyIdentities).not.toContain("read-only-wiki.note.edit.plan");
     expect(readOnlyIdentities).not.toContain("read-only-wiki.note.edit.apply");
+    expect(readOnlyIdentities).not.toContain(
+      "read-only-wiki.note.edit.example",
+    );
   });
 
   test("runs note edit plan and note edit apply end-to-end on a state-only mount without ingestion", async () => {

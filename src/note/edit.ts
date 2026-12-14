@@ -27,6 +27,7 @@ import {
   resolveNoteEditNote,
 } from "./edit/note.ts";
 import type { NoteEditAddress } from "./edit/note.ts";
+import { noteEditJsonSchemaFile } from "./edit/parse/rules.ts";
 import { noteEditPlainLines } from "./edit/plain.ts";
 import { parseNoteFingerprint } from "./edit/rules.ts";
 import type { NoteFingerprint } from "./edit/rules.ts";
@@ -58,7 +59,7 @@ const recordOption = stringOption(
 
 const editFileOption = stringOption(
   "--edit-file",
-  "Path to a UTF-8 JSON file describing header writes and/or section line edits.",
+  `Path to a UTF-8 JSON file with headerWrites and/or sectionLineEdits (see note edit example and ${noteEditJsonSchemaFile}).`,
   true,
 );
 

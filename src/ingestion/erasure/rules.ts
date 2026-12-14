@@ -74,7 +74,12 @@ export function parseErasureRequestId(value: unknown): ErasureRequestId | null {
   return parsed.success ? parsed.data : null;
 }
 
-const erasureRequestSchema = z.strictObject({
+export const erasureJsonSchemaFile =
+  "examples/ingestion/erasure-v1.schema.json";
+
+export const erasureSchemaId = "urn:agent-wiki-core:erasure-request:version-1";
+
+export const erasureRequestSchema = z.strictObject({
   version: z.literal(1),
   requestId: erasureRequestIdShape,
   record: z.string().regex(recordIdPattern),

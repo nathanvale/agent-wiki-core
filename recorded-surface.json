@@ -16,6 +16,7 @@
       "agent-wiki-core.note.check",
       "agent-wiki-core.note.create",
       "agent-wiki-core.note.edit.apply",
+      "agent-wiki-core.note.edit.example",
       "agent-wiki-core.note.edit.plan",
       "agent-wiki-core.note.file",
       "agent-wiki-core.state.report",
@@ -1683,7 +1684,7 @@
                 {
                   "name": "--edit-file",
                   "aliases": [],
-                  "summary": "Path to a UTF-8 JSON file describing header writes and/or section line edits.",
+                  "summary": "Path to a UTF-8 JSON file with headerWrites and/or sectionLineEdits (see note edit example and examples/note-edit/edit-file.schema.json).",
                   "required": true,
                   "repeatable": false,
                   "value": {
@@ -1941,6 +1942,86 @@
           },
           {
             "command": {
+              "commandIdentity": "agent-wiki-core.note.edit.example",
+              "route": ["note", "edit", "example"],
+              "summary": "Print a valid --edit-file JSON example for note edit plan and apply.",
+              "effectClass": "inspect"
+            },
+            "semantics": "possible-outcomes",
+            "ifNoResult": null,
+            "input": {
+              "arguments": [],
+              "options": [],
+              "constraints": [],
+              "deadlineSupported": false,
+              "additionalArguments": false,
+              "additionalOptions": false
+            },
+            "stations": [
+              {
+                "commandIdentity": "agent-wiki-core.note.edit.example",
+                "causeCode": "SUCCESS_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "success",
+                "transactionState": "unchanged",
+                "failureClass": null,
+                "exitCode": 0,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.note.edit.example",
+                "causeCode": "USAGE_INVALID_INVOCATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "usage",
+                "exitCode": 2,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.note.edit.example",
+                "causeCode": "INTERNAL_PREPARATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.note.edit.example",
+                "causeCode": "INTERNAL_RESULT_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              }
+            ]
+          },
+          {
+            "command": {
               "commandIdentity": "agent-wiki-core.note.edit.plan",
               "route": ["note", "edit", "plan"],
               "summary": "Plan owner-confirmed header or section line edits to a filed note without writing.",
@@ -1996,7 +2077,7 @@
                 {
                   "name": "--edit-file",
                   "aliases": [],
-                  "summary": "Path to a UTF-8 JSON file describing header writes and/or section line edits.",
+                  "summary": "Path to a UTF-8 JSON file with headerWrites and/or sectionLineEdits (see note edit example and examples/note-edit/edit-file.schema.json).",
                   "required": true,
                   "repeatable": false,
                   "value": {

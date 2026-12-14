@@ -1,0 +1,36 @@
+{
+  "headerWrites": [
+    {
+      "name": "status",
+      "value": "active"
+    },
+    {
+      "name": "serves",
+      "value": "Operations"
+    }
+  ],
+  "sectionLineEdits": [
+    {
+      "kind": "append",
+      "section": "Overview",
+      "line": "- Order cedar siding panels."
+    },
+    {
+      "kind": "append",
+      "section": "Notes",
+      "line": "- Timber delivery confirmed for Friday.",
+      "createIfMissing": false
+    },
+    {
+      "kind": "replace",
+      "section": "Overview",
+      "matchLine": "- Timber delivery tentative.",
+      "nextLine": "- Timber delivery booked for Friday."
+    },
+    {
+      "kind": "remove",
+      "section": "Overview",
+      "matchLine": "- Check spare latch inventory."
+    }
+  ]
+}

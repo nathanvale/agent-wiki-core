@@ -15,8 +15,23 @@ export const noteFingerprintSchema = z
   .regex(/^[0-9a-f]{64}$/)
   .brand<"NoteFingerprint">();
 
+export const noteEditJsonSchemaFile =
+  "examples/note-edit/edit-file.schema.json";
+
+export const noteEditSchemaId = "urn:agent-wiki-core:note-edit-file:version-1";
+
+const headerFieldKeyMessage =
+  "Header field key must be trimmed, non-empty, well-formed single-line text.";
+
+const sectionEditHeadingMessage =
+  "Section heading must be trimmed, non-empty, well-formed single-line text without a leading #, block marker, or unclosed HTML comment.";
+
+const singleEditLineMessage =
+  "Edit line must be a non-empty, well-formed single line without Markdown headings, fences, setext underlines, block markers, or unclosed HTML comments.";
+
 const headerFieldKeySchema = z
   .string()
+  .min(1, { message: headerFieldKeyMessage })
   .refine(
     (value) =>
       value.length > 0 &&
@@ -24,14 +39,14 @@ const headerFieldKeySchema = z
       !/[\r\n\0]/.test(value) &&
       value.isWellFormed(),
     {
-      message:
-        "Header field key must be trimmed, non-empty, well-formed single-line text.",
+      message: headerFieldKeyMessage,
     },
   )
   .brand<"HeaderFieldKey">();
 
 const sectionEditHeadingSchema = z
   .string()
+  .min(1, { message: sectionEditHeadingMessage })
   .refine(
     (value) =>
       value.length > 0 &&
@@ -42,17 +57,16 @@ const sectionEditHeadingSchema = z
       !hasOpenHtmlComment(value) &&
       parseBlockMarker(value) === null,
     {
-      message:
-        "Section heading must be trimmed, non-empty, well-formed single-line text without a leading #, block marker, or unclosed HTML comment.",
+      message: sectionEditHeadingMessage,
     },
   )
   .brand<"SectionEditHeading">();
 
 const singleEditLineSchema = z
   .string()
+  .min(1, { message: singleEditLineMessage })
   .refine(isValidSingleEditLine, {
-    message:
-      "Edit line must be a non-empty, well-formed single line without Markdown headings, fences, setext underlines, block markers, or unclosed HTML comments.",
+    message: singleEditLineMessage,
   })
   .brand<"SingleEditLine">();
 
@@ -109,7 +123,7 @@ const sectionLineEditShape = z.discriminatedUnion("kind", [
   sectionRemoveShape,
 ]);
 
-const noteEditFileShape = z.strictObject({
+export const noteEditFileShape = z.strictObject({
   headerWrites: z.array(headerWriteShape).optional(),
   sectionLineEdits: z.array(sectionLineEditShape).optional(),
 });
