@@ -125,6 +125,14 @@ function numberedSteps(body: string): string[] {
   return body.split("\n").filter((line) => /^\d+\.\s+/.test(line));
 }
 
+const expectedNamedRoutes = [
+  "family list --wiki",
+  "note check",
+  "note create",
+  "note file",
+  "state report",
+];
+
 function namedRoutes(body: string): string[] {
   const found = new Set<string>();
   for (const match of body.matchAll(/`([^`\n]+)`/g)) {
@@ -147,7 +155,7 @@ function referencedFiles(body: string): string[] {
   return [...found];
 }
 
-test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only note check, note create, note file and family list --wiki", () => {
+test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only note check, note create, note file, family list --wiki and state report", () => {
   const fullSkill = readSkill(fullSkillPath);
   const steps = numberedSteps(fullSkill.body);
 
@@ -160,12 +168,7 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
   expect(steps[1]).toContain("note file");
   expect(steps[1]).toMatch(/stop and report.*missing route/i);
   expect(steps[2]).toContain("note check");
-  expect(namedRoutes(fullSkill.body).toSorted()).toEqual([
-    "family list --wiki",
-    "note check",
-    "note create",
-    "note file",
-  ]);
+  expect(namedRoutes(fullSkill.body).toSorted()).toEqual(expectedNamedRoutes);
   expect(referencedFiles(fullSkill.body)).toEqual([
     "references/notes-and-families.md",
     "references/table-settings.md",
@@ -490,11 +493,6 @@ describe("spec O check 1: wiki skill", () => {
 
     expect(step2).toMatch(/never edit a note[^.\n]*even to fix a finding/i);
     expect(step2).toMatch(/run the repair the finding names/i);
-    expect(namedRoutes(fullSkill.body).toSorted()).toEqual([
-      "family list --wiki",
-      "note check",
-      "note create",
-      "note file",
-    ]);
+    expect(namedRoutes(fullSkill.body).toSorted()).toEqual(expectedNamedRoutes);
   });
 });

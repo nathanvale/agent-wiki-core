@@ -48,7 +48,7 @@ const curatedAgentStartCandidates: readonly AgentStartCandidate[] = [
     route: ["family", "list"],
     invocation: "family list --wiki <root>",
     summary:
-      "List declared families, folders, tags, and renames from family-table.json.",
+      "List declared families, folders, tags, and accepted renames from family-table.json.",
   },
   {
     route: ["note", "edit", "example"],
@@ -83,7 +83,7 @@ const curatedAgentStartCandidates: readonly AgentStartCandidate[] = [
     route: ["ingestion-batch", "plan"],
     invocation: "ingestion-batch plan --wiki <root> --batch <path>",
     summary:
-      "Preview pushing one version 1 ingestion batch without changing the store.",
+      "Preview pushing one version 1 ingestion batch without changing the item store.",
   },
   {
     route: ["state", "report"],
