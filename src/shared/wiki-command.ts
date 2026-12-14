@@ -194,17 +194,17 @@ export function wikiStations<const Identity extends string>(
   ] as const;
 }
 
-function json(value: unknown): JsonValue {
+export function jsonData(value: unknown): JsonValue {
   if (value === null || typeof value === "string" || typeof value === "boolean")
     return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (Array.isArray(value))
-    return value.map((item: unknown) => json(item ?? null));
+    return value.map((item: unknown) => jsonData(item ?? null));
   if (typeof value !== "object") return null;
   return Object.fromEntries(
     Object.entries(value)
       .filter(([, field]) => field !== undefined && typeof field !== "function")
-      .map(([key, field]) => [key, json(field)]),
+      .map(([key, field]) => [key, jsonData(field)]),
   );
 }
 
@@ -227,7 +227,7 @@ export function preconditionUnmet<const Identity extends string>(
 }
 
 export function report(message: string, data: unknown) {
-  return { message, data: json(data), effects: noEffects } as const;
+  return { message, data: jsonData(data), effects: noEffects } as const;
 }
 
 type CommandSpec<Identity extends string> = {

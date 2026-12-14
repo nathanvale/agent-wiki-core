@@ -46,7 +46,7 @@ const allowedErrorKinds: ReadonlyMap<string, AllowedErrorKind> = new Map([
   ["WikiWriteRefusal", "WikiWriteRefusal"],
 ]);
 
-function safeErrorKind(error: unknown): SafeErrorKind {
+export function diagnosticErrorKind(error: unknown): SafeErrorKind {
   if (!(error instanceof Error)) {
     return "non-error";
   }
@@ -125,7 +125,7 @@ export function noteWriteDiagnosticsFor(
           outcome: "failed",
           causeCode:
             "INTERNAL_RESULT_UNKNOWN" satisfies keyof typeof commonCauses,
-          errorKind: safeErrorKind(error),
+          errorKind: diagnosticErrorKind(error),
         },
         "error",
       );

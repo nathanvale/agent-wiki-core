@@ -9,6 +9,7 @@ export type UnfinishedCommandKind =
   | "weekly-log-apply"
   | "brief-refresh"
   | "note"
+  | "note-edit"
   | "other";
 
 export function stateCommandKind(
@@ -20,6 +21,7 @@ export function stateCommandKind(
   if (commandIdentity.endsWith(".chapter.reopen")) return "chapter-reopen";
   if (commandIdentity.endsWith(".weekly-log.apply")) return "weekly-log-apply";
   if (commandIdentity.endsWith(".brief.refresh")) return "brief-refresh";
+  if (commandIdentity.endsWith(".note.edit.apply")) return "note-edit";
   if (
     commandIdentity.endsWith(".note.create") ||
     commandIdentity.endsWith(".note.file")
@@ -40,6 +42,8 @@ export const unfinishedNextSteps = {
     "Next step: run the same weekly-log apply command again with the same draft.",
   "brief-refresh": "Next step: run the same brief refresh command again.",
   note: "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
+  "note-edit":
+    "Next step: Run note edit apply again with the same --edit-file and fingerprints, or restore the note from git, then run state report.",
   other: "Next step: inspect each listed resource by hand before retrying.",
 } as const satisfies Record<UnfinishedCommandKind, string>;
 

@@ -71,6 +71,20 @@ const killedAfterRename: WikiWriteSeam = {
   },
 };
 
+const noteEditFileSeam: WikiWriteSeam | undefined =
+  crashAt === "before-rename"
+    ? killedAtRename
+    : crashAt === "after-rename"
+      ? killedAfterRename
+      : pauseBeforeRename
+        ? {
+            rename: (fromPath, toPath) => {
+              waitForReleaseLine();
+              renameSync(fromPath, toPath);
+            },
+          }
+        : undefined;
+
 const weeklyLogApplyFileSeam =
   crashAt === "before-rename"
     ? killedAtRename
@@ -183,12 +197,15 @@ if (import.meta.main) {
       ? { calendar: { timeZone: calendarTimeZone } }
       : {}),
     ...(familyClock === undefined ? {} : { familyClock }),
-    ingestion: true,
+    ...(process.env["FIXTURE_WIKI_STATE_ONLY"] === "on"
+      ? { stateOnly: true }
+      : { ingestion: true }),
     ...(ingestionClock === undefined ? {} : { ingestionClock }),
     ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
       ? { relationship: fixtureRelationshipSettings() }
       : {}),
     noteSurface: crashingNoteSurface,
+    ...(noteEditFileSeam === undefined ? {} : { noteEditFileSeam }),
     ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
     ...(chapterReopenStoreSeam === undefined ? {} : { chapterReopenStoreSeam }),
     stateHandle: (state) => ({
