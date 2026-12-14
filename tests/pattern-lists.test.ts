@@ -173,7 +173,6 @@ const positionalParamClumpsPatternList: readonly string[] = [
   "src/relationship/summary-match/window/rules.ts",
   "src/shared/item-store/push.ts",
   "src/shared/wiki-command.ts",
-  "src/shared/wiki-read.ts",
   "src/shared/wiki-write-paths.ts",
   "src/shared/wiki-write.ts",
 ];
