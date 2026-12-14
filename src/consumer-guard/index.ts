@@ -1,3 +1,9 @@
+import { dirname, join, relative } from "node:path";
+import {
+  resolveInstalledPackageFolder,
+  resolvePackageFolderEntry,
+} from "../shared/installed-package.ts";
+import { resolveRootPair } from "../shared/rooted-paths.ts";
 import {
   readInstalledPackageTextOptional,
   readRootedTextOptional,
@@ -217,27 +223,94 @@ function pointerFindings(wikiRoot: string): readonly InstallFinding[] {
   return findings;
 }
 
-function nestedKernelFindings(wikiRoot: string): readonly InstallFinding[] {
-  const present = hasRootedEntry(wikiRoot, nestedKernelPath);
-  if (present === false) return [];
-  if (present === null) {
-    return [
-      {
-        kind: "nested-kernel",
-        path: nestedKernelPath,
-        detail: `could not inspect ${nestedKernelPath} inside the wiki root because an ancestor folder is linked or unreadable.`,
-        repair: `Repair: inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
-      },
-    ];
+function nestedKernelUnreadableFinding(
+  path = nestedKernelPath,
+): InstallFinding {
+  return {
+    kind: "nested-kernel",
+    path,
+    detail: `could not inspect ${path} inside the wiki root because an ancestor folder is linked or unreadable.`,
+    repair: `Repair: inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
+  };
+}
+
+function nestedKernelPresentFinding(path = nestedKernelPath): InstallFinding {
+  return {
+    kind: "nested-kernel",
+    path,
+    detail: `a nested kernel is installed at ${path} because the wiki core and the consumer wiki name different kernel commits.`,
+    repair: `align the consumer wiki's ${kernelPackage} pin in package.json with the commit pinned by ${corePackage}, then run bun install.`,
+  };
+}
+
+function isolatedSiblingKernelFindings(
+  realRoot: string,
+  resolvedCoreFolder: string,
+): readonly InstallFinding[] {
+  const nodeModulesPath = join(realRoot, "node_modules");
+  const siblingKernelPath = join(dirname(resolvedCoreFolder), kernelPackage);
+  const siblingRelativePath = relative(realRoot, siblingKernelPath).replaceAll(
+    "\\",
+    "/",
+  );
+  const siblingKernel = resolvePackageFolderEntry({
+    nodeModulesPath,
+    entryPath: siblingKernelPath,
+    realRoot,
+    originalPath: siblingRelativePath,
+  });
+  if (siblingKernel.kind === "missing") return [];
+  if (siblingKernel.kind === "refused") {
+    return [nestedKernelUnreadableFinding(siblingRelativePath)];
   }
-  return [
-    {
-      kind: "nested-kernel",
-      path: nestedKernelPath,
-      detail: `a nested kernel is installed at ${nestedKernelPath} because the wiki core and the consumer wiki name different kernel commits.`,
-      repair: `align the consumer wiki's ${kernelPackage} pin in package.json with the commit pinned by ${corePackage}, then run bun install.`,
-    },
-  ];
+  const topLevelKernel = resolveInstalledPackageFolder({
+    realRoot,
+    packageSegments: [kernelPackage],
+    originalPath: `node_modules/${kernelPackage}`,
+  });
+  if (topLevelKernel.kind === "refused") {
+    return [nestedKernelUnreadableFinding(`node_modules/${kernelPackage}`)];
+  }
+  if (
+    topLevelKernel.kind === "missing" ||
+    topLevelKernel.folderPath !== siblingKernel.folderPath
+  ) {
+    return [nestedKernelPresentFinding(siblingRelativePath)];
+  }
+  return [];
+}
+
+function nestedKernelFindings(wikiRoot: string): readonly InstallFinding[] {
+  const root = resolveRootPair(wikiRoot);
+  if (root.kind !== "ok") {
+    return [nestedKernelUnreadableFinding()];
+  }
+  const coreFolder = resolveInstalledPackageFolder({
+    realRoot: root.root.realRoot,
+    packageSegments: [corePackage],
+    originalPath: installedCorePath,
+  });
+  if (coreFolder.kind === "missing") return [];
+  if (coreFolder.kind === "refused") {
+    return [nestedKernelUnreadableFinding()];
+  }
+  const nestedPresent = hasRootedEntry(
+    coreFolder.folderPath,
+    `node_modules/${kernelPackage}`,
+  );
+  if (nestedPresent === null) {
+    return [nestedKernelUnreadableFinding()];
+  }
+  if (nestedPresent) {
+    return [nestedKernelPresentFinding()];
+  }
+  if (coreFolder.isLinked) {
+    return isolatedSiblingKernelFindings(
+      root.root.realRoot,
+      coreFolder.folderPath,
+    );
+  }
+  return [];
 }
 
 export function installFindings(wikiRoot: string): readonly InstallFinding[] {

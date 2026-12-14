@@ -7,15 +7,14 @@ import {
   openSync,
   readSync,
 } from "node:fs";
-import type { Stats } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import {
-  readEntryInfoOptional,
-  relativeInsideRoot,
-  resolveRootPair,
-} from "./rooted-paths.ts";
+  resolveInstalledPackageFile,
+  verifyInstalledPackageFile,
+} from "./installed-package.ts";
+import { relativeInsideRoot, resolveRootPair } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
@@ -195,50 +194,6 @@ function requireRelativeInsideRoot(
   return rel;
 }
 
-function walkAncestors(
-  realRoot: string,
-  parentSegments: readonly string[],
-  originalPath: string,
-): boolean {
-  const rootEntry = readEntryInfoOptional(realRoot);
-  if (rootEntry === undefined) return false;
-  if (rootEntry.isSymbolicLink()) {
-    throw new WikiReadRefusal(
-      originalPath,
-      "linked-folder",
-      `${originalPath} crosses linked folder ${realRoot}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-    );
-  }
-  if (!rootEntry.isDirectory()) {
-    throw new WikiReadRefusal(
-      realRoot,
-      "not-regular",
-      `${realRoot} is not a folder. Repair: pass an existing folder as the root.`,
-    );
-  }
-  let current = realRoot;
-  for (const segment of parentSegments) {
-    current = join(current, segment);
-    const entry = readEntryInfoOptional(current);
-    if (entry === undefined) return false;
-    if (entry.isSymbolicLink()) {
-      throw new WikiReadRefusal(
-        originalPath,
-        "linked-folder",
-        `${originalPath} crosses linked folder ${current}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-      );
-    }
-    if (!entry.isDirectory()) {
-      throw new WikiReadRefusal(
-        originalPath,
-        "not-regular",
-        `${originalPath} has non-folder ancestor ${current}. Repair: pass a file path whose parent levels are folders.`,
-      );
-    }
-  }
-  return true;
-}
-
 function openNoFollow(
   targetPath: string,
   realRoot: string,
@@ -268,33 +223,6 @@ function openNoFollow(
     }
     throw error;
   }
-}
-
-function recheckOpenedPackageFile(
-  status: Stats,
-  targetPath: string,
-  parentSegments: readonly string[],
-  realRoot: string,
-  originalPath: string,
-): boolean {
-  if (!walkAncestors(realRoot, parentSegments, originalPath)) return false;
-  const entry = readEntryInfoOptional(targetPath);
-  if (entry === undefined) return false;
-  if (entry.isSymbolicLink()) {
-    throw new WikiReadRefusal(
-      originalPath,
-      "symbolic-link",
-      `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
-    );
-  }
-  if (entry.dev !== status.dev || entry.ino !== status.ino) {
-    throw new WikiReadRefusal(
-      originalPath,
-      "outside-root",
-      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
-  }
-  return true;
 }
 
 function readBoundedDescriptor(
@@ -341,10 +269,24 @@ export function readInstalledPackageTextOptional(
   if (root === null) return null;
   const rel = requireRelativeInsideRoot(root, relativePath);
   const segments = rel.split(sep);
-  const parentSegments = segments.slice(0, -1);
-  if (!walkAncestors(root.realRoot, parentSegments, relativePath)) return null;
-  const targetPath = join(root.realRoot, ...segments);
-  const fd = openNoFollow(targetPath, root.realRoot, relativePath);
+  const targetOutcome = resolveInstalledPackageFile({
+    realRoot: root.realRoot,
+    segments,
+    originalPath: relativePath,
+  });
+  if (targetOutcome.kind === "missing") return null;
+  if (targetOutcome.kind === "refused") {
+    throw new WikiReadRefusal(
+      relativePath,
+      targetOutcome.reason,
+      targetOutcome.message,
+    );
+  }
+  const fd = openNoFollow(
+    targetOutcome.resolved.targetPath,
+    root.realRoot,
+    relativePath,
+  );
   if (fd === null) return null;
   try {
     const status = fstatSync(fd);
@@ -362,16 +304,19 @@ export function readInstalledPackageTextOptional(
         `${relativePath} is ${String(status.size)} bytes, above the ${String(limitBytes)} byte limit. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
       );
     }
-    if (
-      !recheckOpenedPackageFile(
-        status,
-        targetPath,
-        parentSegments,
-        root.realRoot,
+    const rechecked = verifyInstalledPackageFile({
+      status,
+      resolved: targetOutcome.resolved,
+      realRoot: root.realRoot,
+      originalPath: relativePath,
+    });
+    if (rechecked.kind === "missing") return null;
+    if (rechecked.kind === "refused") {
+      throw new WikiReadRefusal(
         relativePath,
-      )
-    ) {
-      return null;
+        rechecked.reason,
+        rechecked.message,
+      );
     }
     const readLimit = Math.min(limitBytes, status.size + 1);
     const bytes = readBoundedDescriptor(fd, relativePath, readLimit);
