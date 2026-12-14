@@ -416,6 +416,12 @@ describe("S2: skill docs note edit example and worked-example paths", () => {
     expect(page).toContain("state report");
     expect(page).toContain("--resume-erase");
     expect(page).toContain("note edit apply");
+    expect(page).toContain(
+      "If you restore the note from git first, rerun `note edit apply` with the same options afterward so the unfinished entry clears, then run `state report`.",
+    );
+    expect(page).not.toMatch(
+      /or restore the note from git,\s*then run `state report`/i,
+    );
     expect(page).not.toMatch(/[\u2013\u2014]/);
   });
 });

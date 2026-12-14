@@ -93,7 +93,7 @@ Follow the matching recovery step reported by `state report`, then run `state re
 
 - **Unfinished `ingestion-batch push`**: push the same batch again. An identical re-send is safe and settles the unfinished push.
 - **Pending or unconfirmed erasure**: run `ingestion-batch push --resume-erase <requestId>` with the reported request ID.
-- **Unfinished `note edit apply`**: rerun `note edit apply` with the same `--edit-file`, `--base-fingerprint`, and `--after-fingerprint`, or restore the note from git, then run `state report`.
+- **Unfinished `note edit apply`**: rerun `note edit apply` with the same `--edit-file`, `--base-fingerprint`, and `--after-fingerprint`. If you restore the note from git first, rerun `note edit apply` with the same options afterward so the unfinished entry clears, then run `state report`.
 - **Unfinished `note create` or `note file`**: inspect the reported note path on disk by hand before retrying.
 - **Unfinished `chapter apply`**: rerun the same `chapter apply` command with the same `--draft` file, or rerun `chapter apply --repair`.
 - **Unfinished `chapter reopen` or `brief refresh`**: rerun the same command with the same options.
