@@ -365,6 +365,16 @@ function checkFamilies(value: unknown): Check<readonly Family[]> {
   );
 }
 
+export function familyFieldNamesOf(table: FamilyTable): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const family of table.families) {
+    for (const field of family.familyFields) {
+      names.add(field.name);
+    }
+  }
+  return names;
+}
+
 export function familyTableFrom(
   value: unknown,
 ):

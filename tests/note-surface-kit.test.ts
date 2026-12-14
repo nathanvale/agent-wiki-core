@@ -170,12 +170,20 @@ describe("spec X check 2: in-memory surface, conformance kit and import boundary
 
   test("conformance kit reports zero findings for the in-memory surface under atomic-file and recoverable-steps profiles", async () => {
     const atomicFindings = await noteSurfaceConformance(
-      conformanceSubjectFor({ profile: { publication: "atomic-file" } }),
+      conformanceSubjectFor(
+        { profile: { publication: "atomic-file" } },
+        undefined,
+        (fixture) => ({ ...fixture, checkBooleanAndNumberScalars: true }),
+      ),
     );
     expect(atomicFindings).toEqual([]);
 
     const stepFindings = await noteSurfaceConformance(
-      conformanceSubjectFor({ profile: { publication: "recoverable-steps" } }),
+      conformanceSubjectFor(
+        { profile: { publication: "recoverable-steps" } },
+        undefined,
+        (fixture) => ({ ...fixture, checkBooleanAndNumberScalars: true }),
+      ),
     );
     expect(stepFindings).toEqual([]);
   });

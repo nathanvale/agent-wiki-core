@@ -10,17 +10,9 @@ import {
 import { errorReason } from "./rumdl-config.ts";
 import { WikiReadRefusal, readRootedTextOptional } from "./wiki-read.ts";
 
-export const familyTableFileName = "family-table.json";
+export { familyFieldNamesOf } from "../family-table/rules.ts";
 
-export function familyFieldNamesOf(table: FamilyTable): ReadonlySet<string> {
-  const names = new Set<string>();
-  for (const family of table.families) {
-    for (const field of family.familyFields) {
-      names.add(field.name);
-    }
-  }
-  return names;
-}
+export const familyTableFileName = "family-table.json";
 
 export function readFamilyTable(
   wikiRoot: string,

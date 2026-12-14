@@ -178,8 +178,19 @@ export function sectionContentLines(text: string): readonly NumberedLine[] {
 const markdownBlockStarterPattern =
   /^ {0,3}(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|1[.)](?:\s|$)|>|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
 
+const markdownHeadingLinePattern = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const setextUnderlineLinePattern = /^ {0,3}(?:-+|=+)[ \t]*$/;
+
 export function isMarkdownBlockStart(cleanLine: string): boolean {
   return markdownBlockStarterPattern.test(cleanLine);
+}
+
+export function isMarkdownHeadingLine(line: string): boolean {
+  return markdownHeadingLinePattern.test(line);
+}
+
+export function isMarkdownHeadingRuleLine(line: string): boolean {
+  return setextUnderlineLinePattern.test(line);
 }
 
 export { nextFence };
@@ -245,7 +256,7 @@ export function markdownSectionSpans(
   level: 2 | 3,
   options?: { readonly ignoreLines?: readonly boolean[] },
 ): readonly MarkdownSectionSpan[] {
-  const prefix = level === 2 ? /^## (.+?)[ \t]*$/ : /^### (.+?)[ \t]*$/;
+  const prefix = level === 2 ? /^## (.+)$/ : /^### (.+)$/;
   const ignoreLines = options?.ignoreLines;
   const spans: MarkdownSectionSpan[] = [];
   let fence: string | null = null;

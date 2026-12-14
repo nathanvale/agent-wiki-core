@@ -48,16 +48,22 @@ export function headerFieldsEqual(
 }
 
 export function isHoldableHeaderValue(value: unknown): boolean {
-  if (value === null) return true;
+  if (value === null || typeof value === "boolean") return true;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && !Object.is(value, -0);
+  }
   if (typeof value === "string") {
-    return !value.includes("\n") && !value.includes("\r");
+    return (
+      !value.includes("\n") && !value.includes("\r") && value.isWellFormed()
+    );
   }
   if (Array.isArray(value)) {
     return value.every(
       (item) =>
         typeof item === "string" &&
         !item.includes("\n") &&
-        !item.includes("\r"),
+        !item.includes("\r") &&
+        item.isWellFormed(),
     );
   }
   return false;

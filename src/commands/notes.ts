@@ -106,3 +106,23 @@ export {
 } from "../shared/local-day/rules.ts";
 export { baseFields } from "../shared/rules.ts";
 export { WikiReadRefusal } from "../shared/wiki-read.ts";
+export {
+  parseNoteEditChanges,
+  parseNoteFingerprint,
+  planNoteEdit,
+} from "../note/edit/rules.ts";
+export type {
+  HeaderFieldKey,
+  NoteEditChanges,
+  NoteEditChangesParseOutcome,
+  NoteEditHeaderChange,
+  NoteEditHeaderWrite,
+  NoteEditPlanInput,
+  NoteEditPlanOutcome,
+  NoteEditRefusalReason,
+  NoteEditSectionChange,
+  NoteFingerprint,
+  SectionEditHeading,
+  SectionLineEdit,
+  SingleEditLine,
+} from "../note/edit/rules.ts";

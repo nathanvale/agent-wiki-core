@@ -435,6 +435,11 @@ _Avoid_: backup
 A planned change or name change that would move a file onto a path that
 already exists, or give two filed notes the same note name.
 
+**Note edit**:
+An owner-confirmed change to a filed note's header fields or single unsealed
+section lines, planned before writing without requiring ingestion.
+_Avoid_: direct edit, note patch
+
 ### What a check reports
 
 **Finding**:

@@ -1,10 +1,71 @@
 import { expect } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import type {
   NoteRead,
   NoteSurface,
   SectionEditEntry,
 } from "agent-wiki-core/notes";
 import { personNote } from "./ingestion-wiki.ts";
+import { parseJsonRecord, readList, readRecord } from "./json.ts";
+
+function readFamilyTableList(value: unknown, path: string): unknown[] {
+  try {
+    return readList(value, path);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Cannot update family-table.json (${detail}). Repair: ensure "${path}" is a JSON array in family-table.json and run the test helper again.`,
+      { cause: error },
+    );
+  }
+}
+
+export function addObsidianScalarFields(tablePath: string): void {
+  const rawTable = parseJsonRecord(
+    readFileSync(tablePath, "utf8"),
+    "family-table.json",
+  );
+  const families = readFamilyTableList(rawTable["families"], "families");
+  const updatedFamilies = families.map((entry: unknown, index: number) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return entry;
+    }
+    const record = readRecord(entry, `families[${String(index)}]`);
+    const rawFields = record["familyFields"];
+    const existingFields =
+      rawFields === undefined
+        ? []
+        : readFamilyTableList(
+            rawFields,
+            `families[${String(index)}].familyFields`,
+          );
+    if (record["family"] !== "person") return entry;
+    const existingNames = new Set(
+      existingFields.flatMap((field, fieldIndex) =>
+        typeof field === "object" && field !== null && !Array.isArray(field)
+          ? [
+              readRecord(
+                field,
+                `families[${String(index)}].familyFields[${String(fieldIndex)}]`,
+              )["name"],
+            ]
+          : [],
+      ),
+    );
+    const extraFields = [
+      { name: "area", required: false },
+      { name: "active_project_limit", required: false },
+    ].filter((field) => !existingNames.has(field.name));
+    return {
+      ...record,
+      familyFields: [...existingFields, ...extraFields],
+    };
+  });
+  writeFileSync(
+    tablePath,
+    JSON.stringify({ ...rawTable, families: updatedFamilies }, null, 2),
+  );
+}
 
 export function noteWithSection(
   recordId: string,

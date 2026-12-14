@@ -15,7 +15,10 @@ import {
   savedFileLanded,
   writeNoteFileAtomic,
 } from "./obsidian-file.ts";
-import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
+import {
+  headerParseRefusal,
+  writeHeaderFieldText,
+} from "../note-contract/header-text/rules.ts";
 import { mountTimeZoneFault } from "./obsidian-callout.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
@@ -154,9 +157,7 @@ export function createObsidianNoteSurface(
     | { readonly kind: "stale" }
     | { readonly kind: "refused"; readonly fault: SurfaceFault } {
     const fileBytes = readFileBytesOptional(mount.wikiRoot, relativePath);
-    if (fileBytes.kind === "missing") {
-      return { kind: "stale" };
-    }
+    if (fileBytes.kind === "missing") return { kind: "stale" };
     if (fileBytes.kind === "error") {
       const fault =
         fileBytes.refusal !== undefined

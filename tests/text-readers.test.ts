@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { loadCoreExamples } from "../src/family/examples.ts";
 import { renderFamilyTemplateFor } from "../src/family/template/rules.ts";
 import { parseErasureRequestText } from "../src/ingestion/erasure/rules.ts";
-import { renderHeaderField } from "../src/note-surface/obsidian-header-renderings.ts";
-import { headerParseRefusal } from "../src/note-surface/obsidian-header.ts";
+import { renderHeaderField } from "../src/note-contract/header-text/renderings/rules.ts";
+import { headerParseRefusal } from "../src/note-contract/header-text/rules.ts";
 import {
   extractCutOutputFiles,
   parseRumdlFindings,
@@ -22,6 +22,7 @@ import {
   runArchetypeTableHostileCheck,
   runArchetypeTableTextHostileCheck,
 } from "./support/archetype-table-checks.ts";
+import { runNoteEditFileTextHostileCheck } from "./support/note-edit-text-check.ts";
 import {
   coveredTextReaderFiles,
   hostileTextInputs,
@@ -34,6 +35,7 @@ import {
 } from "./support/text-reader-inputs.ts";
 import type { HostileTextRow } from "./support/text-reader-inputs.ts";
 import {
+  assertFamilyTableLoneSurrogateRefusal,
   assertGeneratedCyclicHeaderClass,
   assertGeneratedHostileSample,
   assertMemoryPublishResume,
@@ -80,13 +82,6 @@ const familyTableExpectedRefusals: Readonly<
   "malformed-file": "Invalid JSON",
   "missing-field": 'Key "families" is required and must be an array.',
 };
-
-function assertFamilyTableLoneSurrogateRefusal(detail: string): void {
-  expect(detail).toContain("families[0].headings[0].name");
-  expect(detail).toContain("Repair:");
-  expect(detail).not.toContain("Notes\uD800");
-  expect(detail).not.toContain("\uD800");
-}
 
 const textReaderChecks: readonly ReaderCheck[] = [
   {
@@ -210,7 +205,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
   },
   {
     id: "renderHeaderField",
-    sourceFile: "src/note-surface/obsidian-header-renderings.ts",
+    sourceFile: "src/note-contract/header-text/renderings/rules.ts",
     run: (row) => {
       const lines = renderHeaderField("title", row.scalarValue, false);
       expect(lines).toHaveLength(1);
@@ -232,7 +227,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
   },
   {
     id: "headerParseRefusal",
-    sourceFile: "src/note-surface/obsidian-header.ts",
+    sourceFile: "src/note-contract/header-text/rules.ts",
     run: (row) => {
       const refusal = headerParseRefusal(row.rawNoteText);
       if (row.id === "cyclic-yaml-alias") {
@@ -246,6 +241,11 @@ const textReaderChecks: readonly ReaderCheck[] = [
       }
       return Promise.resolve();
     },
+  },
+  {
+    id: "parseNoteEditFileText",
+    sourceFile: "src/note/edit/rules.ts",
+    run: runNoteEditFileTextHostileCheck,
   },
   {
     id: "parseRumdlFindings",

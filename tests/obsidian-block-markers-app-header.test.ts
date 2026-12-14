@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HeaderFieldWrite } from "agent-wiki-core/notes";
-import { writeHeaderFieldText } from "../src/note-surface/obsidian-header.ts";
-import { headerRenderings } from "../src/note-surface/obsidian-header-renderings.ts";
+import { writeHeaderFieldText } from "../src/note-contract/header-text/rules.ts";
+import { headerRenderings } from "../src/note-contract/header-text/renderings/rules.ts";
 import { headerRun, writeHeaderFields } from "./support/header-field-runs.ts";
 import { root } from "./support/wiki.ts";
 

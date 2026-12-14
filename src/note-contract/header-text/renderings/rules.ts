@@ -24,16 +24,26 @@ function readsBackAt(place: ItemPlace, text: string): string {
   return `k:\n  - ${text}`;
 }
 
+function parseYamlProbe(
+  source: string,
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } {
+  try {
+    return { ok: true, value: Bun.YAML.parse(source) };
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof RangeError) {
+      return { ok: false };
+    }
+    throw error;
+  }
+}
+
 function plainReadsBack(text: string, place: ItemPlace): boolean {
   if (text.includes("\n") || text.includes("\r")) return false;
   if (otherReadersNonText.has(text.toLowerCase())) return false;
-  try {
-    const parsed: unknown = Bun.YAML.parse(readsBackAt(place, text));
-    const expected = place === "scalar" ? text : [text];
-    return Bun.deepEquals(parsed, { k: expected }, true);
-  } catch {
-    return false;
-  }
+  const probed = parseYamlProbe(readsBackAt(place, text));
+  if (!probed.ok) return false;
+  const expected = place === "scalar" ? text : [text];
+  return Bun.deepEquals(probed.value, { k: expected }, true);
 }
 
 function writtenItem(text: string, place: ItemPlace): string {
@@ -104,6 +114,30 @@ export const headerRenderings: readonly HeaderRendering[] = [
     },
   },
   {
+    name: "boolean value",
+    holds: (field, lines, value) => {
+      const rendered = valueAfter(field, lines);
+      return (
+        rendered !== null &&
+        typeof value === "boolean" &&
+        rendered === String(value)
+      );
+    },
+  },
+  {
+    name: "number value",
+    holds: (field, lines, value) => {
+      const rendered = valueAfter(field, lines);
+      return (
+        rendered !== null &&
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        !Object.is(value, -0) &&
+        rendered === String(value)
+      );
+    },
+  },
+  {
     name: "flow list",
     holds: (field, lines, value) => {
       const rendered = valueAfter(field, lines);
@@ -142,9 +176,12 @@ export function isBlockList(field: string, lines: readonly string[]): boolean {
 
 export function renderHeaderField(
   field: string,
-  value: string | readonly string[],
+  value: string | number | boolean | readonly string[],
   asBlockList: boolean,
 ): readonly string[] {
+  if (typeof value === "boolean" || typeof value === "number") {
+    return [`${field}: ${String(value)}`];
+  }
   if (typeof value === "string") {
     return [`${field}: ${writtenItem(value, "scalar")}`];
   }

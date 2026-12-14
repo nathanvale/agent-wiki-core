@@ -330,4 +330,82 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
       "header-fields-read-back" satisfies NoteSurfaceConformanceCheck,
     ]);
   });
+
+  test("broken copy that coerces number scalar 5 to string produces one finding for header-fields-read-back", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor(
+        {},
+        (surface) =>
+          forwardSurface(surface, {
+            async publish(
+              prepared: PreparedPublication,
+              run: PublishRun,
+            ): Promise<PublishOutcome> {
+              const outcome = await surface.publish(prepared, run);
+              if (
+                outcome.kind === "written" &&
+                prepared.intentKey === "conformance-header-scalars"
+              ) {
+                surface.editHeaderField(
+                  prepared.recordId,
+                  "conformance_limit",
+                  "5",
+                );
+                const reread = await surface.read(
+                  prepared.recordId,
+                  prepared.section,
+                );
+                if (reread.kind === "read") {
+                  return { kind: "written", after: reread.note };
+                }
+              }
+              return outcome;
+            },
+          }),
+        (fixture) => ({ ...fixture, checkBooleanAndNumberScalars: true }),
+      ),
+    );
+    expect(findings.map((finding) => finding.check)).toEqual([
+      "header-fields-read-back" satisfies NoteSurfaceConformanceCheck,
+    ]);
+  });
+
+  test("broken copy that coerces boolean scalar true to string produces one finding for header-fields-read-back", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor(
+        {},
+        (surface) =>
+          forwardSurface(surface, {
+            async publish(
+              prepared: PreparedPublication,
+              run: PublishRun,
+            ): Promise<PublishOutcome> {
+              const outcome = await surface.publish(prepared, run);
+              if (
+                outcome.kind === "written" &&
+                prepared.intentKey === "conformance-header-scalars"
+              ) {
+                surface.editHeaderField(
+                  prepared.recordId,
+                  "conformance_flag",
+                  "true",
+                );
+                const reread = await surface.read(
+                  prepared.recordId,
+                  prepared.section,
+                );
+                if (reread.kind === "read") {
+                  return { kind: "written", after: reread.note };
+                }
+              }
+              return outcome;
+            },
+          }),
+        (fixture) => ({ ...fixture, checkBooleanAndNumberScalars: true }),
+      ),
+    );
+    expect(findings.map((finding) => finding.check)).toEqual([
+      "header-fields-read-back" satisfies NoteSurfaceConformanceCheck,
+    ]);
+  });
 });

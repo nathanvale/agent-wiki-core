@@ -228,7 +228,11 @@ export function applyHeaderValue(
 ): void {
   if (value === null || value === undefined) {
     delete target[name];
-  } else if (typeof value === "string") {
+  } else if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
     target[name] = value;
   } else {
     target[name] = [...value];

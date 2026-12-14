@@ -9,8 +9,9 @@ import { renderFamilyTemplateFor } from "../../src/family/template/rules.ts";
 import type { IngestionOption } from "../../src/ingestion/option.ts";
 import { preparePush } from "../../src/ingestion/prepare.ts";
 import { assertCalendars } from "../../src/shared/calendar/rules.ts";
-import { renderHeaderField } from "../../src/note-surface/obsidian-header-renderings.ts";
-import { headerParseRefusal } from "../../src/note-surface/obsidian-header.ts";
+import { renderHeaderField } from "../../src/note-contract/header-text/renderings/rules.ts";
+import { headerParseRefusal } from "../../src/note-contract/header-text/rules.ts";
+import { parseNoteEditFileText } from "../../src/note/edit/rules.ts";
 import type { PublishOutcome } from "../../src/note-surface/rules.ts";
 import {
   extractCutOutputFiles,
@@ -261,6 +262,13 @@ async function publishHostileResume(resume: string): Promise<{
   return { outcome, checkpoints };
 }
 
+export function assertFamilyTableLoneSurrogateRefusal(detail: string): void {
+  expect(detail).toContain("families[0].headings[0].name");
+  expect(detail).toContain("Repair:");
+  expect(detail).not.toContain("Notes\uD800");
+  expect(detail).not.toContain("\uD800");
+}
+
 export function assertNoPrototypePollution(): void {
   expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
 }
@@ -368,6 +376,7 @@ export async function assertGeneratedHostileSample(
 
   parseHeaderOutcome(sample.rawNoteText);
   expect(readPendingTargets(sample.jsonText)).toBeNull();
+  expect(parseNoteEditFileText(sample.jsonText).ok).toBe(false);
   renderFamilyTemplateFor(hostileFamilyTable(sample.familyFieldValue), {
     family: "note",
     title: "Hostile Title",

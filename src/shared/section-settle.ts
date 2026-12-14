@@ -53,7 +53,16 @@ export function targetHeaderValues(
 }
 
 function readHeaderValue(value: unknown): HeaderValue | undefined {
-  if (value === null || typeof value === "string") return value;
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) && !Object.is(value, -0) ? value : undefined;
+  }
   if (!Array.isArray(value)) return undefined;
   const items: string[] = [];
   for (const item of value) {

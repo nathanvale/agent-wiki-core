@@ -26,6 +26,7 @@ export type HostileTextRow = {
   readonly scalarValue: string;
   readonly cutOutputText: string;
   readonly familyFieldValue: string;
+  readonly noteEditText: string;
 };
 
 export const validRumdlFinding = {
@@ -91,6 +92,18 @@ export const validArchetypesText = `{${validArchetypesBody}}`;
 
 const validFamilyTableBody =
   '"families":[{"family":"note","folder":"wiki/notes/","headings":[{"name":"Notes","optional":false}]}]';
+
+const validNoteEditBody =
+  '"headerWrites":[{"name":"summary","value":"Clean summary."}]';
+
+const crlfNoteEditText = [
+  "{",
+  '  "headerWrites": [',
+  '    { "name": "summary", "value": "Clean summary." }',
+  "  ]",
+  "}",
+  "",
+].join("\r\n");
 
 const validBatchWithoutSource =
   '"version":1,"window":{"from":"2026-11-01T00:00:00Z","through":"2026-11-02T00:00:00Z"},"records":["person_ada_example"],"items":[{"id":"reflection-c3","kind":"own-words","record":"person_ada_example","locator":"reflection:reflection-c3","occurred":"2026-11-01T10:00:00Z","text":"Clean reflection."}]';
@@ -222,6 +235,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "__proto__",
     cutOutputText: '{"__proto__":{"polluted":"yes"},"file":"notes/a.md"}',
     familyFieldValue: '{"__proto__":{"polluted":"{{title}}"}}',
+    noteEditText: `{"__proto__":{"polluted":"yes"},${validNoteEditBody}}`,
   },
   {
     id: "constructor-key",
@@ -240,6 +254,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     cutOutputText:
       '{"constructor":{"prototype":{"polluted":"yes"}},"file":"notes/a.md"}',
     familyFieldValue: '{"constructor":{"prototype":{"polluted":"{{title}}"}}}',
+    noteEditText: `{"constructor":{"prototype":{"polluted":"yes"}},${validNoteEditBody}}`,
   },
   {
     id: "lone-surrogate",
@@ -261,6 +276,8 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "bad\uD800value",
     cutOutputText: '{"file":"\\uD800"}',
     familyFieldValue: '"{{title}}\uD800"',
+    noteEditText:
+      '{"headerWrites":[{"name":"summary","value":"bad\\uD800value"}]}',
   },
   {
     id: "cyclic-yaml-alias",
@@ -277,6 +294,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "&a [*a]",
     cutOutputText: "&a [*a]",
     familyFieldValue: '&a [*a, "{{title}}"]',
+    noteEditText: "&a [*a]",
   },
   {
     id: "crlf-line-ends",
@@ -293,6 +311,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "first\r\nsecond",
     cutOutputText: '{\r\n  "file": "notes/a.md"\r\n}\r\n',
     familyFieldValue: "first\r\n{{title}}\r\n",
+    noteEditText: crlfNoteEditText,
   },
   {
     id: "empty-file",
@@ -309,6 +328,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "",
     cutOutputText: "",
     familyFieldValue: "",
+    noteEditText: "",
   },
   {
     id: "malformed-file",
@@ -326,6 +346,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: ": [unclosed",
     cutOutputText: '{"file":"\\q"}',
     familyFieldValue: '[unclosed, "{{title}}"',
+    noteEditText: '{"headerWrites":[{"name":"summary"',
   },
   {
     id: "missing-field",
@@ -343,6 +364,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "null",
     cutOutputText: "{}",
     familyFieldValue: '{"other":"{{title}}"}',
+    noteEditText: "{}",
   },
 ];
 
@@ -351,9 +373,10 @@ export const coveredTextReaderFiles: readonly string[] = [
   "src/family/template/rules.ts",
   "src/ingestion/erasure/rules.ts",
   "src/ingestion/prepare.ts",
+  "src/note-contract/header-text/renderings/rules.ts",
+  "src/note-contract/header-text/rules.ts",
   "src/note-surface-kit/memory-publish.ts",
-  "src/note-surface/obsidian-header-renderings.ts",
-  "src/note-surface/obsidian-header.ts",
+  "src/note/edit/rules.ts",
   "src/note/rules.ts",
   "src/relationship/archetypes/table/rules.ts",
   "src/relationship/archetypes/table/text/rules.ts",

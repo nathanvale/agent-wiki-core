@@ -1,18 +1,59 @@
-import { headerAliasLoopRefusal } from "../shared/values.ts";
+import type {
+  HeaderFieldWrite,
+  HeaderValue,
+} from "../../note-surface/rules.ts";
 import {
   headerRenderings,
   isBlockList,
   renderHeaderField,
-} from "./obsidian-header-renderings.ts";
-import type { HeaderRendering } from "./obsidian-header-renderings.ts";
-import type { HeaderFieldWrite } from "./rules.ts";
+} from "./renderings/rules.ts";
+import type { HeaderRendering } from "./renderings/rules.ts";
+
+const cyclicYamlAliasText = "cyclic YAML alias";
+
+type ValueWalkFrame = {
+  readonly node: object;
+  readonly children: readonly unknown[];
+  index: number;
+};
+
+function childValues(node: object): readonly unknown[] {
+  return Array.isArray(node) ? node : Object.values(node);
+}
+
+export function headerAliasLoopRefusal(value: unknown): string | null {
+  if (value === null || typeof value !== "object") return null;
+  const visiting = new Set<object>([value]);
+  const visited = new Set<object>();
+  const stack: ValueWalkFrame[] = [
+    { node: value, children: childValues(value), index: 0 },
+  ];
+  while (stack.length > 0) {
+    const frame = stack.at(-1);
+    if (frame === undefined) break;
+    if (frame.index >= frame.children.length) {
+      stack.pop();
+      visiting.delete(frame.node);
+      visited.add(frame.node);
+      continue;
+    }
+    const child = frame.children[frame.index];
+    frame.index += 1;
+    if (child === null || typeof child !== "object") continue;
+    if (visiting.has(child)) return cyclicYamlAliasText;
+    if (visited.has(child)) continue;
+    visiting.add(child);
+    stack.push({ node: child, children: childValues(child), index: 0 });
+  }
+  return null;
+}
 
 type TextLine = { readonly text: string; readonly eol: string };
 
 type HeaderLines = {
   readonly lines: readonly TextLine[];
   readonly closing: number;
-  readonly eol: string;
+  readonly eol: "\r\n" | "\n";
   readonly fields: Readonly<Record<string, unknown>>;
 };
 
@@ -37,6 +78,15 @@ type PlannedEdits = {
 
 type HeaderTextOutcome =
   | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly repair: string };
+
+type HeaderTextFieldsOutcome =
+  | {
+      readonly ok: true;
+      readonly fields: Readonly<Record<string, unknown>>;
+      readonly closingLine: number;
+      readonly eol: "\r\n" | "\n";
+    }
   | { readonly ok: false; readonly repair: string };
 
 function textLines(text: string): readonly TextLine[] {
@@ -108,6 +158,17 @@ function readHeaderLines(text: string): HeaderRead {
   return { ok: true, header: { lines, closing, eol, fields: parsed.fields } };
 }
 
+export function readHeaderTextFields(text: string): HeaderTextFieldsOutcome {
+  const read = readHeaderLines(text);
+  if (!read.ok) return read;
+  return {
+    ok: true,
+    fields: read.header.fields,
+    closingLine: read.header.closing,
+    eol: read.header.eol,
+  };
+}
+
 export function headerParseRefusal(text: string): string | null {
   const read = readHeaderLines(text);
   return read.ok ? null : read.repair;
@@ -170,7 +231,7 @@ function lineOfKey(header: HeaderLines, key: string): number | null {
 }
 
 const formsWritten =
-  "a plain or double-quoted value, a flow list or a two-space block list";
+  "a plain or double-quoted value, a boolean or number value, a flow list or a two-space block list";
 
 function spanRefusal(
   header: HeaderLines,
@@ -223,24 +284,41 @@ function insertionLine(
   );
 }
 
+type PlannedValueOutcome =
+  | { readonly ok: true; readonly value: HeaderValue }
+  | { readonly ok: false; readonly repair: string };
+
 function plannedValue(
   planned: Readonly<Record<string, unknown>>,
   field: string,
-): string | readonly string[] | null {
-  if (!Object.hasOwn(planned, field)) return null;
+): PlannedValueOutcome {
+  if (!Object.hasOwn(planned, field)) return { ok: true, value: null };
   const value = planned[field];
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
-    return value.map(String);
+  if (value === null) return { ok: true, value: null };
+  if (typeof value === "string" || typeof value === "boolean") {
+    return { ok: true, value };
   }
-  return null;
+  if (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    !Object.is(value, -0)
+  ) {
+    return { ok: true, value };
+  }
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+    return { ok: true, value: value.map(String) };
+  }
+  return {
+    ok: false,
+    repair: `Header field "${field}" has a value that cannot be serialized as YAML (${formsWritten}); nothing was written. Provide a string, boolean, finite number, string list, or null and run the command again.`,
+  };
 }
 
 function spanEditFor(
   header: HeaderLines,
   field: string,
   start: number,
-  target: string | readonly string[] | null,
+  target: HeaderValue,
 ): SpanEdit | null {
   const end = spanEnd(header.lines, start, header.closing);
   if (target === null) return { end, lines: [] };
@@ -264,7 +342,9 @@ function planEdits(
     const starts = spanStarts(header, field);
     const refusal = spanRefusal(header, field, starts, renderings);
     if (refusal !== null) return refusal;
-    const target = plannedValue(planned, field);
+    const targetOutcome = plannedValue(planned, field);
+    if (!targetOutcome.ok) return targetOutcome.repair;
+    const target = targetOutcome.value;
     const [start] = starts;
     if (start !== undefined) {
       const edit = spanEditFor(header, field, start, target);

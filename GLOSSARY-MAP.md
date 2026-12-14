@@ -3,17 +3,15 @@
 Each word has one owner. Find the glossary that owns the word you need, and
 use its word.
 
-This repository's [GLOSSARY.md](GLOSSARY.md) and the context glossaries listed below are the
-source of truth for the words they define. Where another glossary shows one of
-them, [GLOSSARY.md](GLOSSARY.md) is right.
+[GLOSSARY.md](GLOSSARY.md) and the context glossaries below own their terms; where another glossary overlaps, [GLOSSARY.md](GLOSSARY.md) wins.
 
 | Glossary | Owns | Where |
 | --- | --- | --- |
-| This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
-| Contacts | The contacts capability's words: contact base, contact sources, the contact rule, contact values, contact adapters, adapter prefixes, resolution and the contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
+| This repository | Wiki core, consumer wikis, wiki contents, families, note contract, and check reports | [GLOSSARY.md](GLOSSARY.md) |
+| Contacts | Contacts: contact base, sources, rule, values, adapters, prefixes, resolution and contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
 | Ingestion | The ingestion capability's words, such as connectors, batches and items, locator schemes, pushes, the store epoch and party keys | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
-| Item store | The item store's time, coverage, record resolution, unfiled and orphaned item, record mark, retraction, erasure, store layout, push receipt, item revision, and arrival words | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
-| Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
+| Item store | Item store time, coverage, record resolution, unfiled and orphaned items, record marks, retraction, erasure, layout, push receipts, item revisions and arrivals | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
+| Relationship | Relationship section, chapters, brief, through-line, claims, evidence, drafting, chapter plan, draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
 | Relationship archetypes | Archetypes and their composition, standing facts and the weekly log | [docs/relationship/archetypes/GLOSSARY.md](docs/relationship/archetypes/GLOSSARY.md) |
 | Relationship links | Wiki highest level, cross-note links, link references, released forms, the link guard, locked storage, withheld rows, unavailable placeholders and claim addresses | [docs/relationship/links/GLOSSARY.md](docs/relationship/links/GLOSSARY.md) |
 | Relationship capture | Capture, next-time notes, open rows, suggestions, owner kinds and weekly check-in | [docs/relationship/capture/GLOSSARY.md](docs/relationship/capture/GLOSSARY.md) |
@@ -73,6 +71,7 @@ These pairs are easy to cross:
 - **Generated block** is rebuilt mechanically (`The story so far`, `Coming up`). **Approved chapter** is drafted, audited, approved, and kept verbatim.
 - **View check** rebuilds a generated block from its `read` cursor (`view`, `view-differs`). **Seal check** verifies a block's hash (`seal`).
 - **Rescue** saves a hand edit via `brief refresh --rescue` (`owner-note`). **Capture** stores an explicit reflection via `reflection add`.
+- **Note edit** changes a filed note's header fields or unsealed lines. **Name change** moves its file and rewrites relative links.
 
 A consumer wiki pointing here stops defining these words itself.
 
@@ -83,6 +82,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Note check | `src/note/` | routes `note check`, `note create`, `note file`, `noteCheckFor`, `noteCreateFor`, `noteFileFor`, `DOMAIN_NOTES_*`, `DOMAIN_NOTE_CREATE_*`, `DOMAIN_NOTE_FILE_*` |
+| Note edit | `src/note/edit/` | `planNoteEdit`, `parseNoteEditChanges`, `parseNoteFingerprint`, `NoteEdit*`, `SectionLineEdit`, `NoteFingerprint` on `./notes` |
 | Consumer guard | `src/consumer-guard/` | `installFindings` |
 | Install finding | inside `src/consumer-guard/` | type `InstallFinding`, kind `nested-kernel` |
 | Wiki skill | `skills/wiki/` | skill name `wiki` |
@@ -96,7 +96,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check | inside `src/family/` | `checkNote`, `Finding` |
 | Variant | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
-| Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
+| Header fields | inside `src/shared/`, `src/note-contract/header-text/rules.ts` | `headerFields` on a note |
 | Public surface | `recorded-surface.json` |  |
 | Shipped content | `tests/shipped-content.test.ts` |  |
 | Example | `examples/` | route `family example`, `data.entry` |
