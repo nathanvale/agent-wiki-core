@@ -241,28 +241,59 @@ export function isFileBackedOption(option: SurfaceOptionRecord): boolean {
   );
 }
 
+type FileOptionFixtureReaders = {
+  readonly readJson: (relativePath: string) => Record<string, unknown>;
+  readonly listJsonFiles: (relativeDir: string) => readonly string[];
+};
+
+const defaultFixtureReaders: FileOptionFixtureReaders = {
+  readJson: readRepoJson,
+  listJsonFiles,
+};
+
+function isInvalidFixtureRejected(input: {
+  readonly invalidCheck: Extract<
+    FileOptionManifestEntry,
+    { readonly kind: "json" }
+  >["invalidCheck"];
+  readonly doc: Record<string, unknown>;
+  readonly validate: ReturnType<Ajv2020["compile"]>;
+}): boolean {
+  switch (input.invalidCheck) {
+    case "schema":
+      return !input.validate(input.doc);
+    case "note-edit-parser":
+      return !parseNoteEditChanges(input.doc).ok;
+    default: {
+      const unhandled: never = input.invalidCheck;
+      return unhandled;
+    }
+  }
+}
+
 function auditJsonOptionFixtures(input: {
   readonly key: string;
   readonly entry: Extract<FileOptionManifestEntry, { readonly kind: "json" }>;
   readonly compiledSchemas: Map<string, ReturnType<Ajv2020["compile"]>>;
+  readonly readers: FileOptionFixtureReaders;
 }): readonly string[] {
   const failures: string[] = [];
   let validate = input.compiledSchemas.get(input.entry.schemaFile);
   if (validate === undefined) {
     validate = new Ajv2020({ strict: true }).compile(
-      readRepoJson(input.entry.schemaFile),
+      input.readers.readJson(input.entry.schemaFile),
     );
     input.compiledSchemas.set(input.entry.schemaFile, validate);
   }
 
-  const validFiles = listJsonFiles(input.entry.validDir);
+  const validFiles = input.readers.listJsonFiles(input.entry.validDir);
   if (validFiles.length === 0) {
     failures.push(
       `${input.key}: no valid JSON fixtures in ${input.entry.validDir}`,
     );
   }
   for (const fileName of validFiles) {
-    const doc = readRepoJson(`${input.entry.validDir}/${fileName}`);
+    const doc = input.readers.readJson(`${input.entry.validDir}/${fileName}`);
     if (!validate(doc)) {
       failures.push(
         `${input.key}: valid fixture ${input.entry.validDir}/${fileName} failed ${input.entry.schemaFile}`,
@@ -270,18 +301,19 @@ function auditJsonOptionFixtures(input: {
     }
   }
 
-  const invalidFiles = listJsonFiles(input.entry.invalidDir);
+  const invalidFiles = input.readers.listJsonFiles(input.entry.invalidDir);
   if (invalidFiles.length === 0) {
     failures.push(
       `${input.key}: no invalid JSON fixtures in ${input.entry.invalidDir}`,
     );
   }
   for (const fileName of invalidFiles) {
-    const doc = readRepoJson(`${input.entry.invalidDir}/${fileName}`);
-    const rejected =
-      input.entry.invalidCheck === "schema"
-        ? !validate(doc)
-        : !parseNoteEditChanges(doc).ok;
+    const doc = input.readers.readJson(`${input.entry.invalidDir}/${fileName}`);
+    const rejected = isInvalidFixtureRejected({
+      invalidCheck: input.entry.invalidCheck,
+      doc,
+      validate,
+    });
     if (!rejected) {
       failures.push(
         `${input.key}: invalid fixture ${input.entry.invalidDir}/${fileName} was not rejected`,
@@ -294,11 +326,13 @@ function auditJsonOptionFixtures(input: {
 export function auditFileOptions(input: {
   readonly options: readonly SurfaceOptionRecord[];
   readonly manifest: Readonly<Record<string, FileOptionManifestEntry>>;
+  readonly readers?: FileOptionFixtureReaders;
 }): readonly string[] {
   const failures: string[] = [];
   const scanned = input.options.filter(isFileBackedOption);
   const scannedKeys = new Set<string>();
   const compiledSchemas = new Map<string, ReturnType<Ajv2020["compile"]>>();
+  const readers = input.readers ?? defaultFixtureReaders;
 
   for (const option of scanned) {
     const key = `${option.route}|${option.name}`;
@@ -314,10 +348,24 @@ export function auditFileOptions(input: {
       );
       continue;
     }
-    if (entry.kind === "json") {
-      failures.push(
-        ...auditJsonOptionFixtures({ key, entry, compiledSchemas }),
-      );
+    switch (entry.kind) {
+      case "json":
+        failures.push(
+          ...auditJsonOptionFixtures({
+            key,
+            entry,
+            compiledSchemas,
+            readers,
+          }),
+        );
+        break;
+      case "non-json":
+        break;
+      default: {
+        const unhandled: never = entry;
+        failures.push(`unexpected manifest kind: ${String(unhandled)}`);
+        break;
+      }
     }
   }
 

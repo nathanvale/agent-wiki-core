@@ -10,7 +10,10 @@ import {
   validWikiHelpGroups,
   verifyAgentStartEntries,
 } from "./support/cli-help-conformance.ts";
-import type { DeclaredCommandSignature } from "./support/cli-help-conformance.ts";
+import type {
+  DeclaredCommandSignature,
+  DeclaredOptionArity,
+} from "./support/cli-help-conformance.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readRecord } from "./support/json.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
@@ -168,16 +171,30 @@ describe("S3: wikiHelpFor trust-boundary validation and fallback", () => {
     });
   });
 
-  test("does not match synthetic routes containing a null byte against multi-word curated routes", () => {
-    const built = wikiHelpFor("custom-wiki", {
-      commands: [{ route: ["family\0list"] }],
-    });
-    expect(built.agentStart?.commands).toEqual([
-      {
-        command: "custom-wiki --discover-command <identity>",
-        summary: "Inspect one command's options and possible results.",
-      },
-    ]);
+  test("refuses malformed route tokens and unknown option keys with Repair", () => {
+    const malformedRoutes: readonly {
+      readonly name: string;
+      readonly route: readonly string[];
+    }[] = [
+      { name: "null byte token", route: ["family\0list"] },
+      { name: "whitespace-only token", route: [" "] },
+      { name: "newline token", route: ["family\nlist"] },
+      { name: "space inside token", route: ["family list"] },
+    ];
+    for (const item of malformedRoutes) {
+      expect(
+        () => wikiHelpFor("custom-wiki", { commands: [{ route: item.route }] }),
+        item.name,
+      ).toThrow(/Repair:/);
+    }
+
+    const withUnknownKey = {
+      commands: [{ route: ["family", "list"] }],
+      summaryText: "typo",
+    };
+    expect(() => {
+      Reflect.apply(wikiHelpFor, undefined, ["custom-wiki", withUnknownKey]);
+    }).toThrow(/unrecognized.*summaryText.*Repair:/s);
   });
 });
 
@@ -337,81 +354,90 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
     }
   });
 
-  test("planted negative controls fail agentStart verification for unmounted route, wrong CLI prefix, unknown option, and stray placeholder after equals option", () => {
+  test("planted negative controls verify option arity, unmounted route, wrong CLI prefix, unknown option, and flag operands", () => {
     const declaredCommands: readonly DeclaredCommandSignature[] = [
-      { route: ["family", "list"], options: new Set(["--wiki"]) },
-      { route: ["state", "report"], options: new Set() },
+      {
+        route: ["family", "list"],
+        options: new Map<string, DeclaredOptionArity>([
+          ["--wiki", "value"],
+          ["--unattended", "flag"],
+        ]),
+      },
+      {
+        route: ["state", "report"],
+        options: new Map<string, DeclaredOptionArity>(),
+      },
+    ];
+    const cases: readonly {
+      readonly command: string;
+      readonly expected: readonly string[];
+    }[] = [
+      {
+        command: "fixture-wiki chapter plan --wiki <root>",
+        expected: [
+          'unmounted route in "fixture-wiki chapter plan --wiki <root>"',
+        ],
+      },
+      {
+        command: "other-cli family list --wiki <root>",
+        expected: [
+          'wrong CLI prefix "other-cli" (expected "fixture-wiki") in "other-cli family list --wiki <root>"',
+        ],
+      },
+      {
+        command: "fixture-wiki family list --wiki <root> --bogus <x>",
+        expected: [
+          'undeclared option "--bogus" for route "family list" in "fixture-wiki family list --wiki <root> --bogus <x>"',
+          'unexpected token "<x>" for route "family list" in "fixture-wiki family list --wiki <root> --bogus <x>"',
+        ],
+      },
+      {
+        command: "fixture-wiki state report --wiki <root>",
+        expected: [
+          'undeclared option "--wiki" for route "state report" in "fixture-wiki state report --wiki <root>"',
+          'unexpected token "<root>" for route "state report" in "fixture-wiki state report --wiki <root>"',
+        ],
+      },
+      {
+        command: "fixture-wiki family list --wiki=<root> <stray>",
+        expected: [
+          'unexpected token "<stray>" for route "family list" in "fixture-wiki family list --wiki=<root> <stray>"',
+        ],
+      },
+      {
+        command: "fixture-wiki family list --wiki",
+        expected: [
+          'missing operand for option "--wiki" for route "family list" in "fixture-wiki family list --wiki"',
+        ],
+      },
+      {
+        command: "fixture-wiki family list --wiki <root> --unattended",
+        expected: [],
+      },
+      {
+        command: "fixture-wiki family list --unattended <stray>",
+        expected: [
+          'unexpected token "<stray>" for route "family list" in "fixture-wiki family list --unattended <stray>"',
+        ],
+      },
+      {
+        command: "fixture-wiki family list --unattended=true",
+        expected: [
+          'unexpected value for flag "--unattended" for route "family list" in "fixture-wiki family list --unattended=true"',
+        ],
+      },
     ];
 
-    expect(
-      verifyAgentStartEntries({
-        cli: "fixture-wiki",
-        agentStartCommands: [
-          {
-            command: "fixture-wiki chapter plan --wiki <root>",
-            summary: "Plan.",
-          },
-        ],
-        declaredCommands,
-      }),
-    ).toEqual(['unmounted route in "fixture-wiki chapter plan --wiki <root>"']);
-
-    expect(
-      verifyAgentStartEntries({
-        cli: "fixture-wiki",
-        agentStartCommands: [
-          { command: "other-cli family list --wiki <root>", summary: "List." },
-        ],
-        declaredCommands,
-      }),
-    ).toEqual([
-      'wrong CLI prefix "other-cli" (expected "fixture-wiki") in "other-cli family list --wiki <root>"',
-    ]);
-
-    expect(
-      verifyAgentStartEntries({
-        cli: "fixture-wiki",
-        agentStartCommands: [
-          {
-            command: "fixture-wiki family list --wiki <root> --bogus <x>",
-            summary: "List.",
-          },
-        ],
-        declaredCommands,
-      }),
-    ).toEqual([
-      'undeclared option "--bogus" for route "family list" in "fixture-wiki family list --wiki <root> --bogus <x>"',
-    ]);
-
-    expect(
-      verifyAgentStartEntries({
-        cli: "fixture-wiki",
-        agentStartCommands: [
-          {
-            command: "fixture-wiki state report --wiki <root>",
-            summary: "State.",
-          },
-        ],
-        declaredCommands,
-      }),
-    ).toEqual([
-      'undeclared option "--wiki" for route "state report" in "fixture-wiki state report --wiki <root>"',
-    ]);
-
-    expect(
-      verifyAgentStartEntries({
-        cli: "fixture-wiki",
-        agentStartCommands: [
-          {
-            command: "fixture-wiki family list --wiki=<root> <stray>",
-            summary: "List.",
-          },
-        ],
-        declaredCommands,
-      }),
-    ).toEqual([
-      'unexpected token "<stray>" for route "family list" in "fixture-wiki family list --wiki=<root> <stray>"',
-    ]);
+    for (const item of cases) {
+      expect(
+        verifyAgentStartEntries({
+          cli: "fixture-wiki",
+          agentStartCommands: [{ command: item.command, summary: "Summary." }],
+          declaredCommands,
+        }),
+        item.command,
+      ).toEqual(item.expected);
+    }
   });
 
   test("route-prefix scoped help exits 0 and lists only its matching subcommands", () => {

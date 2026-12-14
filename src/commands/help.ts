@@ -1,4 +1,5 @@
 import type { CommandDeclaration, ContractHelpInput } from "agent-cli-kernel";
+import { z } from "zod";
 
 export type WikiHelpOptions = {
   readonly commands: readonly Pick<CommandDeclaration, "route">[];
@@ -15,6 +16,13 @@ type AgentStartCandidate = {
   readonly route: readonly string[];
   readonly invocation: string;
   readonly summary: string;
+};
+
+type ParsedWikiHelpInput = {
+  readonly cli: string;
+  readonly mountedRoutes: ReadonlySet<string>;
+  readonly summary: string;
+  readonly note: string;
 };
 
 const maxHelpSummaryLength = 240;
@@ -88,120 +96,179 @@ function routeKeyOf(route: readonly string[]): string {
   return JSON.stringify(route);
 }
 
-function validateHelpCli(rawCli: unknown): string {
-  if (typeof rawCli !== "string") {
-    throw new Error(
+const helpCliSchema = z
+  .string({
+    error:
       "Invalid wiki help cli: cli must be a string. Repair: pass the non-empty CLI command name as the first argument to wikiHelpFor.",
-    );
-  }
-  if (rawCli.length === 0 || rawCli !== rawCli.trim()) {
-    throw new Error(
-      "Invalid wiki help cli: cli must be trimmed and non-empty. Repair: pass the CLI command name with no leading or trailing whitespace.",
-    );
-  }
-  if (whitespacePattern.test(rawCli)) {
-    throw new Error(
-      "Invalid wiki help cli: cli cannot contain whitespace. Repair: pass a single command token without spaces as cli.",
-    );
-  }
-  if (unsafeHelpCharacters.test(rawCli)) {
-    throw new Error(
-      "Invalid wiki help cli: cli cannot contain control or format characters. Repair: remove control or format characters from cli.",
-    );
-  }
-  return rawCli;
-}
-
-function validateOptionalHelpText(input: {
-  readonly value: unknown;
-  readonly fieldName: "summary" | "note";
-  readonly maxLength: number;
-  readonly fallback: string;
-}): string {
-  if (input.value === undefined) return input.fallback;
-  if (typeof input.value !== "string") {
-    throw new Error(
-      `Invalid wiki help ${input.fieldName}: ${input.fieldName} must be a string or undefined. Repair: pass a trimmed string of at most ${String(input.maxLength)} characters for ${input.fieldName}, or omit it.`,
-    );
-  }
-  if (input.value.length === 0 || input.value !== input.value.trim()) {
-    throw new Error(
-      `Invalid wiki help ${input.fieldName}: ${input.fieldName} must be trimmed and non-empty. Repair: pass a non-empty trimmed string for ${input.fieldName}, or omit it.`,
-    );
-  }
-  if (input.value.length > input.maxLength) {
-    throw new Error(
-      `Invalid wiki help ${input.fieldName}: ${input.fieldName} must be at most ${String(input.maxLength)} characters. Repair: shorten ${input.fieldName} to at most ${String(input.maxLength)} characters.`,
-    );
-  }
-  if (unsafeHelpCharacters.test(input.value)) {
-    throw new Error(
-      `Invalid wiki help ${input.fieldName}: ${input.fieldName} cannot contain control or format characters. Repair: remove control or format characters from ${input.fieldName}.`,
-    );
-  }
-  return input.value;
-}
-
-function readOwnField(record: object, key: string): unknown {
-  return Object.hasOwn(record, key) ? Reflect.get(record, key) : undefined;
-}
-
-function readOptionsFields(rawOptions: unknown): {
-  readonly commands: unknown;
-  readonly summary: unknown;
-  readonly note: unknown;
-} {
-  if (
-    typeof rawOptions !== "object" ||
-    rawOptions === null ||
-    Array.isArray(rawOptions)
-  ) {
-    throw new Error(
-      "Invalid wiki help options: options must be an object with a non-empty commands list. Repair: pass { commands } to wikiHelpFor.",
-    );
-  }
-  return {
-    commands: readOwnField(rawOptions, "commands"),
-    summary: readOwnField(rawOptions, "summary"),
-    note: readOwnField(rawOptions, "note"),
-  };
-}
-
-function readCommandRoute(entry: unknown, index: number): readonly string[] {
-  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-    throw new Error(
-      `Invalid wiki help options: commands[${String(index)}] must be a command declaration with a route array. Repair: pass declared command objects in options.commands.`,
-    );
-  }
-  const rawRoute = readOwnField(entry, "route");
-  if (!Array.isArray(rawRoute) || rawRoute.length === 0) {
-    throw new Error(
-      `Invalid wiki help options: commands[${String(index)}].route must be a non-empty array of strings. Repair: pass valid command declarations in options.commands.`,
-    );
-  }
-  const words: string[] = [];
-  for (const word of rawRoute) {
-    if (typeof word !== "string" || word.length === 0) {
-      throw new Error(
-        `Invalid wiki help options: commands[${String(index)}].route must be a non-empty array of strings. Repair: pass valid command declarations in options.commands.`,
-      );
+  })
+  .superRefine((value, ctx) => {
+    if (value.length === 0 || value !== value.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help cli: cli must be trimmed and non-empty. Repair: pass the CLI command name with no leading or trailing whitespace.",
+      });
+      return;
     }
-    words.push(word);
-  }
-  return words;
+    if (whitespacePattern.test(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help cli: cli cannot contain whitespace. Repair: pass a single command token without spaces as cli.",
+      });
+      return;
+    }
+    if (unsafeHelpCharacters.test(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help cli: cli cannot contain control or format characters. Repair: remove control or format characters from cli.",
+      });
+    }
+  });
+
+function optionalHelpTextSchema(
+  fieldName: "summary" | "note",
+  maxLength: number,
+): z.ZodOptional<z.ZodString> {
+  return z
+    .string({
+      error: `Invalid wiki help ${fieldName}: ${fieldName} must be a string or undefined. Repair: pass a trimmed string of at most ${String(maxLength)} characters for ${fieldName}, or omit it.`,
+    })
+    .superRefine((value, ctx) => {
+      if (value.length === 0 || value !== value.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid wiki help ${fieldName}: ${fieldName} must be trimmed and non-empty. Repair: pass a non-empty trimmed string for ${fieldName}, or omit it.`,
+        });
+        return;
+      }
+      if (value.length > maxLength) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid wiki help ${fieldName}: ${fieldName} must be at most ${String(maxLength)} characters. Repair: shorten ${fieldName} to at most ${String(maxLength)} characters.`,
+        });
+        return;
+      }
+      if (unsafeHelpCharacters.test(value)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid wiki help ${fieldName}: ${fieldName} cannot contain control or format characters. Repair: remove control or format characters from ${fieldName}.`,
+        });
+      }
+    })
+    .optional();
 }
 
-function readMountedRouteKeys(rawCommands: unknown): ReadonlySet<string> {
-  if (!Array.isArray(rawCommands) || rawCommands.length === 0) {
-    throw new Error(
-      "Invalid wiki help options: commands must be a non-empty array of command declarations. Repair: pass the mounted commands array as options.commands.",
-    );
+const routeTokenSchema = z
+  .string({
+    error:
+      "Invalid wiki help options: route must be a non-empty array of trimmed non-empty strings. Repair: pass valid command declarations in options.commands.",
+  })
+  .superRefine((value, ctx) => {
+    if (value.length === 0 || value !== value.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help options: route token must be trimmed and non-empty. Repair: pass trimmed non-empty route words in options.commands.",
+      });
+      return;
+    }
+    if (unsafeHelpCharacters.test(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help options: route token cannot contain control or format characters. Repair: remove control or format characters from route words in options.commands.",
+      });
+      return;
+    }
+    if (whitespacePattern.test(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Invalid wiki help options: route token cannot contain whitespace. Repair: split multi-word routes into separate trimmed tokens in options.commands.",
+      });
+    }
+  });
+
+const helpCommandDeclarationSchema = z.object(
+  {
+    route: z
+      .array(routeTokenSchema, {
+        error:
+          "Invalid wiki help options: route must be a non-empty array of strings. Repair: pass valid command declarations in options.commands.",
+      })
+      .min(1, {
+        error:
+          "Invalid wiki help options: route must be a non-empty array of strings. Repair: pass valid command declarations in options.commands.",
+      }),
+  },
+  {
+    error:
+      "Invalid wiki help options: each entry in commands must be a command declaration with a route array. Repair: pass declared command objects in options.commands.",
+  },
+);
+
+const wikiHelpOptionsSchema = z.strictObject(
+  {
+    commands: z
+      .array(helpCommandDeclarationSchema, {
+        error:
+          "Invalid wiki help options: commands must be a non-empty array of command declarations. Repair: pass the mounted commands array as options.commands.",
+      })
+      .min(1, {
+        error:
+          "Invalid wiki help options: commands must be a non-empty array of command declarations. Repair: pass the mounted commands array as options.commands.",
+      }),
+    summary: optionalHelpTextSchema("summary", maxHelpSummaryLength),
+    note: optionalHelpTextSchema("note", maxAgentStartNoteLength),
+  },
+  {
+    error:
+      "Invalid wiki help options: options must be an object with a non-empty commands list. Repair: pass { commands } to wikiHelpFor.",
+  },
+);
+
+const wikiHelpInputSchema = z.object({
+  cli: helpCliSchema,
+  options: wikiHelpOptionsSchema,
+});
+
+function formatHelpParseError(issues: readonly z.core.$ZodIssue[]): string {
+  const first = issues[0];
+  if (first === undefined) {
+    return "Invalid wiki help options: unable to parse arguments. Repair: pass valid cli and { commands, summary?, note? } arguments to wikiHelpFor.";
   }
-  const routeKeys = new Set<string>();
-  for (let index = 0; index < rawCommands.length; index++) {
-    routeKeys.add(routeKeyOf(readCommandRoute(rawCommands[index], index)));
+  if (first.code === "unrecognized_keys") {
+    return `Invalid wiki help options: unrecognized option key(s): ${first.keys.join(", ")}. Repair: pass only commands, summary, and note in wikiHelpFor options.`;
   }
-  return routeKeys;
+  if (first.message.includes("Repair:")) {
+    return first.message;
+  }
+  const location = first.path.length > 0 ? `${first.path.join(".")}: ` : "";
+  return `Invalid wiki help options: ${location}${first.message}. Repair: pass valid cli and { commands, summary?, note? } arguments to wikiHelpFor.`;
+}
+
+function parseWikiHelpInput(
+  rawCli: unknown,
+  rawOptions: unknown,
+): ParsedWikiHelpInput {
+  const parsed = wikiHelpInputSchema.safeParse({
+    cli: rawCli,
+    options: rawOptions,
+  });
+  if (!parsed.success) {
+    throw new Error(formatHelpParseError(parsed.error.issues));
+  }
+  const { cli, options } = parsed.data;
+  return {
+    cli,
+    mountedRoutes: new Set(
+      options.commands.map((entry) => routeKeyOf(entry.route)),
+    ),
+    summary: options.summary ?? defaultHelpSummary,
+    note: options.note ?? defaultAgentStartNote,
+  };
 }
 
 function buildAgentStartEntry(input: {
@@ -227,44 +294,32 @@ export function wikiHelpFor(
   cli: string,
   options: WikiHelpOptions,
 ): ContractHelpInput {
-  const validatedCli = validateHelpCli(cli);
-  const fields = readOptionsFields(options);
-  const mountedRoutes = readMountedRouteKeys(fields.commands);
-  const summary = validateOptionalHelpText({
-    value: fields.summary,
-    fieldName: "summary",
-    maxLength: maxHelpSummaryLength,
-    fallback: defaultHelpSummary,
-  });
-  const note = validateOptionalHelpText({
-    value: fields.note,
-    fieldName: "note",
-    maxLength: maxAgentStartNoteLength,
-    fallback: defaultAgentStartNote,
-  });
+  const parsed = parseWikiHelpInput(cli, options);
 
   const [firstMatched, ...restMatched] = curatedAgentStartCandidates
-    .filter((candidate) => mountedRoutes.has(routeKeyOf(candidate.route)))
+    .filter((candidate) =>
+      parsed.mountedRoutes.has(routeKeyOf(candidate.route)),
+    )
     .slice(0, maxAgentStartEntries);
 
   const commands: readonly [AgentStartEntry, ...AgentStartEntry[]] =
     firstMatched === undefined
       ? [
           buildAgentStartEntry({
-            cli: validatedCli,
+            cli: parsed.cli,
             invocation: fallbackAgentStartInvocation,
             summary: fallbackAgentStartSummary,
           }),
         ]
       : [
           buildAgentStartEntry({
-            cli: validatedCli,
+            cli: parsed.cli,
             invocation: firstMatched.invocation,
             summary: firstMatched.summary,
           }),
           ...restMatched.map((candidate) =>
             buildAgentStartEntry({
-              cli: validatedCli,
+              cli: parsed.cli,
               invocation: candidate.invocation,
               summary: candidate.summary,
             }),
@@ -272,9 +327,9 @@ export function wikiHelpFor(
         ];
 
   return {
-    summary,
+    summary: parsed.summary,
     agentStart: {
-      note,
+      note: parsed.note,
       commands,
     },
   };

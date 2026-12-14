@@ -18,22 +18,24 @@ type AgentStartEntry = {
   readonly summary: string;
 };
 
+export type DeclaredOptionArity = "flag" | "value";
+
 export type DeclaredCommandSignature = {
   readonly route: readonly string[];
-  readonly options: ReadonlySet<string>;
+  readonly options: ReadonlyMap<string, DeclaredOptionArity>;
 };
 
-const wikiHelpGroupValues: readonly WikiHelpGroup[] = [
-  "Notes",
-  "Families",
-  "Ingestion",
-  "Relationships",
-  "Rhythms",
-  "State",
-];
+const wikiHelpGroupLookup = {
+  Notes: true,
+  Families: true,
+  Ingestion: true,
+  Relationships: true,
+  Rhythms: true,
+  State: true,
+} as const satisfies Record<WikiHelpGroup, true>;
 
 export const validWikiHelpGroups: ReadonlySet<string> = new Set<string>(
-  wikiHelpGroupValues,
+  Object.keys(wikiHelpGroupLookup),
 );
 
 export const expectedWikiCoreGroups: Readonly<Record<string, WikiHelpGroup>> = {
@@ -148,17 +150,24 @@ export function readDeclaredCommands(
       input["options"],
       `${label}.commands[${String(index)}].input.options`,
     );
-    const options = new Set<string>(
-      rawOptions.map((option, optIndex) =>
-        readString(
-          readRecord(
-            option,
-            `${label}.commands[${String(index)}].input.options[${String(optIndex)}]`,
-          )["name"],
-          "option.name",
-        ),
-      ),
-    );
+    const options = new Map<string, DeclaredOptionArity>();
+    for (const [optIndex, option] of rawOptions.entries()) {
+      const optionLabel = `${label}.commands[${String(index)}].input.options[${String(optIndex)}]`;
+      const optionRecord = readRecord(option, optionLabel);
+      const optionName = readString(
+        optionRecord["name"],
+        `${optionLabel}.name`,
+      );
+      const rawValue = optionRecord["value"];
+      let arity: DeclaredOptionArity;
+      if (rawValue === null) {
+        arity = "flag";
+      } else {
+        readRecord(rawValue, `${optionLabel}.value`);
+        arity = "value";
+      }
+      options.set(optionName, arity);
+    }
     return {
       route: readStringArray(
         cmd["route"],
@@ -215,6 +224,105 @@ function verifyBuiltinInvocation(input: {
   return [];
 }
 
+type OptionTokenState =
+  | { readonly expect: "option" }
+  | { readonly expect: "value"; readonly option: string };
+
+function applyDeclaredOption(input: {
+  readonly optionName: string;
+  readonly inlineValue: string | undefined;
+  readonly arity: DeclaredOptionArity;
+  readonly routeName: string;
+  readonly commandText: string;
+  readonly failures: string[];
+}): OptionTokenState {
+  switch (input.arity) {
+    case "value":
+      if (input.inlineValue !== undefined) {
+        if (input.inlineValue.length === 0) {
+          input.failures.push(
+            `missing operand for option "${input.optionName}" for route "${input.routeName}" in "${input.commandText}"`,
+          );
+        }
+        return { expect: "option" };
+      }
+      return { expect: "value", option: input.optionName };
+    case "flag":
+      if (input.inlineValue !== undefined) {
+        input.failures.push(
+          `unexpected value for flag "${input.optionName}" for route "${input.routeName}" in "${input.commandText}"`,
+        );
+      }
+      return { expect: "option" };
+    default: {
+      const unhandled: never = input.arity;
+      return unhandled;
+    }
+  }
+}
+
+function consumeNonOptionToken(input: {
+  readonly state: OptionTokenState;
+  readonly token: string;
+  readonly routeName: string;
+  readonly commandText: string;
+  readonly failures: string[];
+}): OptionTokenState {
+  switch (input.state.expect) {
+    case "value":
+      if (!isPlaceholderToken(input.token)) {
+        input.failures.push(
+          `missing operand for option "${input.state.option}" for route "${input.routeName}" in "${input.commandText}"`,
+        );
+      }
+      return { expect: "option" };
+    case "option":
+      input.failures.push(
+        `unexpected token "${input.token}" for route "${input.routeName}" in "${input.commandText}"`,
+      );
+      return { expect: "option" };
+    default: {
+      const unhandled: never = input.state;
+      return unhandled;
+    }
+  }
+}
+
+function consumeOptionToken(input: {
+  readonly state: OptionTokenState;
+  readonly token: string;
+  readonly matched: DeclaredCommandSignature;
+  readonly routeName: string;
+  readonly commandText: string;
+  readonly failures: string[];
+}): OptionTokenState {
+  if (input.state.expect === "value") {
+    input.failures.push(
+      `missing operand for option "${input.state.option}" for route "${input.routeName}" in "${input.commandText}"`,
+    );
+  }
+  const equalsIndex = input.token.indexOf("=");
+  const optionName =
+    equalsIndex === -1 ? input.token : input.token.slice(0, equalsIndex);
+  const inlineValue =
+    equalsIndex === -1 ? undefined : input.token.slice(equalsIndex + 1);
+  const arity = input.matched.options.get(optionName);
+  if (arity === undefined) {
+    input.failures.push(
+      `undeclared option "${optionName}" for route "${input.routeName}" in "${input.commandText}"`,
+    );
+    return { expect: "option" };
+  }
+  return applyDeclaredOption({
+    optionName,
+    inlineValue,
+    arity,
+    routeName: input.routeName,
+    commandText: input.commandText,
+    failures: input.failures,
+  });
+}
+
 function verifyOptionTokens(input: {
   readonly optionTokens: readonly string[];
   readonly matched: DeclaredCommandSignature;
@@ -222,23 +330,29 @@ function verifyOptionTokens(input: {
 }): readonly string[] {
   const failures: string[] = [];
   const routeName = input.matched.route.join(" ");
-  let sawOption = false;
+  let state: OptionTokenState = { expect: "option" };
   for (const token of input.optionTokens) {
-    if (token.startsWith("--")) {
-      const optionName = token.split("=", 1)[0] ?? token;
-      if (!input.matched.options.has(optionName)) {
-        failures.push(
-          `undeclared option "${optionName}" for route "${routeName}" in "${input.commandText}"`,
-        );
-      }
-      sawOption = !token.includes("=");
-    } else if (isPlaceholderToken(token) && sawOption) {
-      sawOption = false;
-    } else {
-      failures.push(
-        `unexpected token "${token}" for route "${routeName}" in "${input.commandText}"`,
-      );
-    }
+    state = token.startsWith("--")
+      ? consumeOptionToken({
+          state,
+          token,
+          matched: input.matched,
+          routeName,
+          commandText: input.commandText,
+          failures,
+        })
+      : consumeNonOptionToken({
+          state,
+          token,
+          routeName,
+          commandText: input.commandText,
+          failures,
+        });
+  }
+  if (state.expect === "value") {
+    failures.push(
+      `missing operand for option "${state.option}" for route "${routeName}" in "${input.commandText}"`,
+    );
   }
   return failures;
 }
@@ -318,19 +432,23 @@ function auditExcludedRoutes(
 function auditLiveWikiEntry(
   entry: HelpCommandSummary,
   expectedGroups: Readonly<Record<string, WikiHelpGroup>>,
-): string | null {
+): readonly string[] {
   const route = entry.route.join(" ");
   const expectedGroup = expectedGroups[route];
   if (expectedGroup === undefined) {
-    return `unexpected live wikiCoreFor route "${route}" (group: ${entry.group ?? "missing"})`;
+    return [
+      `unexpected live wikiCoreFor route "${route}" (group: ${entry.group ?? "missing"})`,
+    ];
   }
   if (entry.group === undefined || !validWikiHelpGroups.has(entry.group)) {
-    return `${route}: invalid or missing live group "${entry.group ?? "missing"}"`;
+    return [
+      `${route}: invalid or missing live group "${entry.group ?? "missing"}"`,
+    ];
   }
   if (entry.group !== expectedGroup) {
-    return `${route}: expected ${expectedGroup}, got ${entry.group}`;
+    return [`${route}: expected ${expectedGroup}, got ${entry.group}`];
   }
-  return null;
+  return [];
 }
 
 export function auditWikiHelpGroups(input: {
@@ -358,8 +476,7 @@ export function auditWikiHelpGroups(input: {
   const seenLiveRoutes = new Set<string>();
   for (const entry of liveWikiCommands) {
     seenLiveRoutes.add(entry.route.join(" "));
-    const mismatch = auditLiveWikiEntry(entry, input.expectedGroups);
-    if (mismatch !== null) failures.push(mismatch);
+    failures.push(...auditLiveWikiEntry(entry, input.expectedGroups));
   }
 
   for (const expectedRoute of expectedRoutes) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   batchJsonSchemaFile,
@@ -23,6 +23,7 @@ import {
   auditReferenceJsonBlocks,
   auditWorkedExampleNotes,
 } from "./support/cli-docs-examples.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { root } from "./support/wiki.ts";
 
 describe("S4: route-to-skill completeness, file-option manifest, schema drift, and Markdown example checks", () => {
@@ -171,5 +172,68 @@ describe("S4: route-to-skill completeness, file-option manifest, schema drift, a
       "notes-and-families.md|## Worked example",
     );
     expect(filenameFailures[0]).toContain("name-mismatch");
+  });
+
+  test("catches malformed JSON in tilde and 4-backtick fences, unclosed EOF fences, and wiki path traversal", async () => {
+    const referenceFiles = readAllReferenceFiles();
+    const editBlockPattern = /```json\n\{\n\s+"headerWrites":[\s\S]*?\n\}\n```/;
+    const tildeBroken = {
+      ...referenceFiles,
+      "notes-and-families.md": (
+        referenceFiles["notes-and-families.md"] ?? ""
+      ).replace(editBlockPattern, '~~~json\n{"headerWrites": BROKEN}\n~~~'),
+    };
+    const tildeFailures = auditReferenceJsonBlocks(tildeBroken);
+    expect(tildeFailures.length).toBe(1);
+    expect(tildeFailures[0]).toContain(
+      "notes-and-families.md|## Editing an existing note",
+    );
+    expect(tildeFailures[0]).not.toContain("missing expected JSON block");
+
+    const fourTickBroken = {
+      ...referenceFiles,
+      "notes-and-families.md": (
+        referenceFiles["notes-and-families.md"] ?? ""
+      ).replace(editBlockPattern, '````json\n{"headerWrites": BROKEN}\n````'),
+    };
+    const fourTickFailures = auditReferenceJsonBlocks(fourTickBroken);
+    expect(fourTickFailures.length).toBe(1);
+    expect(fourTickFailures[0]).toContain(
+      "notes-and-families.md|## Editing an existing note",
+    );
+    expect(fourTickFailures[0]).not.toContain("missing expected JSON block");
+
+    const unclosedFenceFiles = {
+      ...referenceFiles,
+      "privacy-and-repair.md": `${referenceFiles["privacy-and-repair.md"] ?? ""}\n## Trailing\n\n\`\`\`json\n{"unclosed": true\n`,
+    };
+    const unclosedFailures = auditReferenceJsonBlocks(unclosedFenceFiles);
+    expect(unclosedFailures.some((item) => item.includes("unclosed"))).toBe(
+      true,
+    );
+
+    const notesAndFamilies = readFileSync(
+      join(root, "skills", "wiki", "references", "notes-and-families.md"),
+      "utf8",
+    );
+    const traversalMarkdown = notesAndFamilies.replace(
+      "`wiki/projects/garden-shed.md`",
+      "`wiki/../../escape.md`",
+    );
+    const escapeParent = testFolder("docs-escape-");
+    let createdCount = 0;
+    const traversalFailures = await auditWorkedExampleNotes({
+      file: "notes-and-families.md",
+      markdown: traversalMarkdown,
+      createWikiDir: () => {
+        createdCount += 1;
+        const dir = join(escapeParent, `sandbox-${String(createdCount)}`);
+        mkdirSync(dir, { recursive: true });
+        return dir;
+      },
+    });
+    expect(traversalFailures.length).toBe(1);
+    expect(traversalFailures[0]).toContain("Repair:");
+    expect(existsSync(join(escapeParent, "escape.md"))).toBe(false);
   });
 });
