@@ -7,6 +7,7 @@ import {
   disallowedSectionHeadings,
   disallowedSectionLines,
   expectedBomCrlfResult,
+  expectedSequentialSectionChanges,
   expectedSequentialSectionNote,
   hiddenAndDuplicateLineNote,
   markedBlockDeclaredHeadingNote,
@@ -19,8 +20,12 @@ import {
   planSectionEdit,
   removeBlankCollapseNote,
   sectionPersonNote,
+  sequentialSectionEdits,
   unclosedHtmlCommentDeclaredNote,
   unclosedHtmlCommentFreeformNote,
+  unpairedBeginAtEofNote,
+  unpairedBeginHeadingNote,
+  unpairedEndMarkerNote,
 } from "./support/note-edit-fixtures.ts";
 
 describe("S2: single-line section edits, guards, and byte fidelity", () => {
@@ -31,26 +36,7 @@ describe("S2: single-line section edits, guards, and byte fidelity", () => {
       archetypeTableText: noteEditArchetypeTableText,
       commandOwnedSections: ["Relationship"],
       headerWrites: [{ name: "serves", value: "Community" }],
-      sectionLineEdits: [
-        {
-          kind: "append",
-          section: "Sessions",
-          line: "- 2026-12-10: Reviewed tools.",
-          createIfMissing: true,
-        },
-        {
-          kind: "append",
-          section: "Sessions",
-          line: "- 2026-12-14: Planned spring order.",
-        },
-        {
-          kind: "replace",
-          section: "Sessions",
-          matchLine: "- 2026-12-10: Reviewed tools.",
-          nextLine: "- 2026-12-10: Reviewed shed tools.",
-        },
-        { kind: "remove", section: "Links", matchLine: "- [[Shed]]" },
-      ],
+      sectionLineEdits: sequentialSectionEdits,
     });
     expect(outcome.kind).toBe("ready");
     if (outcome.kind !== "ready") return;
@@ -58,27 +44,9 @@ describe("S2: single-line section edits, guards, and byte fidelity", () => {
     expect<string>(outcome.afterFingerprint).toBe(
       noteEditSha256Hex(noteEditUtf8(expectedSequentialSectionNote)),
     );
-    expect<readonly unknown[]>(outcome.sectionChanges).toEqual([
-      {
-        kind: "append",
-        section: "Sessions",
-        line: "- 2026-12-10: Reviewed tools.",
-        createdSection: true,
-      },
-      {
-        kind: "append",
-        section: "Sessions",
-        line: "- 2026-12-14: Planned spring order.",
-        createdSection: false,
-      },
-      {
-        kind: "replace",
-        section: "Sessions",
-        beforeLine: "- 2026-12-10: Reviewed tools.",
-        afterLine: "- 2026-12-10: Reviewed shed tools.",
-      },
-      { kind: "remove", section: "Links", removedLine: "- [[Shed]]" },
-    ]);
+    expect<readonly unknown[]>(outcome.sectionChanges).toEqual(
+      expectedSequentialSectionChanges,
+    );
   });
 
   test("appends after last non-blank owner line before ### subsection or marked block", () => {
@@ -244,51 +212,25 @@ describe("S2: single-line section edits, guards, and byte fidelity", () => {
   });
 
   test("refuses editing a ## heading inside a marked block and never inserts a created section inside a marked block", () => {
-    const sealedBytes = [
-      startMarker("K"),
-      "## Notes",
-      "",
-      "- gen",
-      endMarker("K"),
-    ].join("\n");
+    const sealedBytes = `${startMarker("K")}\n## Notes\n\n- gen\n${endMarker("K")}`;
     expect(markedBlockHeadingNote).toContain(sealedBytes);
 
-    const appendInside = planSectionEdit({
-      notePath: "wiki/freeform/marked-heading.md",
-      noteText: markedBlockHeadingNote,
-      sectionLineEdits: [{ kind: "append", section: "Notes", line: "- new" }],
-    });
-    expect(appendInside.kind).toBe("refused");
-    if (appendInside.kind === "refused") {
-      expect(appendInside.reason).toBe("section-marked-block");
-      expect(appendInside.message).toContain("Repair:");
+    for (const createIfMissing of [false, true]) {
+      const outcome = planSectionEdit({
+        notePath: "wiki/freeform/marked-heading.md",
+        noteText: markedBlockHeadingNote,
+        sectionLineEdits: [
+          { kind: "append", section: "Notes", line: "- new", createIfMissing },
+        ],
+      });
+      expect(outcome.kind).toBe("refused");
+      if (outcome.kind === "refused") {
+        expect(outcome.reason).toBe("section-marked-block");
+        expect(outcome.message).toContain("Repair:");
+      }
     }
 
-    const createInside = planSectionEdit({
-      notePath: "wiki/freeform/marked-heading.md",
-      noteText: markedBlockHeadingNote,
-      sectionLineEdits: [
-        {
-          kind: "append",
-          section: "Notes",
-          line: "- new",
-          createIfMissing: true,
-        },
-      ],
-    });
-    expect(createInside.kind).toBe("refused");
-    if (createInside.kind === "refused") {
-      expect(createInside.reason).toBe("section-marked-block");
-      expect(createInside.message).toContain("Repair:");
-    }
-
-    const sealedDeclaredBytes = [
-      startMarker("K"),
-      "## Links",
-      "",
-      "- gen",
-      endMarker("K"),
-    ].join("\n");
+    const sealedDeclaredBytes = `${startMarker("K")}\n## Links\n\n- gen\n${endMarker("K")}`;
     const createdOutside = planSectionEdit({
       notePath: "wiki/people/ada-mercer.md",
       noteText: markedBlockDeclaredHeadingNote,
@@ -306,6 +248,72 @@ describe("S2: single-line section edits, guards, and byte fidelity", () => {
       expect(createdOutside.afterText).toContain(sealedDeclaredBytes);
       expect(createdOutside.afterText).toContain(
         `${endMarker("K")}\n\n## Sessions\n\n- new\n`,
+      );
+    }
+  });
+
+  test("refuses createIfMissing at EOF when the note ends inside an unpaired BEGIN block marker", () => {
+    const outcome = planSectionEdit({
+      notePath: "wiki/freeform/unpaired-begin-eof.md",
+      noteText: unpairedBeginAtEofNote,
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Notes",
+          line: "- new",
+          createIfMissing: true,
+        },
+      ],
+    });
+    expect(outcome.kind).toBe("refused");
+    if (outcome.kind === "refused") {
+      expect(outcome.reason).toBe("section-marked-block");
+      expect(outcome.message).toContain('BEGIN block marker for "K"');
+      expect(outcome.message).toContain(
+        "Repair: restore or remove the unmatched BEGIN/END block marker",
+      );
+    }
+  });
+
+  test("refuses section edits on a ## heading inside an unpaired BEGIN block marker", () => {
+    const edits = [
+      {
+        kind: "append",
+        section: "Notes",
+        line: "- new",
+        createIfMissing: false,
+      },
+      { kind: "remove", section: "Notes", matchLine: "- gen" },
+    ] as const;
+    for (const edit of edits) {
+      const outcome = planSectionEdit({
+        notePath: "wiki/freeform/unpaired-begin-heading.md",
+        noteText: unpairedBeginHeadingNote,
+        sectionLineEdits: [edit],
+      });
+      expect(outcome.kind).toBe("refused");
+      if (outcome.kind === "refused") {
+        expect(outcome.reason).toBe("section-marked-block");
+        expect(outcome.message).toContain('BEGIN block marker for "K"');
+        expect(outcome.message).toContain(
+          "Repair: restore or remove the unmatched BEGIN/END block marker",
+        );
+      }
+    }
+  });
+
+  test("refuses section edits when the note contains an unpaired END block marker", () => {
+    const outcome = planSectionEdit({
+      notePath: "wiki/freeform/unpaired-end.md",
+      noteText: unpairedEndMarkerNote,
+      sectionLineEdits: [{ kind: "append", section: "Notes", line: "- new" }],
+    });
+    expect(outcome.kind).toBe("refused");
+    if (outcome.kind === "refused") {
+      expect(outcome.reason).toBe("section-marked-block");
+      expect(outcome.message).toContain('END block marker for "K"');
+      expect(outcome.message).toContain(
+        "Repair: restore or remove the unmatched BEGIN/END block marker",
       );
     }
   });
@@ -431,39 +439,21 @@ describe("S2: single-line section edits, guards, and byte fidelity", () => {
       expect(openFence.reason).toBe("section-open-fence");
     }
 
-    const inFence = planSectionEdit({
-      notePath: "wiki/freeform/hidden.md",
-      noteText: hiddenAndDuplicateLineNote,
-      sectionLineEdits: [
-        { kind: "remove", section: "Notes", matchLine: "- Inside fence." },
-      ],
-    });
-    expect(inFence.kind).toBe("refused");
-    if (inFence.kind === "refused")
-      expect(inFence.reason).toBe("line-not-found");
-
-    const inComment = planSectionEdit({
-      notePath: "wiki/freeform/hidden.md",
-      noteText: hiddenAndDuplicateLineNote,
-      sectionLineEdits: [
-        { kind: "remove", section: "Notes", matchLine: "- Inside comment." },
-      ],
-    });
-    expect(inComment.kind).toBe("refused");
-    if (inComment.kind === "refused") {
-      expect(inComment.reason).toBe("line-not-found");
-    }
-
-    const ambiguous = planSectionEdit({
-      notePath: "wiki/freeform/hidden.md",
-      noteText: hiddenAndDuplicateLineNote,
-      sectionLineEdits: [
-        { kind: "remove", section: "Notes", matchLine: "- Repeated." },
-      ],
-    });
-    expect(ambiguous.kind).toBe("refused");
-    if (ambiguous.kind === "refused") {
-      expect(ambiguous.reason).toBe("line-ambiguous");
+    const hiddenCases = [
+      { matchLine: "- Inside fence.", reason: "line-not-found" },
+      { matchLine: "- Inside comment.", reason: "line-not-found" },
+      { matchLine: "- Repeated.", reason: "line-ambiguous" },
+    ] as const;
+    for (const item of hiddenCases) {
+      const outcome = planSectionEdit({
+        notePath: "wiki/freeform/hidden.md",
+        noteText: hiddenAndDuplicateLineNote,
+        sectionLineEdits: [
+          { kind: "remove", section: "Notes", matchLine: item.matchLine },
+        ],
+      });
+      expect(outcome.kind).toBe("refused");
+      if (outcome.kind === "refused") expect(outcome.reason).toBe(item.reason);
     }
   });
 

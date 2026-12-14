@@ -61,6 +61,29 @@ function markerLineSetOf(read: BlockMarkerRead): ReadonlySet<number> {
   return new Set(read.markers.map((marker) => marker.line));
 }
 
+function unpairedMarkerRefusal(
+  marker: BlockMarkerRead["unpaired"][number],
+): Extract<SectionEditOutcome, { readonly ok: false }> {
+  let markerKind: "BEGIN" | "END";
+  switch (marker.kind) {
+    case "start":
+      markerKind = "BEGIN";
+      break;
+    case "end":
+      markerKind = "END";
+      break;
+    default: {
+      const unhandled: never = marker;
+      return unhandled;
+    }
+  }
+  return {
+    ok: false,
+    reason: "section-marked-block",
+    message: `The note body contains an unpaired ${markerKind} block marker for "${marker.key}". Repair: restore or remove the unmatched BEGIN/END block marker in the note and run the command again.`,
+  };
+}
+
 function ownerZoneEndOf(input: {
   readonly read: BlockMarkerRead;
   readonly rawTexts: readonly string[];
@@ -271,6 +294,73 @@ function applyMatchLineEdit(input: {
   };
 }
 
+function bodyPreflightRefusal(input: {
+  readonly read: BlockMarkerRead;
+  readonly lineStates: BodyLineStates;
+  readonly commandOwnedKeys: ReadonlySet<string>;
+  readonly section: string;
+  readonly targetKey: string;
+}): Extract<SectionEditOutcome, { readonly ok: false }> | null {
+  if (input.lineStates.hasOpenFence) {
+    return {
+      ok: false,
+      reason: "section-open-fence",
+      message:
+        "The note body contains an unclosed fenced code block. Repair: close the fenced code block in the note and run the command again.",
+    };
+  }
+  const firstUnpaired = input.read.unpaired[0];
+  if (firstUnpaired !== undefined) {
+    return unpairedMarkerRefusal(firstUnpaired);
+  }
+  if (input.commandOwnedKeys.has(input.targetKey)) {
+    return {
+      ok: false,
+      reason: "section-command-owned",
+      message: `Section "${input.section}" is command-owned and cannot be edited by note edit. Repair: use the command that owns "${input.section}" instead.`,
+    };
+  }
+  return null;
+}
+
+function handleMissingTargetSection(input: {
+  readonly read: BlockMarkerRead;
+  readonly spans: ReturnType<typeof markdownSectionSpans>;
+  readonly allowedHeadings: readonly string[];
+  readonly edit: RawSectionEdit;
+  readonly hasMarkedTargetHeading: boolean;
+  readonly hadTrailingNewline: boolean;
+  readonly hasOpenHtmlComment: boolean;
+}): SectionEditOutcome {
+  if (input.hasMarkedTargetHeading) {
+    return {
+      ok: false,
+      reason: "section-marked-block",
+      message: `Section "## ${input.edit.section}" sits inside a marked block and cannot be edited by note edit. Repair: edit only unsealed sections outside block markers.`,
+    };
+  }
+  if (input.edit.kind === "append" && input.edit.createIfMissing) {
+    return createMissingSection({
+      read: input.read,
+      spans: input.spans,
+      allowedHeadings: input.allowedHeadings,
+      section: input.edit.section,
+      line: input.edit.line,
+      hadTrailingNewline: input.hadTrailingNewline,
+      hasOpenHtmlComment: input.hasOpenHtmlComment,
+    });
+  }
+  const hint =
+    input.edit.kind === "append"
+      ? `add "## ${input.edit.section}" to the note or set createIfMissing: true`
+      : `add "## ${input.edit.section}" to the note`;
+  return {
+    ok: false,
+    reason: "section-missing",
+    message: `Section "## ${input.edit.section}" does not exist in the note. Repair: ${hint} and run the command again.`,
+  };
+}
+
 export function applySingleSectionEdit(input: {
   readonly text: string;
   readonly closingHeaderLine: number;
@@ -283,22 +373,15 @@ export function applySingleSectionEdit(input: {
   const bodyStart = afterHeader > 0 ? afterHeader : input.closingHeaderLine + 1;
   const read = readBlockMarkers(input.text, bodyStart);
   const lineStates = readBodyLineStates(read.lines, bodyStart);
-  if (lineStates.hasOpenFence) {
-    return {
-      ok: false,
-      reason: "section-open-fence",
-      message:
-        "The note body contains an unclosed fenced code block. Repair: close the fenced code block in the note and run the command again.",
-    };
-  }
   const targetKey = input.edit.section.toLowerCase();
-  if (input.commandOwnedKeys.has(targetKey)) {
-    return {
-      ok: false,
-      reason: "section-command-owned",
-      message: `Section "${input.edit.section}" is command-owned and cannot be edited by note edit. Repair: use the command that owns "${input.edit.section}" instead.`,
-    };
-  }
+  const preflight = bodyPreflightRefusal({
+    read,
+    lineStates,
+    commandOwnedKeys: input.commandOwnedKeys,
+    section: input.edit.section,
+    targetKey,
+  });
+  if (preflight !== null) return preflight;
   const markerLines = markerLineSetOf(read);
   const rawTexts = read.lines.map((line) => line.text);
   const visibleHeadingIgnoreLines = read.lines.map(
@@ -331,33 +414,15 @@ export function applySingleSectionEdit(input: {
     read.lines.length === 0 ? true : (read.lines.at(-1)?.eol ?? "") !== "";
   const targetSpan = matching[0];
   if (targetSpan === undefined) {
-    if (hasMarkedTargetHeading) {
-      return {
-        ok: false,
-        reason: "section-marked-block",
-        message: `Section "## ${input.edit.section}" sits inside a marked block and cannot be edited by note edit. Repair: edit only unsealed sections outside block markers.`,
-      };
-    }
-    if (input.edit.kind === "append" && input.edit.createIfMissing) {
-      return createMissingSection({
-        read,
-        spans,
-        allowedHeadings: input.allowedHeadings,
-        section: input.edit.section,
-        line: input.edit.line,
-        hadTrailingNewline,
-        hasOpenHtmlComment: lineStates.hasOpenHtmlComment,
-      });
-    }
-    const hint =
-      input.edit.kind === "append"
-        ? `add "## ${input.edit.section}" to the note or set createIfMissing: true`
-        : `add "## ${input.edit.section}" to the note`;
-    return {
-      ok: false,
-      reason: "section-missing",
-      message: `Section "## ${input.edit.section}" does not exist in the note. Repair: ${hint} and run the command again.`,
-    };
+    return handleMissingTargetSection({
+      read,
+      spans,
+      allowedHeadings: input.allowedHeadings,
+      edit: input.edit,
+      hasMarkedTargetHeading,
+      hadTrailingNewline,
+      hasOpenHtmlComment: lineStates.hasOpenHtmlComment,
+    });
   }
   if (input.edit.kind === "append") {
     const ownerZoneEnd = ownerZoneEndOf({

@@ -385,3 +385,94 @@ export const allowedSectionEdits = [
   { section: "Overview", line: "<!-- note -->" },
   { section: "Notes <!-- ok -->", line: "- Plain bullet item" },
 ] as const;
+
+export const sequentialSectionEdits = [
+  {
+    kind: "append",
+    section: "Sessions",
+    line: "- 2026-12-10: Reviewed tools.",
+    createIfMissing: true,
+  },
+  {
+    kind: "append",
+    section: "Sessions",
+    line: "- 2026-12-14: Planned spring order.",
+  },
+  {
+    kind: "replace",
+    section: "Sessions",
+    matchLine: "- 2026-12-10: Reviewed tools.",
+    nextLine: "- 2026-12-10: Reviewed shed tools.",
+  },
+  { kind: "remove", section: "Links", matchLine: "- [[Shed]]" },
+] as const;
+
+export const expectedSequentialSectionChanges = [
+  {
+    kind: "append",
+    section: "Sessions",
+    line: "- 2026-12-10: Reviewed tools.",
+    createdSection: true,
+  },
+  {
+    kind: "append",
+    section: "Sessions",
+    line: "- 2026-12-14: Planned spring order.",
+    createdSection: false,
+  },
+  {
+    kind: "replace",
+    section: "Sessions",
+    beforeLine: "- 2026-12-10: Reviewed tools.",
+    afterLine: "- 2026-12-10: Reviewed shed tools.",
+  },
+  { kind: "remove", section: "Links", removedLine: "- [[Shed]]" },
+] as const;
+
+export const unpairedBeginAtEofNote = [
+  "---",
+  "family: freeform",
+  'title: "Unpaired Begin EOF"',
+  'summary: "Ends with unpaired begin marker."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Outcome",
+  "",
+  startMarker("K"),
+  "",
+].join("\n");
+
+export const unpairedBeginHeadingNote = [
+  "---",
+  "family: freeform",
+  'title: "Unpaired Begin Heading"',
+  'summary: "Heading inside unpaired begin marker."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  startMarker("K"),
+  "## Notes",
+  "",
+  "- gen",
+  "",
+].join("\n");
+
+export const unpairedEndMarkerNote = [
+  "---",
+  "family: freeform",
+  'title: "Unpaired End Marker"',
+  'summary: "Contains unpaired end marker."',
+  'created: "2026-10-01"',
+  "tags: [wiki]",
+  "---",
+  "",
+  "## Notes",
+  "",
+  "- Existing.",
+  "",
+  endMarker("K"),
+  "",
+].join("\n");
