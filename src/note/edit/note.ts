@@ -16,26 +16,21 @@ import {
   noteEditFileLimitBytes,
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
-import {
-  familyTableFileName,
-  readFamilyTable,
-} from "../../shared/family-table.ts";
+import { familyTableFileName } from "../../shared/family-table.ts";
 import {
   filedRecords,
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
 import type { SurfaceRootProfile } from "../../shared/surface-profile.ts";
-import {
-  WikiReadRefusal,
-  readRootedTextOptional,
-} from "../../shared/wiki-read.ts";
+import { WikiReadRefusal } from "../../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
   resolveRootedRelativePath,
 } from "../../shared/wiki-write.ts";
 import { withRepair } from "../write.ts";
 import {
+  parseFamilyTableText,
   parseNoteEditFileText,
   parseNoteFingerprint,
   planNoteEdit,
@@ -43,6 +38,8 @@ import {
 import type { NoteEditPlanOutcome, NoteFingerprint } from "./rules.ts";
 
 const noteEditTargetLimitBytes = 4 * 1024 * 1024;
+const familyTableLimitBytes = 4 * 1024 * 1024;
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 type NoteEditRoute = "note edit plan" | "note edit apply";
 
@@ -124,7 +121,9 @@ function fingerprintOfNoteBytes(bytes: Uint8Array): NoteFingerprint {
   const hex = createHash("sha256").update(bytes).digest("hex");
   const parsed = parseNoteFingerprint(hex);
   if (parsed === null) {
-    throw new Error("SHA-256 hex digest did not match NoteFingerprint.");
+    throw new Error(
+      "SHA-256 hex digest did not match NoteFingerprint. Repair: verify the runtime crypto implementation and run the command again.",
+    );
   }
   return parsed;
 }
@@ -254,6 +253,98 @@ function readFreshNoteBytes(input: {
   return { ok: true, value: read.bytes };
 }
 
+type TableReadOutcome =
+  | { readonly kind: "present"; readonly text: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "refused"; readonly message: string };
+
+function readRootedTableText(input: {
+  readonly wikiRoot: string;
+  readonly fileName: string;
+  readonly limitBytes: number;
+  readonly route: NoteEditRoute;
+}): TableReadOutcome {
+  let read: ReturnType<typeof readRootedFile>;
+  try {
+    read = readRootedFile(input.wikiRoot, input.fileName, input.limitBytes);
+  } catch (error) {
+    const code = errorCode(error);
+    const detail = code === undefined ? "unreadable" : code;
+    return {
+      kind: "refused",
+      message: `${input.fileName} cannot be read (${detail}). Repair: check file permissions on ${input.fileName} and run ${input.route} again.`,
+    };
+  }
+  switch (read.kind) {
+    case "missing":
+      return { kind: "missing" };
+    case "refused":
+      return {
+        kind: "refused",
+        message: withRepair(
+          read.message,
+          `fix or replace ${input.fileName} and run ${input.route} again.`,
+        ),
+      };
+    case "read": {
+      try {
+        return {
+          kind: "present",
+          text: strictUtf8Decoder.decode(read.bytes),
+        };
+      } catch (error) {
+        if (error instanceof TypeError) {
+          return {
+            kind: "refused",
+            message: `${input.fileName} is not valid UTF-8. Repair: save ${input.fileName} as valid UTF-8 and run ${input.route} again.`,
+          };
+        }
+        throw error;
+      }
+    }
+    default: {
+      const unhandled: never = read;
+      return unhandled;
+    }
+  }
+}
+
+function readEditFamilyTable(input: {
+  readonly wikiRoot: string;
+  readonly route: NoteEditRoute;
+}): ResolveOutcome<{
+  readonly table: FamilyTable;
+  readonly text: string;
+}> {
+  const read = readRootedTableText({
+    wikiRoot: input.wikiRoot,
+    fileName: familyTableFileName,
+    limitBytes: familyTableLimitBytes,
+    route: input.route,
+  });
+  switch (read.kind) {
+    case "missing":
+      return {
+        ok: false,
+        message: `${familyTableFileName} does not exist. Repair: create ${familyTableFileName} in the wiki root and run ${input.route} again.`,
+      };
+    case "refused":
+      return { ok: false, message: read.message };
+    case "present": {
+      const parsed = parseFamilyTableText(read.text);
+      if (!parsed.ok) return parsed;
+      return {
+        ok: true,
+        value: { table: parsed.table, text: read.text },
+      };
+    }
+    default: {
+      const unhandled: never = read;
+      return unhandled;
+    }
+  }
+}
+
 export async function resolveNoteEditNote(input: {
   readonly wikiRoot: string;
   readonly address: NoteEditAddress;
@@ -261,26 +352,14 @@ export async function resolveNoteEditNote(input: {
   readonly signal: AbortSignal;
   readonly route: NoteEditRoute;
 }): Promise<ResolveOutcome<ResolvedNoteEditNote>> {
-  const loaded = readFamilyTable(input.wikiRoot);
-  if (!loaded.ok) {
-    return {
-      ok: false,
-      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run ${input.route} again.`,
-    };
-  }
-  const familyTableText = readRootedTextOptional(
-    input.wikiRoot,
-    familyTableFileName,
-  );
-  if (familyTableText === null) {
-    return {
-      ok: false,
-      message: `${familyTableFileName} does not exist. Repair: create ${familyTableFileName} in the wiki root and run ${input.route} again.`,
-    };
-  }
+  const loaded = readEditFamilyTable({
+    wikiRoot: input.wikiRoot,
+    route: input.route,
+  });
+  if (!loaded.ok) return loaded;
   const rawTarget = await resolveTargetRawPath({
     wikiRoot: input.wikiRoot,
-    table: loaded.table,
+    table: loaded.value.table,
     address: input.address,
     noteSurface: input.noteSurface,
     signal: input.signal,
@@ -304,7 +383,7 @@ export async function resolveNoteEditNote(input: {
   }
   const placementRefusal = checkFiledPlacement({
     notePath,
-    table: loaded.table,
+    table: loaded.value.table,
     route: input.route,
   });
   if (placementRefusal !== null) {
@@ -322,7 +401,7 @@ export async function resolveNoteEditNote(input: {
       notePath,
       noteBytes: readBytes.value,
       currentFingerprint: fingerprintOfNoteBytes(readBytes.value),
-      familyTableText,
+      familyTableText: loaded.value.text,
     },
   };
 }
@@ -331,24 +410,23 @@ function readOptionalArchetypeTableText(input: {
   readonly wikiRoot: string;
   readonly route: NoteEditRoute;
 }): ResolveOutcome<string | undefined> {
-  try {
-    const raw = readRootedTextOptional(
-      input.wikiRoot,
-      archetypeTableFileName,
-      archetypeTableLimitBytes,
-    );
-    return { ok: true, value: raw ?? undefined };
-  } catch (error) {
-    if (error instanceof WikiReadRefusal) {
-      return {
-        ok: false,
-        message: withRepair(
-          error.message,
-          `fix or replace ${archetypeTableFileName} and run ${input.route} again.`,
-        ),
-      };
+  const read = readRootedTableText({
+    wikiRoot: input.wikiRoot,
+    fileName: archetypeTableFileName,
+    limitBytes: archetypeTableLimitBytes,
+    route: input.route,
+  });
+  switch (read.kind) {
+    case "missing":
+      return { ok: true, value: undefined };
+    case "refused":
+      return { ok: false, message: read.message };
+    case "present":
+      return { ok: true, value: read.text };
+    default: {
+      const unhandled: never = read;
+      return unhandled;
     }
-    throw error;
   }
 }
 

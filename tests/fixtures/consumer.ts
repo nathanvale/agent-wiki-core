@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import type { CauseTable } from "agent-cli-kernel";
+import type {
+  CauseTable,
+  CommandDeclaration,
+  ValidatedCommands,
+} from "agent-cli-kernel";
 import {
   commonCauses,
   contractFor,
@@ -66,16 +71,26 @@ type FixtureSettings = {
 
 const defaultFixtureSection: SectionHeading = "Fixture blocks";
 
-type FixtureContract = Parameters<typeof runProcess>[0] & {
+type FixtureContract<Identity extends string> = Parameters<
+  typeof runProcess
+>[0] & {
   readonly boundary: {
     readonly path: Parameters<typeof usePathParser>[0];
   };
+  readonly execute: (
+    identity: Identity,
+    argv: unknown,
+    runId: string,
+    context?: unknown,
+  ) => ReturnType<ReturnType<typeof contractFor>["execute"]>;
+  readonly buildResult: ReturnType<typeof contractFor>["buildResult"];
 };
 
-function runnersFor(
-  contract: FixtureContract,
+function runnersFor<Identity extends string>(
+  contract: FixtureContract<Identity>,
   environment: FixtureEnvironment,
   coreOptions: WikiCoreOptions,
+  identities: readonly Identity[],
   emergencyRecord?: StateAddon["emergencyRecord"],
 ) {
   usePathParser(contract.boundary.path);
@@ -91,6 +106,31 @@ function runnersFor(
       runProcess(contract, setup(argv))(argv),
     inProcess: (argv: readonly string[]) =>
       runInProcess(contract, setup(argv))(argv),
+    executeWithSignal: async (input: {
+      readonly identity: string;
+      readonly argv: readonly string[];
+      readonly signal: AbortSignal;
+    }): ReturnType<ReturnType<typeof contractFor>["buildResult"]> => {
+      const matched = identities.find((entry) => entry === input.identity);
+      if (matched === undefined) {
+        return {
+          ok: false,
+          path: "commandIdentity",
+          reason: `unknown command identity ${input.identity}`,
+        };
+      }
+      const executed = await contract.execute(
+        matched,
+        input.argv,
+        randomUUID(),
+        {
+          signal: input.signal,
+          diagnostics: { record: () => undefined },
+        },
+      );
+      if (!executed.ok) return executed;
+      return contract.buildResult(executed.value);
+    },
     sectionAccessFor: (wikiRoot: string) =>
       sectionAccessFor(coreOptions, wikiRoot),
   };
@@ -152,13 +192,19 @@ function plainFixture(settings: FixtureSettings) {
               })
             : entry,
         );
+  const commands = [...mountedCoreCommands, ...fixtureReaderCommands];
   const contract = contractFor({
     cli: cliName,
-    commands: [...mountedCoreCommands, ...fixtureReaderCommands],
+    commands,
     causes,
     installedAddons: ["programs", "diagnostics"],
   });
-  return runnersFor(contract, environment, coreOptions);
+  return runnersFor(
+    contract,
+    environment,
+    coreOptions,
+    commands.map((entry) => entry.commandIdentity),
+  );
 }
 
 function createFixtureState(settings: FixtureSettings) {
@@ -168,6 +214,30 @@ function createFixtureState(settings: FixtureSettings) {
     report: stateReportIdentity(cliName),
   });
   return { state, stateHandle: settings.stateHandle?.(state) ?? state };
+}
+
+function statefulRunnersFor<
+  const D extends readonly CommandDeclaration[],
+>(input: {
+  readonly commands: D & ValidatedCommands<D, typeof cliName>;
+  readonly state: StateAddon;
+  readonly environment: FixtureEnvironment;
+  readonly coreOptions: WikiCoreOptions;
+}) {
+  const contract = contractFor<typeof cliName, D>({
+    cli: cliName,
+    commands: input.commands,
+    causes,
+    state: input.state.descriptor,
+    installedAddons: ["programs", "diagnostics", "state"],
+  });
+  return runnersFor(
+    contract,
+    input.environment,
+    input.coreOptions,
+    input.commands.map((entry) => entry.commandIdentity),
+    input.state.emergencyRecord,
+  );
 }
 
 function stateOnlyFixture(settings: FixtureSettings) {
@@ -181,14 +251,12 @@ function stateOnlyFixture(settings: FixtureSettings) {
       : { commandOwnedSections: settings.commandOwnedSections }),
   };
   const coreCommands = wikiCoreFor(cliName, coreOptions);
-  const contract = contractFor({
-    cli: cliName,
+  return statefulRunnersFor({
     commands: [...coreCommands, ...fixtureReaderCommands],
-    causes,
-    state: state.descriptor,
-    installedAddons: ["programs", "diagnostics", "state"],
+    state,
+    environment,
+    coreOptions,
   });
-  return runnersFor(contract, environment, coreOptions, state.emergencyRecord);
 }
 
 function ingestionFixture(settings: FixtureSettings) {
@@ -250,21 +318,20 @@ function ingestionFixture(settings: FixtureSettings) {
     ...fixtureReaderCommands,
     blockPutCommand,
   ];
-  const contract = contractFor({
-    cli: cliName,
-    commands:
-      seamApply === null
-        ? allCommands
-        : allCommands.map((entry) =>
-            entry.commandIdentity === `${cliName}.chapter.apply`
-              ? seamApply
-              : entry,
-          ),
-    causes,
-    state: state.descriptor,
-    installedAddons: ["programs", "diagnostics", "state"],
+  const commands =
+    seamApply === null
+      ? allCommands
+      : allCommands.map((entry) =>
+          entry.commandIdentity === `${cliName}.chapter.apply`
+            ? seamApply
+            : entry,
+        );
+  return statefulRunnersFor({
+    commands,
+    state,
+    environment,
+    coreOptions,
   });
-  return runnersFor(contract, environment, coreOptions, state.emergencyRecord);
 }
 
 export function fixtureWiki(settings: FixtureSettings) {

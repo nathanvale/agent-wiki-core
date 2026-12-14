@@ -71,7 +71,7 @@ function sha256NoteFingerprint(bytes: Uint8Array): NoteFingerprint {
   return noteFingerprintSchema.parse(hex);
 }
 
-function parseFamilyTableText(
+export function parseFamilyTableText(
   text: string,
 ):
   | { readonly ok: true; readonly table: FamilyTable }

@@ -423,5 +423,7 @@ describe("note edit crash recovery, staleness, and TOCTOU guards (S3c)", () => {
     expect(
       summary.every((item) => item.onDisk.includes(item.expectedAfterContains)),
     ).toBe(true);
+    expect(summary[0]?.onDisk).toBeDefined();
+    expect(summary[0]?.onDisk).not.toContain("- Removable line.");
   });
 });
