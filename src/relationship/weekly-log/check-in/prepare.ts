@@ -4,13 +4,8 @@ import type {
   RecordId,
   SectionAccess,
 } from "../../../note-surface/rules.ts";
-import { resolveItemSubjects } from "../../../shared/item-store/item-subject.ts";
 import { scheduledSourcesOf } from "../../../shared/item-store/late-item.ts";
-import {
-  type PeopleListRow,
-  readPeopleList,
-} from "../../../shared/item-store/people-list.ts";
-import type { ItemStoreContents } from "../../../shared/item-store/read.ts";
+import { readPeopleList } from "../../../shared/item-store/people-list.ts";
 import {
   type StoreRefusalAnswer,
   storeReadRefusalAnswer,
@@ -34,6 +29,7 @@ import type { RelationshipPlanCommandOptions } from "../../plan-prepare.ts";
 import {
   type FiledRecords,
   type ResolvedStoredItem,
+  eligibleItemsOf,
   readItemStoreForPlan,
   readPlanTables,
   resolveNotePlanArchetypes,
@@ -105,23 +101,6 @@ function weeklyLogPrivacyRefusal(
 ): string | null {
   const [finding] = weeklyLogLevelFindings(rows, highestLevel);
   return finding === undefined ? null : `${finding.detail} (privacy-refused)`;
-}
-
-function eligibleItemsForCheckIn(
-  items: ItemStoreContents["items"],
-  peopleListRows: readonly PeopleListRow[],
-): readonly ResolvedStoredItem[] {
-  const eligible: ResolvedStoredItem[] = [];
-  for (const { item, resolution } of resolveItemSubjects(
-    items,
-    peopleListRows,
-  )) {
-    if (item.eligibility !== "eligible") continue;
-    if (resolution.kind === "named" || resolution.kind === "linked") {
-      eligible.push({ ...item, record: resolution.record });
-    }
-  }
-  return eligible;
 }
 
 function checkInMessageFor(data: WeeklyCheckIn): string {
@@ -312,10 +291,7 @@ function loadCheckInInputs(input: {
     weekStart: targetWeek.weekStart,
     weekEnd: targetWeek.weekEnd,
     scheduledSources,
-    eligibleItems: eligibleItemsForCheckIn(
-      storeOutcome.items,
-      peopleListOutcome.rows,
-    ),
+    eligibleItems: eligibleItemsOf(storeOutcome.items, peopleListOutcome.rows),
     existingRows,
     tables,
   };

@@ -11,6 +11,7 @@ import {
   locatorSchemeFinding,
   locatorSchemeParserOnlyRule,
 } from "../locator/rules.ts";
+import { originKeyShape } from "../origin-key/rules.ts";
 import type { PartyKey } from "../party-key/rules.ts";
 import {
   batchFindingEntryFrom,
@@ -33,6 +34,12 @@ import {
   itemConsentParserOnlyRules,
   itemConsentV1Shape,
 } from "./item-consent/rules.ts";
+import {
+  itemCompletionSchema,
+  itemDueSchema,
+  itemEventTimeFindings,
+  itemEventTimeParserOnlyRules,
+} from "./item-state/rules.ts";
 import {
   batchHasNoSubject,
   itemSubjectFindings,
@@ -57,7 +64,7 @@ import {
   unfiledRecordShape,
 } from "./unfiled/rules.ts";
 
-export const batchContract = { version: 1, addition: 4 } as const;
+export const batchContract = { version: 1, addition: 5 } as const;
 
 type BatchContract = typeof batchContract;
 
@@ -90,7 +97,11 @@ const ingestedItemV1Schema = z.strictObject({
   record: recordIdSchema.optional(),
   party: partyKeySchema.optional(),
   locator: locatorSchema,
-  occurred: instantSchema,
+  occurred: instantSchema.optional(),
+  createdAt: instantSchema.optional(),
+  due: itemDueSchema.optional(),
+  completion: itemCompletionSchema.optional(),
+  originKey: originKeyShape.optional(),
   channel: nameSchema.optional(),
   text: textSchema.optional(),
   refersTo: refersToSchema.optional(),
@@ -107,7 +118,7 @@ const parserOnlyRules = [
   "from is strictly before through",
   "each item's record is listed in records",
   "each locator starts with the batch's source name and a colon",
-  "each item's occurred lies in the window, equal to from inside and equal to through outside",
+  "each item's occurred, when present, lies in the window, equal to from inside and equal to through outside",
   "item IDs and record IDs are unique",
   "no phone number or email address in an item ID, a locator or a record ID",
   "the batch's source is declared",
@@ -120,6 +131,7 @@ const parserOnlyRules = [
   ...itemSubjectParserOnlyRules,
   ...retractionParserOnlyRules,
   ...itemConsentParserOnlyRules,
+  ...itemEventTimeParserOnlyRules,
   locatorSchemeParserOnlyRule,
 ];
 
@@ -342,6 +354,12 @@ function itemFindings(
   return [
     ...contacts,
     ...itemSubjectFindings(item, index, facts.listedParties),
+    ...itemEventTimeFindings({
+      item,
+      index,
+      kindDeclared: kindRule !== null,
+      kindUndated: kindRule?.undated === true,
+    }),
     ...itemConsentFindings({
       item,
       index,

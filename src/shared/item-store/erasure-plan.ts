@@ -16,6 +16,7 @@ import { hasTable } from "./database.ts";
 import { parseErasureRunRow } from "./erasure-inspect.ts";
 import type { ErasureRunRow, StoredErasureRun } from "./erasure-inspect.ts";
 export type { StoredErasureRun };
+import { storedItemEventTimeOf } from "./item-state.ts";
 import { resolveItemSubjects } from "./item-subject.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { refuseStoreLayout } from "./refusals.ts";
@@ -33,7 +34,8 @@ type RevisionKeyRow = {
   readonly id: string;
   readonly record: string | null;
   readonly party: string | null;
-  readonly occurred_ms: number;
+  readonly occurred: string | null;
+  readonly occurred_ms: number | null;
 };
 
 type RetractionKeyRow = {
@@ -217,6 +219,11 @@ function partitionRevisionRows(
   const partyRevisions: PartyRevisionInput[] = [];
 
   for (const row of allRevisions) {
+    const eventTime = storedItemEventTimeOf({
+      occurred: row.occurred,
+      occurred_ms: row.occurred_ms,
+      party: row.party,
+    });
     const key = pairKey(row.source, row.id);
     allRevisionKeys.add(key);
     if (row.record === recordId) {
@@ -230,11 +237,16 @@ function partitionRevisionRows(
         'the store table "revisions" holds an invalid item subject',
       );
     }
+    if (eventTime.kind !== "dated") {
+      refuseStoreLayout(
+        'the store table "revisions" holds an undated party item',
+      );
+    }
     partyRevisions.push({
       source: row.source,
       id: row.id,
       subject: { kind: "party", party },
-      occurredMilliseconds: row.occurred_ms,
+      occurredMilliseconds: eventTime.occurredMilliseconds,
     });
   }
   return { allRevisionKeys, targetedItems, partyRevisions };
@@ -285,7 +297,7 @@ function collectTargetedItemsIn(
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
   const allRevisions = itemStore
     .query<RevisionKeyRow, []>(
-      `SELECT source, id, ${subjectColumns}, occurred_ms FROM revisions`,
+      `SELECT source, id, ${subjectColumns}, occurred, occurred_ms FROM revisions`,
     )
     .all();
 

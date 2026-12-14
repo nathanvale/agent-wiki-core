@@ -4,7 +4,7 @@ import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 import { ItemStoreProblem } from "./refusals.ts";
 
-const currentStoreFormatVersion = 8;
+const currentStoreFormatVersion = 9;
 const fingerprintAlgorithmVersion = 1;
 
 const formatStatementsByVersion = {
@@ -65,6 +65,13 @@ const formatStatementsByVersion = {
   8: [
     "CREATE TABLE IF NOT EXISTS reopen_requests (record_id TEXT NOT NULL, chapter_key TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('proposed', 'open', 'closed')), reason TEXT NOT NULL DEFAULT '', proposed_lines TEXT NOT NULL DEFAULT '', target_seal TEXT NOT NULL, revised_after_log_row INTEGER, opened_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, operation_id TEXT NOT NULL, PRIMARY KEY (record_id, chapter_key), CHECK ((state = 'proposed' AND reason = '' AND proposed_lines <> '' AND closed_at IS NULL AND revised_after_log_row IS NULL) OR (state = 'open' AND reason <> '' AND closed_at IS NULL AND revised_after_log_row IS NULL) OR (state = 'closed' AND closed_at IS NOT NULL AND (revised_after_log_row IS NULL OR (reason <> '' AND revised_after_log_row >= 0)))))",
     "CREATE UNIQUE INDEX IF NOT EXISTS reopen_requests_one_open_per_record ON reopen_requests (record_id) WHERE state = 'open'",
+  ],
+  9: [
+    "CREATE TABLE revisions_v9 (arrival INTEGER PRIMARY KEY, source TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, record TEXT, party TEXT, locator TEXT NOT NULL, occurred TEXT, occurred_ms INTEGER, created_at TEXT, created_at_ms INTEGER, due_day TEXT, due_at TEXT, due_at_ms INTEGER, completion_kind TEXT, completion_at TEXT, completion_at_ms INTEGER, origin_key TEXT, channel TEXT, text TEXT, refers_to_from TEXT, refers_to_through TEXT, consent_from TEXT, consent_recorded TEXT, consent_reference TEXT, arrived_at TEXT NOT NULL, operation_id TEXT NOT NULL, CHECK ((record IS NOT NULL AND party IS NULL) OR (record IS NULL AND party IS NOT NULL)), CHECK ((consent_from IS NULL AND consent_recorded IS NULL AND consent_reference IS NULL) OR (consent_from IS NOT NULL AND consent_from = 'all-participants' AND consent_recorded IS NOT NULL AND consent_recorded GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')), CHECK ((occurred IS NULL AND occurred_ms IS NULL AND party IS NULL) OR (occurred IS NOT NULL AND occurred_ms IS NOT NULL)), CHECK ((created_at IS NULL AND created_at_ms IS NULL) OR (created_at IS NOT NULL AND created_at_ms IS NOT NULL)), CHECK (due_day IS NULL OR due_at IS NULL), CHECK ((due_at IS NULL AND due_at_ms IS NULL) OR (due_at IS NOT NULL AND due_at_ms IS NOT NULL)), CHECK (completion_kind IS NULL OR completion_kind IN ('open', 'completed')), CHECK (completion_at IS NULL OR (completion_kind IS NOT NULL AND completion_kind = 'completed')), CHECK ((completion_at IS NULL AND completion_at_ms IS NULL) OR (completion_at IS NOT NULL AND completion_at_ms IS NOT NULL)))",
+    "INSERT INTO revisions_v9 (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, created_at, created_at_ms, due_day, due_at, due_at_ms, completion_kind, completion_at, completion_at_ms, origin_key, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id) SELECT arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id FROM revisions",
+    "DROP TABLE revisions",
+    "ALTER TABLE revisions_v9 RENAME TO revisions",
+    "CREATE INDEX revisions_by_item ON revisions (source, id, arrival)",
   ],
 } as const;
 

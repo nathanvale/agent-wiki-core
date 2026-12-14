@@ -233,6 +233,62 @@ function propertyNarrowings(
   return [...added, ...properties];
 }
 
+const unionBranchKeywords = ["oneOf", "anyOf"] as const;
+
+function branchDiscriminatorOf(branch: unknown): string | number | undefined {
+  const properties = schemaFields(schemaFields(branch)["properties"]);
+  const kindSchema = schemaFields(properties["kind"]);
+  const value = Object.hasOwn(kindSchema, "const")
+    ? kindSchema["const"]
+    : undefined;
+  return typeof value === "string" || typeof value === "number"
+    ? value
+    : undefined;
+}
+
+function unionNarrowings(
+  kept: Readonly<Record<string, unknown>>,
+  current: Readonly<Record<string, unknown>>,
+  at: string,
+): string[] {
+  return unionBranchKeywords.flatMap((keyword) => {
+    if (!Object.hasOwn(kept, keyword)) return [];
+    const keptBranches = stringList(kept[keyword]);
+    const currentBranches: readonly unknown[] | null = Array.isArray(
+      current[keyword],
+    )
+      ? stringList(current[keyword])
+      : null;
+    return keptBranches.flatMap((keptBranch, index) => {
+      const discriminator = branchDiscriminatorOf(keptBranch);
+      const label =
+        discriminator === undefined ? String(index) : String(discriminator);
+      const branchAt = `${at}.${keyword}[${label}]`;
+      if (currentBranches === null) return [`${branchAt}: removed`];
+      if (discriminator !== undefined) {
+        const matched = currentBranches.find((candidate) =>
+          isDeepStrictEqual(branchDiscriminatorOf(candidate), discriminator),
+        );
+        return matched === undefined
+          ? [`${branchAt}: removed`]
+          : schemaNarrowings(keptBranch, matched, branchAt);
+      }
+      if (
+        currentBranches.some(
+          (candidate) =>
+            schemaNarrowings(keptBranch, candidate, branchAt).length === 0,
+        )
+      ) {
+        return [];
+      }
+      const fallback = currentBranches[index];
+      return fallback === undefined
+        ? [`${branchAt}: removed`]
+        : schemaNarrowings(keptBranch, fallback, branchAt);
+    });
+  });
+}
+
 export function schemaNarrowings(
   kept: unknown,
   current: unknown,
@@ -247,5 +303,6 @@ export function schemaNarrowings(
     ...keywordNarrowings(keptFields, currentFields, at),
     ...propertyNarrowings(keptFields, currentFields, at),
     ...items,
+    ...unionNarrowings(keptFields, currentFields, at),
   ];
 }

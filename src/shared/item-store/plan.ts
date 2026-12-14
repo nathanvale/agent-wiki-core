@@ -111,20 +111,50 @@ function emptyStorePlan(
 
 function firstRevisionsByKeyOf(
   revisions: ItemStoreContents["revisions"],
-): ReadonlyMap<string, FirstArrivalSubject> {
-  const byKey = new Map<string, FirstArrivalSubject>();
+): ReadonlyMap<string, FirstArrivalSubject | null> {
+  const byKey = new Map<string, FirstArrivalSubject | null>();
   for (const revision of revisions) {
     const key = itemKeyOf(revision.source, revision.id);
     if (byKey.has(key)) continue;
-    byKey.set(key, {
-      source: revision.source,
-      subject: revision.subject,
-      occurredMilliseconds: revision.occurredMilliseconds,
-      arrivedMilliseconds: instantMilliseconds(revision.arrivedAt),
-      operationId: revision.operationId,
-    });
+    byKey.set(
+      key,
+      revision.eventTime.kind === "dated"
+        ? {
+            source: revision.source,
+            subject: revision.subject,
+            occurredMilliseconds: revision.eventTime.occurredMilliseconds,
+            arrivedMilliseconds: instantMilliseconds(revision.arrivedAt),
+            operationId: revision.operationId,
+          }
+        : null,
+    );
   }
   return byKey;
+}
+
+function isPlannedAdditionLate(input: {
+  readonly source: string;
+  readonly subject: ItemSubject;
+  readonly occurred: string | undefined;
+  readonly arrivedMilliseconds: number;
+  readonly plannedOperationId: string;
+  readonly coverage: ItemStoreContents["coverage"];
+  readonly orderWithPlan: ReadonlyMap<string, number>;
+  readonly scheduledSources: ReadonlySet<string>;
+}): boolean {
+  if (input.occurred === undefined) return false;
+  return arrivedLate({
+    first: {
+      source: input.source,
+      subject: input.subject,
+      occurredMilliseconds: instantMilliseconds(input.occurred),
+      arrivedMilliseconds: input.arrivedMilliseconds,
+      operationId: input.plannedOperationId,
+    },
+    coverage: input.coverage,
+    sequences: input.orderWithPlan,
+    scheduledSources: input.scheduledSources,
+  });
 }
 
 function countPlannedItems(input: {
@@ -167,18 +197,15 @@ function countPlannedItems(input: {
     const current = currentFingerprintByKey.get(key) ?? null;
     if (current === null) {
       wouldAdd += 1;
-      const hypotheticalFirst: FirstArrivalSubject = {
-        source: batch.source,
-        subject,
-        occurredMilliseconds: instantMilliseconds(item.occurred),
-        arrivedMilliseconds,
-        operationId: plannedOperationId,
-      };
       if (
-        arrivedLate({
-          first: hypotheticalFirst,
+        isPlannedAdditionLate({
+          source: batch.source,
+          subject,
+          occurred: item.occurred,
+          arrivedMilliseconds,
+          plannedOperationId,
           coverage: snapshot.coverage,
-          sequences: orderWithPlan,
+          orderWithPlan,
           scheduledSources,
         })
       ) {
@@ -188,9 +215,9 @@ function countPlannedItems(input: {
     }
     if (current === itemFingerprint(item)) unchanged += 1;
     else wouldRevise += 1;
-    const first = firstRevisionByKey.get(key);
+    const first = firstRevisionByKey.get(key) ?? null;
     if (
-      first !== undefined &&
+      first !== null &&
       arrivedLate({
         first,
         coverage: snapshot.coverage,

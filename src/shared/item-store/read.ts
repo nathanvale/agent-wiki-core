@@ -18,13 +18,21 @@ import {
 import type { StoreOutcome } from "./database.ts";
 import { instantMilliseconds } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import type { OriginKey } from "../../ingestion/origin-key/rules.ts";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
+import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import { storedItemConsentOf } from "./item-consent.ts";
 import type { StoredItemConsent } from "./item-consent.ts";
+import { storedItemEventTimeOf, storedItemStateOf } from "./item-state.ts";
+import type {
+  ItemEventTime,
+  StoredItemCompletion,
+  StoredItemDue,
+  StoredItemInstant,
+} from "./item-state.ts";
 import { itemKeyOf, requireStoredItemSubject } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { arrivedLate } from "./late-item.ts";
-import type { PartyKey } from "../../ingestion/party-key/rules.ts";
-import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import { readStoredRecordMarks } from "./record-marks.ts";
 import {
   itemEligibleStateOf,
@@ -36,7 +44,7 @@ import {
 import type { ItemEligibleState, StoredRetraction } from "./retractions.ts";
 import type { StoreRefusalReason } from "./rules.ts";
 
-type StoredItemRevision = {
+export type StoredItemRevision = {
   readonly arrival: number;
   readonly source: string;
   readonly id: string;
@@ -44,8 +52,11 @@ type StoredItemRevision = {
   readonly kind: string;
   readonly subject: ItemSubject;
   readonly locator: string;
-  readonly occurred: string;
-  readonly occurredMilliseconds: number;
+  readonly eventTime: ItemEventTime;
+  readonly createdAt: StoredItemInstant | null;
+  readonly due: StoredItemDue | null;
+  readonly completion: StoredItemCompletion | null;
+  readonly originKey: OriginKey | null;
   readonly channel: string | null;
   readonly text: string | null;
   readonly refersTo: { readonly from: string; readonly through: string } | null;
@@ -66,6 +77,32 @@ type CurrentItemRevision = StoredItemRevision & {
   readonly revisionCount: number;
   readonly eligibility: ItemEligibleState;
 };
+
+export type EventTimeItem = CurrentItemRevision & {
+  readonly eventTime: {
+    readonly kind: "dated";
+    readonly occurred: string;
+    readonly occurredMilliseconds: number;
+  };
+  readonly occurred: string;
+  readonly occurredMilliseconds: number;
+};
+
+export function eventTimeCurrentItems(
+  items: readonly CurrentItemRevision[],
+): readonly EventTimeItem[] {
+  const withEventTime: EventTimeItem[] = [];
+  for (const item of items) {
+    if (item.eventTime.kind !== "dated") continue;
+    withEventTime.push({
+      ...item,
+      eventTime: item.eventTime,
+      occurred: item.eventTime.occurred,
+      occurredMilliseconds: item.eventTime.occurredMilliseconds,
+    });
+  }
+  return withEventTime;
+}
 
 export type RecordMark = "filed" | "unfiled";
 
@@ -116,8 +153,17 @@ type RevisionRow = {
   readonly record: string | null;
   readonly party: string | null;
   readonly locator: string;
-  readonly occurred: string;
-  readonly occurred_ms: number;
+  readonly occurred: string | null;
+  readonly occurred_ms: number | null;
+  readonly created_at: string | null;
+  readonly created_at_ms: number | null;
+  readonly due_day: string | null;
+  readonly due_at: string | null;
+  readonly due_at_ms: number | null;
+  readonly completion_kind: string | null;
+  readonly completion_at: string | null;
+  readonly completion_at_ms: number | null;
+  readonly origin_key: string | null;
   readonly channel: string | null;
   readonly text: string | null;
   readonly refers_to_from: string | null;
@@ -140,8 +186,8 @@ type CoverageRow = {
   readonly through_ms: number;
 };
 
-function revisionsIn(
-  database: Database,
+export function revisionsIn(
+  itemStore: Database,
   formatVersion: number,
 ): StoredItemRevision[] {
   const subjectColumns =
@@ -150,35 +196,50 @@ function revisionsIn(
     formatVersion < 7
       ? "NULL AS consent_from, NULL AS consent_recorded, NULL AS consent_reference"
       : "consent_from, consent_recorded, consent_reference";
-  return database
+  const stateColumns =
+    formatVersion < 9
+      ? "NULL AS created_at, NULL AS created_at_ms, NULL AS due_day, NULL AS due_at, NULL AS due_at_ms, NULL AS completion_kind, NULL AS completion_at, NULL AS completion_at_ms, NULL AS origin_key"
+      : "created_at, created_at_ms, due_day, due_at, due_at_ms, completion_kind, completion_at, completion_at_ms, origin_key";
+  return itemStore
     .query<RevisionRow, []>(
-      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, ${consentColumns}, arrived_at, operation_id FROM revisions ORDER BY arrival`,
+      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, ${stateColumns}, channel, text, refers_to_from, refers_to_through, ${consentColumns}, arrived_at, operation_id FROM revisions ORDER BY arrival`,
     )
     .all()
-    .map((row) => ({
-      arrival: row.arrival,
-      source: row.source,
-      id: row.id,
-      fingerprint: row.fingerprint,
-      kind: row.kind,
-      subject: requireStoredItemSubject(row.record, row.party, "revisions"),
-      locator: row.locator,
-      occurred: row.occurred,
-      occurredMilliseconds: row.occurred_ms,
-      channel: row.channel,
-      text: row.text,
-      refersTo:
-        row.refers_to_from !== null && row.refers_to_through !== null
-          ? { from: row.refers_to_from, through: row.refers_to_through }
-          : null,
-      consent: storedItemConsentOf({
-        consent_from: row.consent_from,
-        consent_recorded: row.consent_recorded,
-        consent_reference: row.consent_reference,
-      }),
-      arrivedAt: row.arrived_at,
-      operationId: row.operation_id,
-    }));
+    .map((row) => {
+      const eventTime = storedItemEventTimeOf({
+        occurred: row.occurred,
+        occurred_ms: row.occurred_ms,
+        party: row.party,
+      });
+      const state = storedItemStateOf(row);
+      return {
+        arrival: row.arrival,
+        source: row.source,
+        id: row.id,
+        fingerprint: row.fingerprint,
+        kind: row.kind,
+        subject: requireStoredItemSubject(row.record, row.party, "revisions"),
+        locator: row.locator,
+        eventTime,
+        createdAt: state.createdAt,
+        due: state.due,
+        completion: state.completion,
+        originKey: state.originKey,
+        channel: row.channel,
+        text: row.text,
+        refersTo:
+          row.refers_to_from !== null && row.refers_to_through !== null
+            ? { from: row.refers_to_from, through: row.refers_to_through }
+            : null,
+        consent: storedItemConsentOf({
+          consent_from: row.consent_from,
+          consent_recorded: row.consent_recorded,
+          consent_reference: row.consent_reference,
+        }),
+        arrivedAt: row.arrived_at,
+        operationId: row.operation_id,
+      };
+    });
 }
 
 export function coverageClaimsIn(
@@ -207,7 +268,8 @@ type PartyKeyItemRow = {
   readonly source: string;
   readonly id: string;
   readonly party: string;
-  readonly occurred_ms: number;
+  readonly occurred: string | null;
+  readonly occurred_ms: number | null;
 };
 
 export function partyKeyItemsIn(
@@ -217,7 +279,7 @@ export function partyKeyItemsIn(
   if (formatVersion < 5) return [];
   return itemStore
     .query<PartyKeyItemRow, []>(
-      "SELECT source, id, party, occurred_ms FROM revisions WHERE party IS NOT NULL AND arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) ORDER BY source, id",
+      "SELECT source, id, party, occurred, occurred_ms FROM revisions WHERE party IS NOT NULL AND arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) ORDER BY source, id",
     )
     .all()
     .map((row) => {
@@ -227,11 +289,21 @@ export function partyKeyItemsIn(
           'the store table "revisions" holds an invalid item subject',
         );
       }
+      const eventTime = storedItemEventTimeOf({
+        occurred: row.occurred,
+        occurred_ms: row.occurred_ms,
+        party: row.party,
+      });
+      if (eventTime.kind !== "dated") {
+        refuseStoreLayout(
+          'the store table "revisions" holds an undated party item',
+        );
+      }
       return {
         source: row.source,
         id: row.id,
         subject: { kind: "party" as const, party },
-        occurredMilliseconds: row.occurred_ms,
+        occurredMilliseconds: eventTime.occurredMilliseconds,
       };
     });
 }
@@ -286,18 +358,21 @@ function currentItemRevisions(input: {
     return [
       {
         ...current,
-        late: arrivedLate({
-          first: {
-            source: first.source,
-            subject: first.subject,
-            occurredMilliseconds: first.occurredMilliseconds,
-            arrivedMilliseconds: instantMilliseconds(first.arrivedAt),
-            operationId: first.operationId,
-          },
-          coverage,
-          sequences,
-          scheduledSources,
-        }),
+        late:
+          first.eventTime.kind === "dated" && current.eventTime.kind === "dated"
+            ? arrivedLate({
+                first: {
+                  source: first.source,
+                  subject: first.subject,
+                  occurredMilliseconds: first.eventTime.occurredMilliseconds,
+                  arrivedMilliseconds: instantMilliseconds(first.arrivedAt),
+                  operationId: first.operationId,
+                },
+                coverage,
+                sequences,
+                scheduledSources,
+              })
+            : false,
         revisionCount: history.length,
         eligibility: itemEligibleStateOf(
           current.source,

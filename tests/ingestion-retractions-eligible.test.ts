@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -242,5 +244,81 @@ describe("spec G check 3: no resurrection", () => {
     expect(byId.get("gone-1")).toBe("retracted");
     expect(byId.get("kept-1")).toBe("eligible");
     expect(byId.get("fresh-2")).toBe("eligible");
+  });
+
+  test("retraction finality holds on undated items after overlapping re-send", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const declarations: IngestionDeclarations = {
+      sources: {
+        chat: { channels: ["direct"] },
+        reflection: { channels: [] },
+        reminders: { channels: [] },
+      },
+      kinds: {
+        interaction: { text: false },
+        followup: { text: false, undated: true },
+      },
+      families: ["person"],
+    };
+    const batch = {
+      version: 1,
+      source: "reminders",
+      window: {
+        from: "2026-11-01T00:00:00Z",
+        through: "2026-11-08T00:00:00Z",
+      },
+      records: ["person_ada_example"],
+      items: [
+        {
+          id: "undated-r-1",
+          kind: "followup",
+          record: "person_ada_example",
+          locator: "reminders:undated-r-1",
+          completion: { kind: "open" },
+        },
+      ],
+    };
+
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: declarations.sources,
+      ingestionKinds: declarations.kinds,
+    });
+    const first = await cli.inProcess(pushArguments(wiki, batch));
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const retracted = await cli.inProcess(
+      pushArguments(wiki, {
+        ...batch,
+        items: [],
+        retractions: [{ id: "undated-r-1", record: "person_ada_example" }],
+      }),
+    );
+    expect(retracted).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const resent = await cli.inProcess(
+      pushArguments(wiki, {
+        ...batch,
+        items: [
+          {
+            id: "undated-r-1",
+            kind: "followup",
+            record: "person_ada_example",
+            locator: "reminders:undated-r-1",
+            completion: { kind: "completed" },
+          },
+        ],
+      }),
+    );
+    expect(resent).toMatchObject({ kind: "envelope", exitCode: 0 });
+
+    const item = storedIn(stateHome).items.find(
+      (entry) => entry.id === "undated-r-1",
+    );
+    expect(item?.eligibility).toBe("retracted");
+    expect(item?.eventTime).toEqual({ kind: "undated" });
+    expect(item?.revisionCount).toBe(2);
   });
 });

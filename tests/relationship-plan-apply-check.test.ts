@@ -84,7 +84,7 @@ async function runRelationshipSlice(
     storeEpoch: 0,
     window: { from: month.from, through: month.through },
     readThrough: person.messages.length,
-    accepts: { version: 1, addition: 4 },
+    accepts: { version: 1, addition: 5 },
     parties: [],
     records: [
       {

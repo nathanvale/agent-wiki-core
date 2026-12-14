@@ -404,7 +404,10 @@ export function prepareCaptureInOpenStore(input: {
   if (contextRead.value.kind === "retracted") {
     return { kind: "refused", refusal: { kind: "retracted" } };
   }
-  const occurred = contextRead.value.existingOccurred ?? input.nowIso;
+  const occurred =
+    contextRead.value.existingItem.kind === "dated"
+      ? contextRead.value.existingItem.occurred
+      : input.nowIso;
   const rawBatch = buildCaptureBatchRaw({
     reflectionSource: input.reflectionSource,
     reflectionKind: input.reflectionKind,

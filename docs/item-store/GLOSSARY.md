@@ -10,7 +10,9 @@ here.
 ### Time and coverage
 
 **Event time**:
-When the thing an item records happened, as an instant with its offset.
+When the thing an item records happened, as an instant with its offset. An item
+whose kind declares `undated: true` may omit event time when bound to a record ID,
+never a party key.
 _Avoid_: timestamp, date, occurred-at; created date (a note's)
 
 **Arrival time**:
@@ -49,7 +51,8 @@ claimed to cover for its source and item subject, except that an item from a
 whose event time is after its arrival time (`occurred > arrived`) is never late.
 Once a scheduled item's event time is at or before its arrival time
 (`occurred <= arrived`), the coverage-span check applies unchanged. A revision
-is never late, and an item in a coverage gap is not late.
+is never late, an item in a coverage gap is not late, and an undated item is
+never late.
 _Avoid_: out-of-order item, stale item, lateness; backfill (a backfill pushes
 old history, whose items may or may not be late)
 
@@ -185,7 +188,10 @@ receipt (unqualified)
 
 **Item revision**:
 One stored version of an item. A push that brings an item with changed content
-adds an item revision and never replaces one. Code may say version and update.
+adds an item revision and never replaces one. A revision may change an item's
+subject record or kind; the latest arrival governs current reads and retractions,
+while erasure removes every revision of an item that ever named the erased record.
+Code may say version and update.
 _Avoid_: revision (unqualified: a chapter revision is the relationship
 context's); edit (for a stored item revision: a note edit changes a filed note); copy
 
@@ -206,7 +212,7 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
-| Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
+| Event time | `src/shared/item-store/item-state.ts`, `src/shared/item-store/read.ts` | item field `occurred`, types `ItemEventTime`, `EventTimeItem`, `storedItemEventTimeOf`, `itemEventTimeColumnsOf`, `eventTimeCurrentItems`, kinds `instant`, `outside-window`, `undated-party` |
 | Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
 | Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/coverage.ts`, `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coveredSpansForRecord`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
 | Record resolution | `src/shared/record-resolution.ts`, `src/shared/item-store/item-subject.ts` | `filedRecords`, `resolveFiledRecord`, `resolveItemSubjects`, `itemSubjectOf`, `itemSubjectFromColumns`, `equalItemSubjects`, types `FiledRecords`, `RecordResolution`, `ItemSubject`, `ItemSubjectResolution`, `ResolvableItem`, `ResolvedItemSubject`, kinds `record-not-filed`, `record-shared` |
@@ -222,7 +228,7 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 | Store format version, Store upgrade | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | `storeFormatVersionOf`, `runStoreFormatSteps` |
 | Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
-| Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
+| Current item revision | `src/shared/item-store/read.ts`, `src/shared/item-store/read-items.ts` | types `CurrentItemRevision`, `StoredItemRevision`, `StoredItemSnapshot`, `ReadStoredItemsSnapshotOutcome`, `readStoredItemSnapshots`, table `revisions` |
 | Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |
 | Late item | `src/shared/item-store/late-item.ts` | `arrivedLate`, `FirstArrivalSubject`, `scheduledSourcesOf`, fields `late`, `wouldBeLate` |
 | State report, Unfinished case | `src/ingestion/state-report.ts`, `src/ingestion/state-report/rules.ts`, `src/ingestion/state-report/read.ts` | route `state report`, `readStateReport`, `StateReportRead` (`read`, `refused`), `UnfinishedCommandKind`, `stateCommandKind`, `unfinishedNextSteps` |

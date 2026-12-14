@@ -28,9 +28,9 @@ import {
 import { parseJsonRecord } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
-const acceptsOracle = { version: 1, addition: 4 } as const;
+const acceptsOracle = { version: 1, addition: 5 } as const;
 const batchJsonSchemaIdOracle =
-  "urn:agent-wiki-core:ingestion-batch:version-1:addition-4";
+  "urn:agent-wiki-core:ingestion-batch:version-1:addition-5";
 
 const committedSchemaText = readFileSync(
   join(root, batchJsonSchemaFile),
@@ -327,13 +327,13 @@ describe("spec F check 4: JSON Schema, compatibility and empty-unfiled fingerpri
     expect(committedSchema).toEqual(generatedBatchJsonSchema());
     expect(committedSchema["$id"]).toBe(batchJsonSchemaIdOracle);
     expect(committedSchema["title"]).toBe(
-      "Ingestion batch, contract version 1, addition 4",
+      "Ingestion batch, contract version 1, addition 5",
     );
     const description =
       typeof committedSchema["description"] === "string"
         ? committedSchema["description"]
         : "";
-    expect(description).toContain("these 28 rules:");
+    expect(description).toContain("these 30 rules:");
     expect(description).toContain("unfiled");
   });
 

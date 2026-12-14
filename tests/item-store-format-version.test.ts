@@ -22,7 +22,7 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
-const lastStepTable = "revisions_v7";
+const lastStepTable = "revisions_v9";
 
 const olderStores = [
   { formatVersion: 1, folder: "format-1-store" },

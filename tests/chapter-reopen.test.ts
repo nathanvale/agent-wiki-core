@@ -196,7 +196,7 @@ describe("spec W AC 1 & AC 2: chapter reopen surface, v7 upgrade, open, and dism
       reasonPath,
     ]);
     expect(opened.exitCode, opened.envelope.message).toBe(0);
-    expect(readPragmaUserVersion(v7StorePath)).toBe(8);
+    expect(readPragmaUserVersion(v7StorePath)).toBe(9);
     const dbAfter = new Database(v7StorePath, { readonly: true });
     try {
       const revisionsAfter =

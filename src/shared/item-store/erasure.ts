@@ -200,6 +200,7 @@ function executePhaseTwoRemove(
   operationId: string,
 ): StoredErasureRun {
   database.run("BEGIN IMMEDIATE");
+  upgradeStoreInTransaction(database, storeFormatVersionOf(database));
   const plan = readErasurePlanIn(database, run.requestId);
   if (plan === null) {
     refuseStoreLayout(
@@ -236,6 +237,7 @@ function executePhaseThreeClean(
   }
   database.run("VACUUM");
   database.run("BEGIN IMMEDIATE");
+  upgradeStoreInTransaction(database, storeFormatVersionOf(database));
   const updatedIds = addOperationId(run.operationIds, operationId);
   database
     .query(
@@ -261,6 +263,7 @@ function executePhaseFourComplete(input: {
     liveEpoch > run.storeEpoch ? liveEpoch : run.storeEpoch,
   );
   database.run("BEGIN IMMEDIATE");
+  upgradeStoreInTransaction(database, storeFormatVersionOf(database));
   const updatedIds = addOperationId(run.operationIds, operationId);
   database
     .query(

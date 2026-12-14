@@ -56,10 +56,10 @@ function consentedItem(
 }
 
 describe("item consent contract addition 4 and fingerprint stability", () => {
-  test("batchContract is version 1 addition 4 and schema $id carries addition-4", () => {
-    expect(batchContract).toEqual({ version: 1, addition: 4 });
+  test("batchContract is version 1 addition 5 and schema $id carries addition-5", () => {
+    expect(batchContract).toEqual({ version: 1, addition: 5 });
     expect(committedSchema["$id"]).toBe(
-      "urn:agent-wiki-core:ingestion-batch:version-1:addition-4",
+      "urn:agent-wiki-core:ingestion-batch:version-1:addition-5",
     );
   });
 

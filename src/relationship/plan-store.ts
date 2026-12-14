@@ -18,7 +18,9 @@ import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import {
+  type EventTimeItem,
   type ItemStoreContents,
+  eventTimeCurrentItems,
   readItemStore,
 } from "../shared/item-store/read.ts";
 import {
@@ -58,7 +60,7 @@ export type LoadedPlanStore = {
   readonly readThrough: number;
 };
 
-export type ResolvedStoredItem = ItemStoreContents["items"][number] & {
+export type ResolvedStoredItem = EventTimeItem & {
   readonly record: string;
 };
 
@@ -111,7 +113,7 @@ function resolvedItemsOf(
 ): readonly ResolvedStoredItem[] {
   const resolvedItems: ResolvedStoredItem[] = [];
   for (const { item, resolution } of resolveItemSubjects(
-    items,
+    eventTimeCurrentItems(items),
     peopleListRows,
   )) {
     if (resolution.kind === "named" || resolution.kind === "linked") {
@@ -143,7 +145,21 @@ export function resolveItemsAndHeldLocators(
   readonly heldSourceLocators: ReadonlySet<string>;
 } {
   const resolvedItems = resolvedItemsOf(items, peopleListRows);
-  const locatorStates = recordLocatorStatesOf(resolvedItems, recordId);
+  const undatedRecordLocators = items.flatMap((item) =>
+    item.eventTime.kind === "undated" && item.subject.kind === "record"
+      ? [
+          {
+            record: item.subject.record,
+            locator: item.locator,
+            eligibility: item.eligibility,
+          },
+        ]
+      : [],
+  );
+  const locatorStates = recordLocatorStatesOf(
+    [...resolvedItems, ...undatedRecordLocators],
+    recordId,
+  );
   const heldSourceLocators = new Set<string>();
   for (const locator of locatorStates.keys()) {
     if (locatorEligibleStateOf(locatorStates, locator) === "eligible") {

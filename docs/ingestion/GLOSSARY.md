@@ -57,7 +57,8 @@ _Avoid_: thread, conversation, folder
 
 **Item kind**:
 A consumer-declared kind of ingested item, with whether its items may carry text
-and how much. Code may say type and kind.
+and how much, and whether `undated: true` lets items of that kind omit event time.
+Code may say type and kind.
 _Avoid_: category; log kind (a weekly log row's)
 
 **Enabled family**:
@@ -92,8 +93,9 @@ _Avoid_: minor version, extension, extra field; revision (an item's)
 ### Batches and items
 
 **Ingested item**:
-One dated piece of evidence about one item subject, pushed from outside. It
-never becomes a note. Say item once the context is clear. Code may say entry.
+One piece of evidence about one item subject, dated by event time or undated when
+its item kind declares `undated: true`, pushed from outside. It never becomes a
+note. Say item once the context is clear. Code may say entry.
 _Avoid_: message, event, row; record (a record is a note); import; log row (the
 owner's weekly log has rows)
 
@@ -167,6 +169,17 @@ agreed (`from`: `all-participants`), the local date the consent was given
 It is about one item, not a standing person-level consent state on a record.
 _Avoid_: permission, agreement, release, approval (approval is of a chapter)
 
+**Item completion**:
+Optional tagged state on an item (`open`, or `completed` with optional `at`),
+with optional `createdAt` and `due`.
+_Avoid_: done flag, completion status
+
+**Origin key**:
+Keyed HMAC-SHA-256 digest (`ok1_...`) of an item's canonical origin, built with
+the owner's secret so deduplication leaks no text or contact value. See also
+Party key, Source locator.
+_Avoid_: origin URL, task URL, source URL, link hash
+
 **Batch finding**:
 A finding about one position in a batch. It names its kind and never a value
 from the batch.
@@ -228,7 +241,7 @@ _Avoid_: classify, recover, reconcile, resume
 **Landed**:
 Said of a stopped write that settles as having reached the note. A note
 surface answers it with `landed(savedName)`.
-_Avoid_: applied, committed, completed
+_Avoid_: applied, committed, completed (for a landed write: item completion marks an item done)
 
 **Command-owned section**:
 A section heading a consumer's own routes write through `publishSection`,
@@ -313,7 +326,7 @@ _Avoid_: connector harness, connector test suite, TCK
 | Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`, `ownWordsSource`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
 | Own-words source | `src/ingestion/batch/own-words/rules.ts` | declaration field `ownWordsSource`, kind `text-not-own-words`, summary field `nonOwnWordsTextRows` |
 | Scheduled source | `src/ingestion/rules.ts`, `src/connector-kit/conformance-core.ts`, `src/connector-kit/conformance-scheduled.ts` | source declaration field `scheduled`, helper `scheduledSourcesOf`, kit fixture `scheduledMoveFixture`, kit check `scheduled-move`, finding kinds `scheduled-move-fixture-missing`, `scheduled-move-item-of-threw`, `scheduled-move-batch-invalid`, `scheduled-move-id-changed`, `scheduled-move-locator-changed`, `scheduled-move-occurred-unchanged` |
-| Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`, kind field `holds`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
+| Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`, kind fields `holds`, `undated`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
 | Locator scheme, Opaque code, Original resolver | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome`, `OriginalAccess`, `OriginalOutcome`, `OriginalResolver` on `./ingestion`, source field `locator`, kind `locator-scheme` |
 | Connector kit | `src/connector-kit/` | `./connector-kit`, `connectorConformance`, `ReadIdentityOutcome`, `ConnectorIdentityFixture`, `ConnectorConformance*` |
@@ -321,6 +334,8 @@ _Avoid_: connector harness, connector test suite, TCK
 | Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Item consent | `src/ingestion/batch/item-consent/rules.ts`, `src/shared/item-store/item-consent.ts` | `itemConsentV1Shape`, `ItemConsentV1`, `itemConsentFindings`, `itemConsentParserOnlyRules`, `StoredItemConsent`, `storedItemConsentOf`, `itemConsentColumnsOf`, kind field `consent`, item field `consent`, kind `consent-missing`, columns `consent_from`, `consent_recorded`, `consent_reference` |
+| Item completion | `src/ingestion/batch/item-state/rules.ts`, `src/shared/item-store/item-state.ts` | `itemDueSchema`, `itemCompletionSchema`, `itemEventTimeFindings`, `StoredItemDue`, `StoredItemCompletion`, `createdAt`, `due`, `completion`, `undated-party` |
+| Origin key | `src/ingestion/origin-key/rules.ts` | `originKey`, `parseOriginKey`, `originKeyShape`, `OriginKey`, `OriginKeyOptions`, `OriginKeyOutcome` on `./ingestion`, `origin_key` |
 | Push | `src/ingestion/push.ts`, `src/ingestion/push-outcomes.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, `StoreWriteRefusal`, `storeRefusalCauseCode`, `pushStateCauseCode`, `unchangedPushReply`, `unconfirmedPushReply`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_EPOCH_STALE`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
 | Push plan | `src/ingestion/plan.ts`, `src/ingestion/plan/rules.ts`, `src/shared/item-store/plan.ts` | route `ingestion-batch plan`, `ingestionBatchPlanFor`, `planBatchFromSnapshot`, `pushPlanLine`, `pushPlanPlainLines`, `refusedPushPlan`, `epochStalePushPlan`, `PushPlan`, `PushPlanData`, fields `wouldRetract`, `retractionsUnchanged` |
 | Store epoch | `src/ingestion/batch/retractions/rules.ts`, `src/ingestion/causes/rules.ts`, `src/shared/item-store/retractions.ts`, `src/shared/item-store/refusals.ts` | type `StoreEpoch`, `storeEpochShape`, `initialStoreEpoch`, `parseStoreEpoch`, `batchStoreEpoch`, `readStoreEpoch`, `assertMatchingStoreEpoch`, `ItemStoreEpochStale`, `epochStaleRefusalText`, batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
