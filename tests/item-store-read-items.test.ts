@@ -104,7 +104,7 @@ describe("S4: readStoredItems filters, occurred boundaries, and ordering", () =>
     expect(defaultEligible.kind).toBe("items");
     if (defaultEligible.kind !== "items") return;
     expect(defaultEligible.storeId).toBe(firstStoreId);
-    expect(Number(defaultEligible.storeEpoch)).toBe(0);
+    expect(defaultEligible.storeEpoch).toBe(0);
     expect(defaultEligible.readThrough).toBe(6);
     expect(defaultEligible.items.map((item) => item.id)).toEqual([
       "chat-ada-1",

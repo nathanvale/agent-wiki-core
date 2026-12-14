@@ -1,7 +1,5 @@
 import { z } from "zod";
 import type { StoreRefusalReason } from "../../shared/item-store/rules.ts";
-import { parseLocalDay } from "../../shared/local-day/rules.ts";
-import type { StoreEpoch } from "../batch/rules.ts";
 import type { OriginKey } from "../origin-key/rules.ts";
 import { partyKeyShape } from "../party-key/rules.ts";
 import type { PartyKey } from "../party-key/rules.ts";
@@ -88,7 +86,7 @@ export type ReadStoredItemsOutcome =
   | {
       readonly kind: "items";
       readonly storeId: string;
-      readonly storeEpoch: StoreEpoch;
+      readonly storeEpoch: number;
       readonly readThrough: number;
       readonly items: readonly StoredItemView[];
       readonly coverage: readonly StoredCoverageView[];
@@ -96,7 +94,7 @@ export type ReadStoredItemsOutcome =
   | {
       readonly kind: "no-store";
       readonly storeId: string | null;
-      readonly storeEpoch: StoreEpoch;
+      readonly storeEpoch: number;
     }
   | {
       readonly kind: "refused";
@@ -154,9 +152,7 @@ const validInstantSchema = z
   .string()
   .regex(new RegExp(ingestionStringShapes.instant))
   .refine(
-    (value) =>
-      parseLocalDay(value.slice(0, 10)) !== null &&
-      Number.isFinite(Date.parse(value)),
+    (value) => Number.isFinite(Date.parse(value)),
     "must be a valid calendar ISO-8601 instant with offset",
   );
 

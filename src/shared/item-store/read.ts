@@ -207,11 +207,6 @@ export function revisionFromRow(row: RevisionRow): StoredItemRevision {
     party: row.party,
   });
   const state = storedItemStateOf(row);
-  if ((row.refers_to_from === null) !== (row.refers_to_through === null)) {
-    refuseStoreLayout(
-      'the store table "revisions" holds a mismatched refersTo span',
-    );
-  }
   return {
     arrival: row.arrival,
     source: row.source,

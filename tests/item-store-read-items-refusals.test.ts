@@ -6,11 +6,13 @@ import { readStoredItems } from "agent-wiki-core/ingestion";
 import type {
   ReadStoredItemsOptions,
   ReadStoredItemsOutcome,
+  StoredCoverageView,
   StoredItemCompletion,
   StoredItemConsentView,
   StoredItemDue,
   StoredItemEventTime,
   StoredItemRevisionView,
+  StoredItemView,
 } from "agent-wiki-core/ingestion";
 import {
   firstStoreId,
@@ -356,6 +358,38 @@ describe("S5: readStoredItems filter guards, store-selection, no-store, and plai
       readonly from: string;
       readonly through: string;
     } | null>();
+    expectTypeOf<
+      Extract<ReadStoredItemsOutcome, { readonly kind: "no-store" }>
+    >().toEqualTypeOf<{
+      readonly kind: "no-store";
+      readonly storeId: string | null;
+      readonly storeEpoch: number;
+    }>();
+    expectTypeOf<
+      Extract<ReadStoredItemsOutcome, { readonly kind: "items" }>
+    >().toEqualTypeOf<{
+      readonly kind: "items";
+      readonly storeId: string;
+      readonly storeEpoch: number;
+      readonly readThrough: number;
+      readonly items: readonly StoredItemView[];
+      readonly coverage: readonly StoredCoverageView[];
+    }>();
+    const noStoreFake: ReadStoredItemsOutcome = {
+      kind: "no-store",
+      storeId: null,
+      storeEpoch: 0,
+    };
+    const itemsFake: ReadStoredItemsOutcome = {
+      kind: "items",
+      storeId: firstStoreId,
+      storeEpoch: 0,
+      readThrough: 0,
+      items: [],
+      coverage: [],
+    };
+    expectTypeOf(noStoreFake).toExtend<ReadStoredItemsOutcome>();
+    expectTypeOf(itemsFake).toExtend<ReadStoredItemsOutcome>();
     expectTypeOf<
       Extract<ReadStoredItemsOutcome, { readonly kind: "refused" }>
     >().toEqualTypeOf<{

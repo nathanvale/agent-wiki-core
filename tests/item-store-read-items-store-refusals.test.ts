@@ -110,17 +110,25 @@ describe("S5: readStoredItems store-condition refusals", () => {
       kind: "refused",
       reason: "below-floor",
     });
+    if (belowFloorOutcome.kind === "refused") {
+      expect(belowFloorOutcome.message).toContain("Repair:");
+    }
 
     const newerHome = newStateHome();
     mkdirSync(storeFolderIn(newerHome), { recursive: true });
     writeNewerFormatStore(storePathIn(newerHome, firstStoreId));
-    expect(
-      readStoredItems({
-        cli: "fixture-wiki",
-        wikiRoot: wiki,
-        environment: { XDG_STATE_HOME: newerHome },
-      }),
-    ).toMatchObject({ kind: "refused", reason: "newer-format" });
+    const newerOutcome = readStoredItems({
+      cli: "fixture-wiki",
+      wikiRoot: wiki,
+      environment: { XDG_STATE_HOME: newerHome },
+    });
+    expect(newerOutcome).toMatchObject({
+      kind: "refused",
+      reason: "newer-format",
+    });
+    if (newerOutcome.kind === "refused") {
+      expect(newerOutcome.message).toContain("Repair:");
+    }
 
     const identityHome = newStateHome();
     mkdirSync(storeFolderIn(identityHome), { recursive: true });
@@ -128,35 +136,50 @@ describe("S5: readStoredItems store-condition refusals", () => {
       storePathIn(identityHome, firstStoreId),
       secondStoreId,
     );
-    expect(
-      readStoredItems({
-        cli: "fixture-wiki",
-        wikiRoot: wiki,
-        environment: { XDG_STATE_HOME: identityHome },
-      }),
-    ).toMatchObject({ kind: "refused", reason: "identity" });
+    const identityOutcome = readStoredItems({
+      cli: "fixture-wiki",
+      wikiRoot: wiki,
+      environment: { XDG_STATE_HOME: identityHome },
+    });
+    expect(identityOutcome).toMatchObject({
+      kind: "refused",
+      reason: "identity",
+    });
+    if (identityOutcome.kind === "refused") {
+      expect(identityOutcome.message).toContain("Repair:");
+    }
 
     const notWritableHome = newStateHome();
     mkdirSync(join(notWritableHome, "fixture-wiki"), { recursive: true });
     writeFileSync(storeFolderIn(notWritableHome), "not-a-directory");
-    expect(
-      readStoredItems({
-        cli: "fixture-wiki",
-        wikiRoot: wiki,
-        environment: { XDG_STATE_HOME: notWritableHome },
-      }),
-    ).toMatchObject({ kind: "refused", reason: "not-writable" });
+    const notWritableOutcome = readStoredItems({
+      cli: "fixture-wiki",
+      wikiRoot: wiki,
+      environment: { XDG_STATE_HOME: notWritableHome },
+    });
+    expect(notWritableOutcome).toMatchObject({
+      kind: "refused",
+      reason: "not-writable",
+    });
+    if (notWritableOutcome.kind === "refused") {
+      expect(notWritableOutcome.message).toContain("Repair:");
+    }
 
     const corruptBytesHome = newStateHome();
     mkdirSync(storeFolderIn(corruptBytesHome), { recursive: true });
     writeFileSync(storePathIn(corruptBytesHome, firstStoreId), "not-sqlite");
-    expect(
-      readStoredItems({
-        cli: "fixture-wiki",
-        wikiRoot: wiki,
-        environment: { XDG_STATE_HOME: corruptBytesHome },
-      }),
-    ).toMatchObject({ kind: "refused", reason: "corrupt" });
+    const corruptBytesOutcome = readStoredItems({
+      cli: "fixture-wiki",
+      wikiRoot: wiki,
+      environment: { XDG_STATE_HOME: corruptBytesHome },
+    });
+    expect(corruptBytesOutcome).toMatchObject({
+      kind: "refused",
+      reason: "corrupt",
+    });
+    if (corruptBytesOutcome.kind === "refused") {
+      expect(corruptBytesOutcome.message).toContain("Repair:");
+    }
 
     const corruptRowHome = newStateHome();
     await pushBatchOk(

@@ -171,12 +171,14 @@ export function readStoredItems(
     environment: parsed.value.environment,
   });
   switch (resolved.kind) {
-    case "none":
+    case "none": {
+      const storeEpoch: number = initialStoreEpoch;
       return {
         kind: "no-store",
         storeId: null,
-        storeEpoch: initialStoreEpoch,
+        storeEpoch,
       };
+    }
     case "refused":
       return {
         kind: "refused",
@@ -186,21 +188,25 @@ export function readStoredItems(
     case "store": {
       const read = readStoredItemsIn(resolved.selection, parsed.value.request);
       switch (read.kind) {
-        case "items":
+        case "items": {
+          const storeEpoch: number = read.storeEpoch;
           return {
             kind: "items",
             storeId: resolved.selection.storeId,
-            storeEpoch: read.storeEpoch,
+            storeEpoch,
             readThrough: read.readThrough,
             items: read.items.map(toStoredItemView),
             coverage: read.coverage.map(toStoredCoverageView),
           };
-        case "no-store":
+        }
+        case "no-store": {
+          const storeEpoch: number = read.storeEpoch;
           return {
             kind: "no-store",
             storeId: resolved.selection.storeId,
-            storeEpoch: read.storeEpoch,
+            storeEpoch,
           };
+        }
         case "refused":
           return {
             kind: "refused",

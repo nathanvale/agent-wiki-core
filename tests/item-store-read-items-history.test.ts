@@ -82,7 +82,7 @@ describe("S4: readStoredItems revision history and coverage claims", () => {
           record: "person_ben_example",
           locator: "tasks:tracked-1",
           createdAt: "2026-11-01T08:00:00Z",
-          due: { kind: "instant", at: "2026-12-01T09:30:00Z" },
+          due: { kind: "instant", at: "2026-12-08T09:30:00Z" },
           completion: { kind: "completed", at: "2026-11-06T15:00:00Z" },
           originKey: itemOrigin,
         },
@@ -109,7 +109,7 @@ describe("S4: readStoredItems revision history and coverage claims", () => {
     const item = currentRead.items[0];
     expect(item?.due).toEqual({
       kind: "instant",
-      at: "2026-12-01T09:30:00Z",
+      at: "2026-12-08T09:30:00Z",
     });
     expect(item?.completion).toEqual({
       kind: "completed",
@@ -143,7 +143,7 @@ describe("S4: readStoredItems revision history and coverage claims", () => {
       {
         kind: "note",
         subject: { kind: "record", record: "person_ben_example" },
-        due: { kind: "instant", at: "2026-12-01T09:30:00Z" },
+        due: { kind: "instant", at: "2026-12-08T09:30:00Z" },
         completion: { kind: "completed", at: "2026-11-06T15:00:00Z" },
         eventTime: { kind: "undated" },
       },

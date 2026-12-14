@@ -42,7 +42,116 @@ function copyFixtureStore(stateHome: string, fixtureFile: string): string {
   return storePath;
 }
 
+function seedFormatCompatStore(storePath: string, version: number): void {
+  const db = new Database(storePath, { create: false, readwrite: true });
+  try {
+    const rev1OccurredMs = Date.parse("2026-11-02T10:00:00Z");
+    const rev2OccurredMs = Date.parse("2026-11-02T11:00:00Z");
+    const fromMs = Date.parse("2026-11-01T00:00:00Z");
+    const throughMs = Date.parse("2026-11-08T00:00:00Z");
+    const insertRevision = db.query(
+      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES (?, 'chat', 'compat-item-1', ?, ?, 'person_ada_example', 'chat:compat-item-1', ?, ?, 'direct', NULL, NULL, NULL, ?, ?)",
+    );
+    insertRevision.run(
+      1,
+      "fp-1",
+      "interaction",
+      "2026-11-02T10:00:00Z",
+      rev1OccurredMs,
+      "2026-11-02T10:05:00Z",
+      "op-1",
+    );
+    insertRevision.run(
+      2,
+      "fp-2",
+      "note",
+      "2026-11-02T11:00:00Z",
+      rev2OccurredMs,
+      "2026-11-02T11:05:00Z",
+      "op-2",
+    );
+    db.query(
+      "INSERT INTO coverage (claim, operation_id, source, record, from_instant, through_instant, from_ms, through_ms) VALUES (1, 'op-1', 'chat', 'person_ada_example', '2026-11-01T00:00:00Z', '2026-11-08T00:00:00Z', ?, ?)",
+    ).run(fromMs, throughMs);
+    if (version >= 6) {
+      db.query(
+        "UPDATE meta SET value = '2' WHERE key = 'highest_arrival'",
+      ).run();
+    }
+  } finally {
+    db.close();
+  }
+}
+
+function checkFormatCompatVersion(
+  version: number,
+  wiki: string,
+): readonly string[] {
+  const stateHome = newStateHome();
+  mkdirSync(storeFolderIn(stateHome), { recursive: true });
+  const storePath = storePathIn(stateHome, firstStoreId);
+  writeEmptyItemStore(storePath, firstStoreId, version);
+  seedFormatCompatStore(storePath, version);
+
+  const bytesBefore = readFileSync(storePath);
+  const hashBefore = sha256Of(storePath);
+  const mtimeBefore = statSync(storePath).mtimeMs;
+  const label = `v${String(version)}`;
+  const outcome = readStoredItems({
+    cli: "fixture-wiki",
+    wikiRoot: wiki,
+    environment: { XDG_STATE_HOME: stateHome },
+  });
+  if (outcome.kind !== "items") {
+    return [`${label}: expected items, got ${outcome.kind}`];
+  }
+  const failures: string[] = [];
+  const arrivals = outcome.items[0]?.revisions.map((rev) => rev.arrival);
+  if (JSON.stringify(arrivals) !== "[1,2]") {
+    failures.push(`${label}: expected [1,2], got ${JSON.stringify(arrivals)}`);
+  }
+  if (outcome.coverage.length !== 1) {
+    failures.push(
+      `${label}: expected 1 coverage row, got ${String(outcome.coverage.length)}`,
+    );
+  }
+  if (outcome.readThrough !== 2) {
+    failures.push(
+      `${label}: expected readThrough 2, got ${String(outcome.readThrough)}`,
+    );
+  }
+  const bytesAfter = readFileSync(storePath);
+  if (sha256Of(storePath) !== hashBefore) {
+    failures.push(`${label}: SHA-256 changed`);
+  }
+  if (
+    bytesAfter.byteLength !== bytesBefore.byteLength ||
+    !bytesAfter.equals(bytesBefore)
+  ) {
+    failures.push(`${label}: file bytes changed`);
+  }
+  if (statSync(storePath).mtimeMs !== mtimeBefore) {
+    failures.push(`${label}: mtimeMs changed`);
+  }
+  const versionAfter = readPragmaUserVersion(storePath);
+  if (versionAfter !== version) {
+    failures.push(
+      `${label}: PRAGMA user_version changed to ${String(versionAfter)}`,
+    );
+  }
+  return failures;
+}
+
 describe("S4: Format 1..8 read-only compatibility and index-backed structural scale", () => {
+  test("reads every Store Format version 1 through 8 read-only without changing SHA-256, byte length, mtimeMs, or PRAGMA user_version", () => {
+    const wiki = ingestionWiki();
+    const failures: string[] = [];
+    for (const version of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
+      failures.push(...checkFormatCompatVersion(version, wiki));
+    }
+    expect(failures).toEqual([]);
+  });
+
   test("reads committed Format 7 fixture without changing bytes, SHA-256, mtimeMs, or PRAGMA user_version", () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
