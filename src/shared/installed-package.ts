@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { readEntryInfoOptional, relativeInsideRoot } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
@@ -146,6 +146,55 @@ function splitInstalledPackagePath(
   };
 }
 
+function resolveLinkedPackageTarget(input: {
+  readonly canonicalNodeModulesPath: string;
+  readonly canonicalEntryPath: string;
+  readonly realRoot: string;
+  readonly originalPath: string;
+}): InstalledPackageFolderOutcome {
+  const {
+    canonicalNodeModulesPath,
+    canonicalEntryPath,
+    realRoot,
+    originalPath,
+  } = input;
+  const resolvedTarget = realpathPackageTarget(canonicalEntryPath);
+  if (resolvedTarget === undefined) {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${canonicalEntryPath} whose target cannot be resolved inside ${canonicalNodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
+    };
+  }
+  const relInsideNodeModules = relativeInsideRoot(
+    canonicalNodeModulesPath,
+    resolvedTarget,
+  );
+  if (relInsideNodeModules === undefined || relInsideNodeModules === "") {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${canonicalEntryPath} pointing outside ${canonicalNodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
+    };
+  }
+  const targetInfo = readEntryInfoOptional(resolvedTarget);
+  if (targetInfo === undefined || targetInfo.isSymbolicLink()) {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${canonicalEntryPath} whose target is not a real folder inside ${canonicalNodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
+    };
+  }
+  if (!targetInfo.isDirectory()) {
+    return {
+      kind: "refused",
+      reason: "not-regular",
+      message: `${originalPath} has non-folder ancestor ${canonicalEntryPath}. Repair: pass a file path whose parent levels are folders.`,
+    };
+  }
+  return { kind: "folder", folderPath: resolvedTarget, isLinked: true };
+}
+
 export function resolvePackageFolderEntry(input: {
   readonly nodeModulesPath: string;
   readonly entryPath: string;
@@ -153,52 +202,48 @@ export function resolvePackageFolderEntry(input: {
   readonly originalPath: string;
 }): InstalledPackageFolderOutcome {
   const { nodeModulesPath, entryPath, realRoot, originalPath } = input;
-  const entry = readEntryInfoOptional(entryPath);
+  const relNodeModules = relativeInsideRoot(realRoot, nodeModulesPath);
+  if (relNodeModules !== "node_modules") {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${nodeModulesPath} outside ${realRoot}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
+    };
+  }
+  const relEntry = relativeInsideRoot(nodeModulesPath, entryPath);
+  if (relEntry === undefined || relEntry === "") {
+    return {
+      kind: "refused",
+      reason: "linked-folder",
+      message: `${originalPath} crosses linked folder ${entryPath} outside ${nodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
+    };
+  }
+  const entrySegments = relEntry.split(sep);
+  const parentCheck = walkStrictAncestors(
+    realRoot,
+    ["node_modules", ...entrySegments.slice(0, -1)],
+    originalPath,
+  );
+  if (parentCheck.kind !== "ok") return parentCheck;
+  const canonicalNodeModulesPath = join(realRoot, "node_modules");
+  const canonicalEntryPath = join(canonicalNodeModulesPath, ...entrySegments);
+  const entry = readEntryInfoOptional(canonicalEntryPath);
   if (entry === undefined) return { kind: "missing" };
   if (entry.isDirectory()) {
-    return { kind: "folder", folderPath: entryPath, isLinked: false };
+    return { kind: "folder", folderPath: canonicalEntryPath, isLinked: false };
   }
   if (entry.isSymbolicLink()) {
-    const resolvedTarget = realpathPackageTarget(entryPath);
-    if (resolvedTarget === undefined) {
-      return {
-        kind: "refused",
-        reason: "linked-folder",
-        message: `${originalPath} crosses linked folder ${entryPath} whose target cannot be resolved inside ${nodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
-      };
-    }
-    const relInsideNodeModules = relativeInsideRoot(
-      nodeModulesPath,
-      resolvedTarget,
-    );
-    if (relInsideNodeModules === undefined || relInsideNodeModules === "") {
-      return {
-        kind: "refused",
-        reason: "linked-folder",
-        message: `${originalPath} crosses linked folder ${entryPath} pointing outside ${nodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
-      };
-    }
-    const targetInfo = readEntryInfoOptional(resolvedTarget);
-    if (targetInfo === undefined || targetInfo.isSymbolicLink()) {
-      return {
-        kind: "refused",
-        reason: "linked-folder",
-        message: `${originalPath} crosses linked folder ${entryPath} whose target is not a real folder inside ${nodeModulesPath}. Repair: reinstall dependencies with bun install --frozen-lockfile or replace the symbolic link with a real folder inside ${realRoot}.`,
-      };
-    }
-    if (!targetInfo.isDirectory()) {
-      return {
-        kind: "refused",
-        reason: "not-regular",
-        message: `${originalPath} has non-folder ancestor ${entryPath}. Repair: pass a file path whose parent levels are folders.`,
-      };
-    }
-    return { kind: "folder", folderPath: resolvedTarget, isLinked: true };
+    return resolveLinkedPackageTarget({
+      canonicalNodeModulesPath,
+      canonicalEntryPath,
+      realRoot,
+      originalPath,
+    });
   }
   return {
     kind: "refused",
     reason: "not-regular",
-    message: `${originalPath} has non-folder ancestor ${entryPath}. Repair: pass a file path whose parent levels are folders.`,
+    message: `${originalPath} has non-folder ancestor ${canonicalEntryPath}. Repair: pass a file path whose parent levels are folders.`,
   };
 }
 
@@ -209,12 +254,6 @@ export function resolveInstalledPackageFolder(input: {
 }): InstalledPackageFolderOutcome {
   const { realRoot, packageSegments, originalPath } = input;
   if (packageSegments.length === 0) return { kind: "missing" };
-  const parentCheck = walkStrictAncestors(
-    realRoot,
-    ["node_modules", ...packageSegments.slice(0, -1)],
-    originalPath,
-  );
-  if (parentCheck.kind !== "ok") return parentCheck;
   const nodeModulesPath = join(realRoot, "node_modules");
   return resolvePackageFolderEntry({
     nodeModulesPath,
