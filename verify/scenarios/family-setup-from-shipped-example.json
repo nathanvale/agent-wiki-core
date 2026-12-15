@@ -122,7 +122,7 @@
         "files": [
           {
             "path": "{scratch}/wiki/wiki/projects/garden-shed.md",
-            "content": "---\nfamily: project\ntitle: \"Garden Shed\"\nsummary: \"Garden Shed\"\ncreated: \"2026-06-15\"\ntags: [example-wiki]\nstatus: seed\nupdated: \"2026-06-15\"\n---\n\n# Garden Shed\n\n## Purpose\n\n<!-- State why this project matters and what done looks like. -->\n\n## Plan\n\n<!-- Keep planned and confirmed details apart. -->\n\n## Evidence\n\n<!-- Link the source for each retained detail. -->\n"
+            "content": "---\nfamily: project\ntitle: \"Garden Shed\"\nsummary: \"Garden Shed\"\ncreated: \"2026-06-15\"\ntags: [example-wiki]\nstatus: seed\nupdated: \"2026-06-15\"\n---\n\n# Garden Shed\n\n## Purpose\n\n## Plan\n\n## Evidence\n"
           },
           {
             "path": "{scratch}/wiki/wiki/projects/first-project.md",
