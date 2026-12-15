@@ -7211,6 +7211,8 @@
       "RelationshipSettings": "type",
       "WikiCoreOptions": "type",
       "WikiHelpOptions": "type",
+      "WikiHelpStartCandidate": "type",
+      "WikiHelpStartPolicy": "type",
       "WikiRuleFinding": "type",
       "WikiStateHandle": "type",
       "isOwnerLogKind": "value",

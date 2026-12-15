@@ -477,7 +477,11 @@ export {
   wikiStateFolders,
 } from "../shared/state-folders.ts";
 export { wikiHelpFor } from "./help.ts";
-export type { WikiHelpOptions } from "./help.ts";
+export type {
+  WikiHelpOptions,
+  WikiHelpStartCandidate,
+  WikiHelpStartPolicy,
+} from "./help.ts";
 export {
   noInput,
   preconditionUnmet,
