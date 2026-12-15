@@ -97,7 +97,7 @@ describe("spec O check 7: interrupted settle", () => {
             `wiki ${realpathSync.native(fixture.wiki)}`,
           );
           expect(plain.stdout).toContain(
-            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
           );
 
           chmodSync(storePath, 0o600);
@@ -174,7 +174,7 @@ describe("spec O check 7: interrupted settle", () => {
         "Next step: push the same batch again to heal each unfinished push.",
       );
       expect(mixedPlain.stdout).toContain(
-        "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+        "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
       );
       expect(mixedPlain.stdout).toContain(
         `store ${storePathIn(repairFixture.stateHome)}`,

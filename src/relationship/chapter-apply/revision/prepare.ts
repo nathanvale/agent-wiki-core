@@ -182,7 +182,7 @@ async function prepareToWriteRevision(input: {
   ) {
     return {
       kind: "precondition",
-      message: `Draft did not contain revised chapter "${chapterKey}". Repair: include the revised chapter block in the draft and run chapter apply --draft <path> --revise ${chapterKey} again.`,
+      message: `Draft did not contain revised chapter "${chapterKey}". Repair: include the revised chapter block in the draft and run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} again.`,
     };
   }
   const editPlan = withGeneratedBlocksPlan(rawEditPlan, generatedPlan);

@@ -328,7 +328,7 @@ async function prepareBrokenSealFromEdit(params: {
       ok: false,
       failure: mapSurfaceFault({
         kind: "invalid-edit",
-        repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter reopen --from-edit again.`,
+        repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit again.`,
       }),
     };
   }
@@ -376,7 +376,7 @@ async function prepareBrokenSealFromEdit(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} did not need restoration. Repair: run family check and retry.`,
+        message: `Chapter ${input.chapterKey} did not need restoration. Repair: run family check --wiki <root> and retry.`,
       },
     };
   }

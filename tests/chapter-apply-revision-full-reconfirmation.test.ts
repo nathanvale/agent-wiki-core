@@ -455,7 +455,7 @@ describe("spec W AC 6 & contention: real chapter apply --revise drives reconfirm
           expect(ended.exitCode, ended.stderr).toBe(3);
           expect(ended.stdout).toContain("DOMAIN_PRECONDITION_UNMET");
           expect(ended.stdout).toContain(
-            `chapter plan --revise ${fixture.novKey}`,
+            `chapter plan --wiki <root> --record person_ada --revise ${fixture.novKey}`,
           );
         }
         expect(

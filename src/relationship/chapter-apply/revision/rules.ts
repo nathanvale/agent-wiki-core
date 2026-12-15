@@ -141,7 +141,7 @@ function unresolvedRevisionMessage(
     case "unknown":
       return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --revise <yyyy-mm> and run chapter apply again.`;
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check and inspect the item store before retrying.`;
+      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -187,7 +187,7 @@ function openRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+    message: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
   };
 }
 

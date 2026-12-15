@@ -99,7 +99,7 @@ function unresolvedChapterMessage(
     case "unknown":
       return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --revise <yyyy-mm> and run chapter plan again.`;
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check and inspect the item store before retrying.`;
+      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -152,7 +152,7 @@ export function resolveChapterPlanRevision(input: {
   if (resolved.entry.seal !== openRequest.targetSeal) {
     return {
       ok: false,
-      message: `Open reopen request for chapter ${chapterKey} targets seal "${openRequest.targetSeal}", which no longer matches the in-force block entry seal "${resolved.entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --record ${input.recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+      message: `Open reopen request for chapter ${chapterKey} targets seal "${openRequest.targetSeal}", which no longer matches the in-force block entry seal "${resolved.entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${input.recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
     };
   }
   const provenance = parseChapterProvenance(resolved.entry.fields, false);
@@ -164,7 +164,7 @@ export function resolveChapterPlanRevision(input: {
   if (fixedWindow === null || originalApprovedDate === null) {
     return {
       ok: false,
-      message: `Chapter ${chapterKey} block entry is missing a valid provenance window or approved date. Repair: run family check and inspect the item store before retrying.`,
+      message: `Chapter ${chapterKey} block entry is missing a valid provenance window or approved date. Repair: run family check --wiki <root> and inspect the item store before retrying.`,
     };
   }
   const heading = inForceHeadingOf(resolved.entry.plainText);
@@ -172,7 +172,7 @@ export function resolveChapterPlanRevision(input: {
   if (parsedTitle?.kind !== "approved") {
     return {
       ok: false,
-      message: `Chapter ${chapterKey} block entry has no approved chapter title in its stored text. Repair: run family check and inspect the item store before retrying.`,
+      message: `Chapter ${chapterKey} block entry has no approved chapter title in its stored text. Repair: run family check --wiki <root> and inspect the item store before retrying.`,
     };
   }
   const resolvedLength: ChapterPlanWindow["chapterLength"] =

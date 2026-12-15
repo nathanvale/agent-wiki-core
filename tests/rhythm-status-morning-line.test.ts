@@ -256,7 +256,7 @@ describe("morning line, pure", () => {
         raisedBy: "rhythm-status",
         kind: "morning-line-over-limit",
         detail:
-          "The morning line came to 201 code points, over its limit. Repair: run rhythm status --json and read the lists.",
+          "The morning line came to 201 code points, over its limit. Repair: run rhythm status --wiki <root> --json and read the lists.",
         line: fallback,
       },
     ]);

@@ -110,7 +110,7 @@ export function formatInvalidLogFindings(
   const message = findingsRefusalText(
     `Weekly log apply refused because the existing weekly log has ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: `,
     findings,
-    ". Repair: fix every weekly-log or seal finding and run family check before retrying weekly-log apply.",
+    ". Repair: fix every weekly-log or seal finding and run family check --wiki <root> before retrying weekly-log apply.",
   );
   return { kind: "log-invalid", message, findings };
 }

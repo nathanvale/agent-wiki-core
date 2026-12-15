@@ -86,7 +86,7 @@ export function erasureUnconfirmedRefusalText(
 ): string {
   return refusalLine(
     "The erasure started and its completion could not be read back.",
-    `run state report to inspect the unfinished erasure, then run ingestion-batch push --resume-erase ${requestId} to finish it.`,
+    `run state report to inspect the unfinished erasure, then run ingestion-batch push --wiki <root> --resume-erase ${requestId} to finish it.`,
   );
 }
 

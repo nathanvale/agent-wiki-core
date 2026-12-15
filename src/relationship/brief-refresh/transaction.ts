@@ -79,7 +79,7 @@ function ownerNoteRowOf(
 }
 
 const unselectedStoreMessage =
-  "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --rescue again.";
+  "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --wiki <root> --rescue again.";
 
 function captureItemOf(
   plan: WritePlan,
@@ -131,7 +131,7 @@ function storeAndLogWrites(
     if (written.kind === "refused") {
       return {
         ok: false,
-        message: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}). Repair: run state report, fix the item store, then run brief refresh --rescue again.`,
+        message: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}). Repair: run state report, fix the item store, then run brief refresh --wiki <root> --record ${plan.recordId} --rescue again.`,
         afterWrite: receiptIds.length > 0,
       };
     }

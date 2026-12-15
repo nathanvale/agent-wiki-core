@@ -411,7 +411,7 @@ export function rhythmStatusReplyOf(
             {
               raisedBy: "rhythm-status",
               kind: "morning-line-over-limit",
-              detail: `The morning line came to ${String(answer.length)} code points, over its limit. Repair: run rhythm status --json and read the lists.`,
+              detail: `The morning line came to ${String(answer.length)} code points, over its limit. Repair: run rhythm status --wiki <root> --json and read the lists.`,
               line: morningLineFallback,
             },
           ],

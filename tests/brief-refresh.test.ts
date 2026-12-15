@@ -80,7 +80,7 @@ describe("brief refresh --record", () => {
     expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toContain(
-      "brief refresh --record person_ada --rescue",
+      "brief refresh --wiki <root> --record person_ada --rescue",
     );
     expect(readFileSync(fixture.notePath)).toEqual(edited);
     expect(storedIn(fixture.stateHome).items).toEqual(itemsBefore);

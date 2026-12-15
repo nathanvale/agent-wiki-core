@@ -284,7 +284,7 @@ describe("spec O plain output", () => {
       expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(sealRefusedReal.stderr).toContain("- (seal-broken):");
       expect(sealRefusedReal.stderr).toContain(
-        "Run: chapter reopen --record person_ada --reference 2025-11 --from-edit",
+        "Run: chapter reopen --wiki <root> --record person_ada --reference 2025-11 --from-edit",
       );
       expect(sealRefusedReal.stderr).not.toContain(
         "fix the seal-broken finding in the draft",
@@ -301,6 +301,10 @@ describe("spec O plain output", () => {
         sealRefusedReal.stderr,
         {
           omit: ["findings[].check", "findings[].path"],
+          format: {
+            "findings[].detail": (value) =>
+              String(value).replace(/\s+/g, " ").trim(),
+          },
           allowPlainValues: ["1"],
           context: "seal refusal real process",
         },
@@ -311,7 +315,7 @@ describe("spec O plain output", () => {
       expect(sealRefusedPlain).toContain("- (seal-broken):");
       expect(sealRefusedPlain).not.toContain("  ");
       expect(sealRefusedPlain).toContain(
-        "Run: chapter reopen --record person_ada --reference 2025-11 --from-edit",
+        "Run: chapter reopen --wiki <root> --record person_ada --reference 2025-11 --from-edit",
       );
       expect(sealRefusedPlain).not.toContain(
         "fix the seal-broken finding in the draft",
@@ -321,6 +325,10 @@ describe("spec O plain output", () => {
         sealRefusedPlain,
         {
           omit: ["findings[].check", "findings[].path"],
+          format: {
+            "findings[].detail": (value) =>
+              String(value).replace(/\s+/g, " ").trim(),
+          },
           context: "seal refusal in process",
         },
       );

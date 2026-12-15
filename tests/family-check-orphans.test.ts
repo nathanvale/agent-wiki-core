@@ -161,7 +161,7 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
           check: "item-store",
           kind: "orphaned-items",
           detail:
-            'Record "person_ada_example" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
+            'Record "person_ada_example" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
         },
       ]);
       expect(readFileSync(storePath)).toEqual(bytesBeforeFirstCheck);
@@ -222,7 +222,7 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
           check: "item-store",
           kind: "orphaned-items",
           detail:
-            'Record "person_lifecycle" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
+            'Record "person_lifecycle" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
         },
       ]);
       expect(realRun.stderr).toBe("");
@@ -325,7 +325,7 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
         check: "item-store",
         kind: "orphaned-items",
         detail:
-          'Record "person_overlap" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
+          'Record "person_overlap" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
       },
     ]);
     expect(

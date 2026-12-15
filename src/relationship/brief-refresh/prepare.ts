@@ -126,7 +126,7 @@ function refusalOfFault(
     case "ready-repair":
       return refused(
         recordId,
-        "The note surface refused the write. Repair: run family check, then run brief refresh again.",
+        "The note surface refused the write. Repair: run family check --wiki <root>, then run brief refresh again.",
       );
     default: {
       const unhandled: never = outcome;
@@ -163,7 +163,7 @@ function decideEditedBlock(
 ): BlockDecision {
   const { context } = input;
   const heading = state.block.heading;
-  const repairCommand = `brief refresh --record ${context.recordId}`;
+  const repairCommand = `brief refresh --wiki <root> --record ${context.recordId}`;
   if (!input.rescue) {
     return {
       kind: "refuse",

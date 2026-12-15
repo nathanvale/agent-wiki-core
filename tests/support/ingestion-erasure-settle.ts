@@ -223,7 +223,7 @@ function assertPendingErasureRoute(input: {
       : { forbiddenRecordId: input.forbiddenRecordId }),
   });
   expect(String(envelope["message"]), `${input.label} message`).toContain(
-    `ingestion-batch push --resume-erase ${input.requestId}`,
+    `ingestion-batch push --wiki <root> --resume-erase ${input.requestId}`,
   );
 }
 

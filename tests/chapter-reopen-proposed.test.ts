@@ -125,7 +125,7 @@ describe("spec W AC 8 & AC 10: --from-edit, proposed_lines, Q13, boundaries, and
     expect(sealFindings).toHaveLength(1);
     expect(sealFindings[0]?.kind).toBe("seal-broken");
     expect(sealFindings[0]?.detail).toContain(
-      `chapter reopen --record person_ada --reference ${fixture.chapterKey} --from-edit`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${fixture.chapterKey} --from-edit`,
     );
 
     const unattendedCli = createChapterApplyCli({

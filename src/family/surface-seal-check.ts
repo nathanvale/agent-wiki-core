@@ -191,13 +191,13 @@ function brokenSealDetail(note: NoteRead, pair: MatchedBlockEntry): string {
       return formatSectionFindingLine({
         summary: `Chapter ${chapterKey} changed after approval`,
         noteLabel,
-        command: `chapter reopen --record ${note.recordId} --reference ${chapterKey} --from-edit`,
+        command: `chapter reopen --wiki <root> --record ${note.recordId} --reference ${chapterKey} --from-edit`,
       });
     }
     return formatSectionFindingLine({
       summary: `${heading} changed`,
       noteLabel,
-      command: "chapter apply --draft <path>",
+      command: `chapter apply --wiki <root> --record ${note.recordId} --draft <path>`,
     });
   }
   if (pair.entry.plainText !== null) {
@@ -222,13 +222,13 @@ function missingSealDetail(note: NoteRead, entry: StoredBlockEntry): string {
       return formatSectionFindingLine({
         summary: `Chapter ${chapterKey} is missing after approval`,
         noteLabel,
-        command: "chapter apply --repair",
+        command: `chapter apply --wiki <root> --record ${note.recordId} --repair`,
       });
     }
     return formatSectionFindingLine({
       summary: `${entry.blockKey} is missing`,
       noteLabel,
-      command: "chapter apply --draft <path>",
+      command: `chapter apply --wiki <root> --record ${note.recordId} --draft <path>`,
     });
   }
   if (entry.plainText !== null) {

@@ -474,6 +474,6 @@ export async function assertUnfinishedApplyInStateReport(input: {
     commandIdentity: "fixture-wiki.chapter.apply",
     env: revisionProcessEnv(input.stateHome),
     expectedNextStep:
-      "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+      "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
   });
 }
