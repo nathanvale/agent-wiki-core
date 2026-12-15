@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { root } from "./support/wiki.ts";
 
@@ -17,6 +17,7 @@ const consumerWikiPrefixes = ["wiki/", "templates/"] as const;
 const linkPattern = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const backtickPattern = /`([^`\n]+)`/g;
 const pathShape = /^[\w.@-]+(?:\/[\w.@-]+)+\/?(?:#[\w-]+)?$/;
+const rootAnchorShape = /^[\w.-]+\.md#[\w-]+$/;
 const recordedFile = "tests/recorded-doc-pointers.json";
 
 const recordedEntrySchema = z.object({
@@ -75,11 +76,15 @@ function slugOf(heading: string): string {
     .replace(/\s/g, "-");
 }
 
+function isFenceLine(line: string): boolean {
+  return line.startsWith("```") || line.startsWith("~~~");
+}
+
 function headingSlugsOf(text: string): ReadonlySet<string> {
   const slugs = new Set<string>();
   let fenced = false;
   for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith("```") || line.startsWith("~~~")) fenced = !fenced;
+    if (isFenceLine(line)) fenced = !fenced;
     const heading = /^#{1,6}\s+(.*?)\s*#*$/.exec(line);
     if (!fenced && heading?.[1] !== undefined) slugs.add(slugOf(heading[1]));
   }
@@ -98,6 +103,10 @@ function isConsumerWikiPath(target: string): boolean {
 
 function isRepositoryPath(repoRoot: string, target: string): boolean {
   if (isConsumerWikiPath(target)) return false;
+  if (rootAnchorShape.test(target)) {
+    const filePart = target.split("#")[0] ?? "";
+    return existsSync(join(repoRoot, filePart));
+  }
   const firstSegment = target.split("/")[0] ?? "";
   return (
     pathShape.test(target) &&
@@ -138,10 +147,6 @@ function linePointers(options: {
   return [...links, ...paths];
 }
 
-function isFenceLine(line: string): boolean {
-  return line.startsWith("```") || line.startsWith("~~~");
-}
-
 function pointersInText(
   repoRoot: string,
   file: string,
@@ -165,18 +170,32 @@ function pointersInText(
   return pointers;
 }
 
+function insideRoot(realRoot: string, candidate: string): string | undefined {
+  if (!existsSync(candidate)) return undefined;
+  const realTarget = realpathSync(candidate);
+  const rel = relative(realRoot, realTarget);
+  if (rel.startsWith("..") || isAbsolute(rel)) return undefined;
+  return realTarget;
+}
+
 function problemWith(
-  repoRoot: string,
+  realRoot: string,
   pointer: DocPointer,
   slugCache: Map<string, ReadonlySet<string>>,
 ): PointerFinding | undefined {
   const [pathPart = "", anchor] = pointer.target.split("#");
-  const from = dirname(join(repoRoot, pointer.file));
+  const from = dirname(join(realRoot, pointer.file));
   const candidates =
     pointer.kind === "link"
-      ? [resolve(from, pathPart === "" ? pointer.file : pathPart)]
-      : [resolve(repoRoot, pathPart), resolve(from, pathPart)];
-  const target = candidates.find((candidate) => existsSync(candidate));
+      ? [
+          pathPart === ""
+            ? resolve(realRoot, pointer.file)
+            : resolve(from, pathPart),
+        ]
+      : [resolve(realRoot, pathPart), resolve(from, pathPart)];
+  const target = candidates
+    .map((candidate) => insideRoot(realRoot, candidate))
+    .find((resolved) => resolved !== undefined);
   if (target === undefined) {
     return {
       file: pointer.file,
@@ -186,18 +205,18 @@ function problemWith(
     };
   }
   if (anchor !== undefined && target.endsWith(".md")) {
-    const relative = target.slice(repoRoot.length + 1);
-    let slugs = slugCache.get(relative);
+    const rel = relative(realRoot, target);
+    let slugs = slugCache.get(rel);
     if (slugs === undefined) {
       slugs = headingSlugsOf(readFileSync(target, "utf8"));
-      slugCache.set(relative, slugs);
+      slugCache.set(rel, slugs);
     }
     if (!slugs.has(anchor)) {
       return {
         file: pointer.file,
         line: pointer.line,
         target: pointer.target,
-        message: `${pointer.file}:${String(pointer.line)} ${pointer.target} has no heading anchor #${anchor}. Repair: use a heading that exists in ${relative}.`,
+        message: `${pointer.file}:${String(pointer.line)} ${pointer.target} has no heading anchor #${anchor}. Repair: use a heading that exists in ${rel}.`,
       };
     }
   }
@@ -248,9 +267,10 @@ function evaluatePointers(options: {
   readonly pointers: readonly DocPointer[];
   readonly recorded: readonly RecordedEntry[];
 }): readonly string[] {
+  const realRoot = realpathSync(options.repoRoot);
   const slugCache = new Map<string, ReadonlySet<string>>();
   const findings = options.pointers.flatMap((pointer) => {
-    const finding = problemWith(options.repoRoot, pointer, slugCache);
+    const finding = problemWith(realRoot, pointer, slugCache);
     return finding === undefined ? [] : [finding];
   });
   const recordedKeys = recordedKeySet(options.recorded);
@@ -282,6 +302,7 @@ describe("agent doc pointers", () => {
     const pointers = files.flatMap((file) =>
       pointersInText(root, file, readFileSync(join(root, file), "utf8")),
     );
+    expect(pointers.length).toBeGreaterThan(50);
     const recorded = readRecordedEntries(root);
     expect(evaluatePointers({ repoRoot: root, pointers, recorded })).toEqual(
       [],
@@ -292,11 +313,25 @@ describe("agent doc pointers", () => {
     const sample = [
       "See [glossary map](GLOSSARY-MAP.md).",
       "Read `docs/agents/issue-tracker.md#wayfinding-operations`.",
+      "Read `AGENTS.md#words`.",
     ].join("\n");
     const pointers = pointersInText(root, "AGENTS.md", sample);
-    expect(pointers).toHaveLength(2);
+    expect(pointers).toHaveLength(3);
     expect(
       evaluatePointers({ repoRoot: root, pointers, recorded: [] }),
+    ).toEqual([]);
+    const subdirSameFile = pointersInText(
+      root,
+      "docs/agents/issue-tracker.md",
+      "Jump to [wayfinding](#wayfinding-operations).",
+    );
+    expect(subdirSameFile).toHaveLength(1);
+    expect(
+      evaluatePointers({
+        repoRoot: root,
+        pointers: subdirSameFile,
+        recorded: [],
+      }),
     ).toEqual([]);
   });
 
@@ -335,6 +370,18 @@ describe("agent doc pointers", () => {
         text: "Bad link [anchor](issue-tracker.md#missing-heading).",
         expected:
           "docs/agents/triage-labels.md:1 issue-tracker.md#missing-heading has no heading anchor #missing-heading.",
+      },
+      {
+        file: "AGENTS.md",
+        text: "Bad root anchor `AGENTS.md#missing-root-heading`.",
+        expected:
+          "AGENTS.md:1 AGENTS.md#missing-root-heading has no heading anchor #missing-root-heading.",
+      },
+      {
+        file: "docs/agents/issue-tracker.md",
+        text: "Bad same-file [anchor](#missing-same-file).",
+        expected:
+          "docs/agents/issue-tracker.md:1 #missing-same-file has no heading anchor #missing-same-file.",
       },
       {
         file: "docs/agents/domain.md",

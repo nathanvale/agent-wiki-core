@@ -63,8 +63,8 @@ function namesInCodeTokens(glossary: string, text: string): NamesInCodeCell[] {
   for (const [offset, line] of lines.slice(start + 1).entries()) {
     if (/^#{1,2}\s/.test(line)) break;
     if (!/^\s*\|/.test(line)) continue;
-    const rest = line.split("|").slice(2).join("|");
-    for (const [, token = ""] of rest.matchAll(/`([^`]+)`/g))
+    const pathAndSymbolCells = line.split("|").slice(2).join("|");
+    for (const [, token = ""] of pathAndSymbolCells.matchAll(/`([^`]+)`/g))
       if (!/\s/.test(token))
         cells.push({ glossary, line: start + offset + 2, token });
   }
@@ -218,7 +218,7 @@ describe("glossary Names in code", () => {
       namesInCodeTokens(path, readText(root, path)),
     );
     const texts = trackedFiles(root)
-      .filter((path) => codeFile.test(path))
+      .filter((path) => path !== recordedFile && codeFile.test(path))
       .map((path) => readText(root, path));
     const words = codeWordsIn(texts);
     const codeText = texts.join("\n");
