@@ -427,7 +427,7 @@ export async function planRecordRefresh(
   if (statesInput.birthdays.kind === "refused") {
     return refused(
       context.recordId,
-      `${statesInput.birthdays.reason} Nothing was written for ${noteLabelOf(context)}. Repair: fix the contacts birthdays reader, then run brief refresh --record ${context.recordId}.`,
+      `${statesInput.birthdays.reason} Nothing was written for ${noteLabelOf(context)}. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${context.recordId}.`,
     );
   }
   const { states, rebuiltAt } = generatedBlockStatesFor(statesInput);

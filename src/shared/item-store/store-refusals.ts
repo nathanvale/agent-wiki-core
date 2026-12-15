@@ -28,11 +28,11 @@ export function storeRefusalStationEntries<const Identity extends string>(
       causeCode: "DOMAIN_INGESTION_ERASURE_PENDING" as const,
       trigger: "An earlier erasure on this item store is still pending.",
       repairAction:
-        "Run ingestion-batch push --resume-erase <requestId> with the pending request ID.",
+        "Run ingestion-batch push --wiki <root> --resume-erase <requestId> with the pending request ID.",
       guidance: {
         next: {
           kind: "instruction" as const,
-          text: "Run ingestion-batch push --resume-erase <requestId> to finish the pending erasure.",
+          text: "Run ingestion-batch push --wiki <root> --resume-erase <requestId> to finish the pending erasure.",
         },
       },
       independentObservable: `${commandIdentity}:erasure-pending`,

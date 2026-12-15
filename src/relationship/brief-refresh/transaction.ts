@@ -242,12 +242,12 @@ function rescueRefusalMessage(
   rescue: RescueCapture,
   refusal: CaptureWriteRefusal,
 ): string {
-  const rerun = `brief refresh --record ${plan.recordId} --rescue`;
+  const rerun = `brief refresh --wiki <root> --record ${plan.recordId} --rescue`;
   switch (refusal.kind) {
     case "store":
       return refusal.message;
     case "retracted":
-      return `The hand edit to ${rescue.heading} was kept once and its reflection was then retracted, so the same lines cannot be kept again. Repair: reword the hand-edited lines and run ${rerun}, or delete the block and run brief refresh --record ${plan.recordId} to rebuild it.`;
+      return `The hand edit to ${rescue.heading} was kept once and its reflection was then retracted, so the same lines cannot be kept again. Repair: reword the hand-edited lines and run ${rerun}, or delete the block and run brief refresh --wiki <root> --record ${plan.recordId} to rebuild it.`;
     case "epoch-stale":
       return `The item store epoch changed to ${String(refusal.storeEpoch)} before the rescue was stored. Repair: run ${rerun} again.`;
     case "batch-refused":

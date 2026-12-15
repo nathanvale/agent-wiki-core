@@ -227,7 +227,7 @@ export function selectFamilyVariant(
     if (variantName !== undefined) {
       return {
         ok: false,
-        message: `Family "${family.family}" has no variants, so --variant "${variantName}" cannot be used. Repair: run family render --family ${family.family} without --variant.`,
+        message: `Family "${family.family}" has no variants, so --variant "${variantName}" cannot be used. Repair: run family render --wiki <root> --family ${family.family} without --variant.`,
       };
     }
     return { ok: true, variant: undefined };
@@ -288,7 +288,7 @@ export function renderFamilyTemplateFor(
     if (familyOmitsTitle(family) && request.allowOmittedTitle !== true) {
       return {
         ok: false,
-        message: `Family "${family.family}" omits its title, so --title cannot be used. Repair: run family render --family ${family.family} without --title.`,
+        message: `Family "${family.family}" omits its title, so --title cannot be used. Repair: run family render --wiki <root> --family ${family.family} without --title.`,
       };
     }
     if (singleLineText(request.title) === null) {

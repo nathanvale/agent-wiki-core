@@ -69,6 +69,7 @@ export const emptyPatternLists = {
   noProxyPlainTestsPatternList: [],
   testBodyClaimsPatternList: [],
   outcomeRefusalRepairPatternList: [],
+  repairCommandRunsPatternList: [],
   boundedFileReadsPatternList: [],
   codeUnitCompareOwnerEntries: [],
   codeUnitComparePatternList: [],

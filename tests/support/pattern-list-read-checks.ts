@@ -6,66 +6,12 @@ import {
   sortedUnique,
 } from "./pattern-list-source-checks.ts";
 import { findUncheckedProgramsInspectLines } from "./pattern-list-programs-inspect.ts";
+import {
+  findRefusalMessageWithoutRepairLines,
+  findUnrunnableRepairCommandLines,
+} from "./pattern-list-repair-checks.ts";
 
 const bannedFsReaders = new Set<string>(["readFileSync", "readFile"]);
-
-function staticTextOf(node: ts.Expression): string | null {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return node.text;
-  }
-  if (ts.isTemplateExpression(node)) {
-    const parts = [
-      node.head.text,
-      ...node.templateSpans.map((span) => span.literal.text),
-    ];
-    return parts.join("");
-  }
-  return null;
-}
-
-function objectPropertyInitializer(
-  literal: ts.ObjectLiteralExpression,
-  name: string,
-): ts.Expression | undefined {
-  for (const property of literal.properties) {
-    if (
-      ts.isPropertyAssignment(property) &&
-      ts.isIdentifier(property.name) &&
-      property.name.text === name
-    ) {
-      return property.initializer;
-    }
-  }
-  return undefined;
-}
-
-function findOutcomeRefusalWithoutRepairLines(
-  file: string,
-  text: string,
-): readonly number[] {
-  const sourceFile = parseTsSource(file, text);
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isObjectLiteralExpression(node)) {
-      const kindInit = objectPropertyInitializer(node, "kind");
-      const messageInit = objectPropertyInitializer(node, "message");
-      if (
-        kindInit !== undefined &&
-        ts.isStringLiteral(kindInit) &&
-        kindInit.text === "refused" &&
-        messageInit !== undefined
-      ) {
-        const messageText = staticTextOf(messageInit);
-        if (messageText !== null && !messageText.includes("Repair:")) {
-          lines.push(lineNumberOf(sourceFile, messageInit));
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return sortedUnique(lines);
-}
 
 type FsImportBindings = {
   readonly namespaces: Set<string>;
@@ -330,6 +276,7 @@ function findCodeUnitCompareLines(
 
 export type ReadPatternListSet = {
   readonly outcomeRefusalRepairPatternList: readonly string[];
+  readonly repairCommandRunsPatternList: readonly string[];
   readonly boundedFileReadsPatternList: readonly string[];
   readonly codeUnitCompareOwnerEntries: readonly string[];
   readonly codeUnitComparePatternList: readonly string[];
@@ -346,12 +293,24 @@ export function buildReadPatternRules(
       scope: "src",
       match: {
         kind: "file",
-        findLines: findOutcomeRefusalWithoutRepairLines,
+        findLines: findRefusalMessageWithoutRepairLines,
       },
       permanentEntries: [],
       allowedEntries: lists.outcomeRefusalRepairPatternList,
-      rule: 'Every inline refusal outcome object ({ kind: "refused", message: ... }) with a string or template literal message in src/ includes Repair:.',
-      repair: "add a Repair: sentence to the refusal message literal.",
+      rule: "Every refusal message literal in src/ (refused(...), failure { kind, message }, context.result(<refusal cause>, { message }), a *Refusal return, or an assert* throw) includes Repair:.",
+      repair:
+        "end the message with a Repair: sentence that names a runnable command or a value to change.",
+    },
+    {
+      id: "repair-command-runs",
+      listName: "repairCommandRunsPatternList",
+      scope: "src",
+      match: { kind: "file", findLines: findUnrunnableRepairCommandLines },
+      permanentEntries: [],
+      allowedEntries: lists.repairCommandRunsPatternList,
+      rule: "Every run <route> ... command in a Repair: message or station repair text in src/ names a route in recorded-surface.json, only options that route declares, and every option that route requires.",
+      repair:
+        "use a mounted route from recorded-surface.json, add every required option (such as --wiki <root>), and remove any option the route does not declare.",
     },
     {
       id: "bounded-file-reads",

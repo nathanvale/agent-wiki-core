@@ -65,7 +65,7 @@ function refusedApprovedSeals(
     message: findingsRefusalText(
       `Approved chapter seal check refused with ${label}`,
       faults,
-      "An approved chapter no longer matches its seal. Repair: run `chapter reopen --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or `chapter apply --repair` for a missing chapter.",
+      "An approved chapter no longer matches its seal. Repair: run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
     ),
     data: { findings: faults },
   };
@@ -292,8 +292,8 @@ async function preparePublishedOrLandedRevision(input: {
       kind: "precondition",
       message:
         state.kind === "published-open"
-          ? `Chapter ${chapterKey} revision is already published on the note, but this draft differs from the written draft. Repair: run chapter apply --draft <path> --revise ${chapterKey} with the exact draft that was written to finish closing the reopen request.`
-          : `Chapter ${chapterKey} has no open reopen request for record "${context.recordId}" and this draft differs from the landed revision. Repair: run chapter reopen --record ${context.recordId} --reference ${chapterKey} --because-file <path> to start a new revision.`,
+          ? `Chapter ${chapterKey} revision is already published on the note, but this draft differs from the written draft. Repair: run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} with the exact draft that was written to finish closing the reopen request.`
+          : `Chapter ${chapterKey} has no open reopen request for record "${context.recordId}" and this draft differs from the landed revision. Repair: run chapter reopen --wiki <root> --record ${context.recordId} --reference ${chapterKey} --because-file <path> to start a new revision.`,
     };
   }
   const base: RevisionOutcomeBase = {

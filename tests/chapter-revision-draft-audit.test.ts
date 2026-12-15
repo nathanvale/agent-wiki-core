@@ -240,7 +240,7 @@ describe("Spec I chapter plan --draft --revise audit", () => {
     if (res.kind !== "envelope") return;
     expect(res.exitCode, res.envelope.message).toBe(3);
     expect(res.envelope.message).toContain(
-      `chapter reopen --record person_ada --reference ${first.stems.chapterKey} --because-file <path>`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${first.stems.chapterKey} --because-file <path>`,
     );
   });
 

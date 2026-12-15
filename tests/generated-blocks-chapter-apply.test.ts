@@ -372,7 +372,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "birthdays-unavailable",
         detail:
-          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record person_ada.",
       },
     ]);
     expect(readFileSync(firstFixture.notePath, "utf8")).toContain(
@@ -410,7 +410,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "birthdays-unavailable",
         detail:
-          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record person_ada.",
       },
     ]);
     expect(readFileSync(seededFixture.notePath, "utf8")).toContain(

@@ -82,7 +82,7 @@ function missingOpenRequestMessage(
   recordId: RecordId,
   chapterKey: ChapterKey,
 ): string {
-  return `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> first.`;
+  return `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`;
 }
 
 function unresolvedChapterMessage(

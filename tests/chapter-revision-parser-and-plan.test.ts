@@ -234,7 +234,7 @@ describe("chapter plan --revise <yyyy-mm>", () => {
     if (res.kind !== "envelope") return;
     expect(res.exitCode, res.envelope.message).toBe(3);
     expect(res.envelope.message).toContain(
-      `chapter reopen --record person_ada --reference ${fixture.chapterKey} --because-file <path>`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${fixture.chapterKey} --because-file <path>`,
     );
   });
 

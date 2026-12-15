@@ -116,7 +116,7 @@ export function familyExampleFor<const Cli extends string>(cli: Cli) {
         return context.result(
           preconditionUnmet(identity),
           refused(
-            `Unknown example "${input.name}". Valid examples: ${validNames.join(", ")}.`,
+            `Unknown example "${input.name}". Valid examples: ${validNames.join(", ")}. Repair: pass one of the valid example names and run family example again.`,
           ),
         );
       }

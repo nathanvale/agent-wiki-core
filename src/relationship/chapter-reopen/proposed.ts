@@ -434,7 +434,7 @@ export async function prepareProposedReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --repair --record ${input.recordId} to restore it.`,
+        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair to restore it.`,
       },
     };
   }

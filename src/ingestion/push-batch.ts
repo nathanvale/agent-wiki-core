@@ -280,11 +280,15 @@ export async function runPreparedBatchPush<PrepareRefusal = never>(input: {
 }
 
 function ownWordsRefusalMessage(detail: string, mode: UnattendedMode): string {
+  const repairSuffix = ` Repair: ${ownerRequiredRepair}`;
+  const cause = detail.endsWith(repairSuffix)
+    ? detail.slice(0, -repairSuffix.length)
+    : detail;
   switch (mode.kind) {
     case "unattended":
-      return `${detail} ${ownerRequiredRefusal("ingestion-batch push --batch", mode)}`;
+      return `${cause} ${ownerRequiredRefusal("ingestion-batch push --batch", mode)}`;
     case "attended":
-      return `${detail} Repair: ${ownerRequiredRepair}`;
+      return `${cause}${repairSuffix}`;
     default: {
       const unhandled: never = mode;
       return unhandled;

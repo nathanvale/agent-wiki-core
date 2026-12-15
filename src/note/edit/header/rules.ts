@@ -28,7 +28,7 @@ function checkIdentityHeaderWrites(
         kind: "refused",
         reason: "header-identity-immutable",
         message:
-          'Header field "title" is an identity field and cannot be changed by note edit. Repair: run note-name plan and note-name apply to change a note title.',
+          'Header field "title" is an identity field and cannot be changed by note edit. Repair: remove "title" from headerWrites; no route changes a note title yet, so the title stays as created.',
       };
     }
     return {

@@ -215,7 +215,7 @@ test("refuses a path that is not a wiki root with DOMAIN_PRECONDITION_UNMET", ()
   expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toBe(
-    "That path is not a wiki root: it has no wiki/ folder inside it.",
+    "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.",
   );
 });
 
@@ -227,7 +227,7 @@ test("refuses a regular file passed to --wiki with DOMAIN_PRECONDITION_UNMET and
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toBe(
-    "That path is not a wiki root: it has no wiki/ folder inside it.",
+    "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.",
   );
   expect(envelope.result.repairAction).toContain("--wiki");
 });

@@ -214,7 +214,7 @@ function closedRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed). Repair: run chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+    message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed). Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
   };
 }
 
@@ -229,13 +229,13 @@ export function chapterRevisionStateOf(input: {
   if (request === null) {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+      message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
     };
   }
   if (request.state === "proposed") {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}". Repair: confirm it with chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
+      message: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}". Repair: confirm it with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
     };
   }
   if (!resolved.ok) {
@@ -287,7 +287,7 @@ export function revisionNoteStateRefusalText(input: {
 }): string {
   switch (input.state.kind) {
     case "seal-broken":
-      return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
+      return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
     case "missing":
       return `Revised chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair reusing the wiki root from this command to restore the missing chapter block.`;
     default: {

@@ -285,7 +285,7 @@ async function auditAndPlanApply(
       message: findingsRefusalText(
         `Approved chapter seal check refused with ${label}`,
         approvedSealFaults,
-        "An approved chapter no longer matches its seal. Repair: run `chapter reopen --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or `chapter apply --repair` for a missing chapter.",
+        "An approved chapter no longer matches its seal. Repair: run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
       ),
       data: { findings: approvedSealFaults },
     };
