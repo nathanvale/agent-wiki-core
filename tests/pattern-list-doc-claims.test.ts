@@ -181,7 +181,7 @@ describe("doc-commands, doc-flags and doc-codes class checks", () => {
     }[] = [
       {
         file: "skills/wiki/SKILL.md",
-        needle: "exits 0 with zero findings",
+        needle: "both pass with zero findings",
       },
       {
         file: "skills/wiki/references/relationships.md",

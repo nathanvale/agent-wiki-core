@@ -73,7 +73,7 @@ Every family template carries five base fields in order:
 - `created` — ISO date (`YYYY-MM-DD`) when the note's content was first true
 - `tags` — YAML list of tags
 
-On every filed note, `family`, `summary`, `created`, and `tags` are required; `title`, `aliases`, `record_id`, and `replaced_by` are understood when present. `variant` is also a base field, required where the note's family declares `variants` (rendered after `tags` in each variant's family template). Any family fields declared for that family in `family-table.json` follow the rendered base fields in table order.
+By default on every filed note, `family`, `summary`, and `created` are required, and `family-table.json` can switch each of them off (`familyHeader`, `summaryRequired`, `createdRequired` in `table-settings.md`); `tags` is not required unless `family-table.json` sets `baseTag` (which reports `base-tag-missing` when absent); `title`, `aliases`, `record_id`, and `replaced_by` are understood when present. `variant` is also a base field, required where the note's family declares `variants` (rendered after `tags` in each variant's family template). Any family fields declared for that family in `family-table.json` follow the rendered base fields in table order.
 
 ## Tags and tag limit
 
@@ -198,7 +198,7 @@ The holiday shape is a worked example, not a rule:
 
 ## Promoting old notes
 
-- Promote old notes one at a time through the unfiled folder and the filing plan, which proposes a variant where the target family declares variants.
+- Promote old notes one at a time through the unfiled folder with `note file`, where the caller chooses and passes `--variant` when the target family declares variants.
 
 ## Worked example
 

@@ -157,6 +157,7 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "A refusal from the agent guard is final; writing the file through a shell or any other tool is the same breach.",
     );
     expect(namedRoutes(body)).toEqual([
+      "family check",
       "family list --wiki",
       "note check",
       "note create",
@@ -253,8 +254,8 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "note check",
       "family check",
       "1.3.3+",
-      "pins Bun",
-      "1.4.5",
+      "package.json",
+      "mise.toml",
       "examples/agent-guard/README.md",
       "examples/agent-guard/pre-commit",
       "pre-commit.ts",
@@ -269,6 +270,9 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     for (const token of requiredTokens) {
       expect(page).toContain(token);
     }
+    expect(page).toMatch(/Bun version range in `package\.json`/i);
+    expect(page).toMatch(/pins the exact Bun version in `mise\.toml`/i);
+    expect(page).not.toMatch(/pins Bun `[^`]+` in `package\.json`/i);
 
     const requiredLimitPatterns: readonly RegExp[] = [
       /symbolic links or hard links outside guarded folders that reach a guarded file/i,
