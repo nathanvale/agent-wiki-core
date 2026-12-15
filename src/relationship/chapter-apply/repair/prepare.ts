@@ -54,7 +54,7 @@ export async function prepareChapterRepair(
     const details = headerFindings.map((finding) => finding.detail).join(" ");
     return surfaceFaultOutcome({
       kind: "invalid-edit",
-      repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter apply --repair again.`,
+      repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter apply --wiki <root> --record ${recordId} --repair again.`,
     });
   }
   const matched = options.matchedEntriesOf(section);

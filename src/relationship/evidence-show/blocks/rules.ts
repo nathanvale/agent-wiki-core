@@ -360,7 +360,7 @@ function locateChapterClaim(
   ) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}". Repair: check the claim position with evidence show --reference ${parsedAddress.chapterKey} and try again.`,
+      message: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}". Repair: check the claim position with evidence show --wiki <root> --record ${recordId} --reference ${parsedAddress.chapterKey} and try again.`,
     };
   }
   return {

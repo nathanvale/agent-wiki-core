@@ -49,7 +49,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       `Chapter ${chapterKey} changed after approval`,
     );
     expect(claimSealFindings[0]?.detail).toContain(
-      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${chapterKey} --from-edit`,
     );
 
     const editedSummary = cleanNote.replace(
@@ -76,7 +76,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       `Chapter ${chapterKey} changed after approval`,
     );
     expect(summarySealFindings[0]?.detail).toContain(
-      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${chapterKey} --from-edit`,
     );
 
     const editedStanding = cleanNote.replace(
@@ -99,7 +99,9 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     ).filter((finding) => finding.check === "seal");
     expect(standingSealFindings).toHaveLength(1);
     expect(standingSealFindings[0]?.kind).toBe("seal-broken");
-    expect(standingSealFindings[0]?.detail).toContain("chapter apply --draft");
+    expect(standingSealFindings[0]?.detail).toContain(
+      "chapter apply --wiki <root> --record person_ada --draft <path>",
+    );
 
     const chapterBlockKey = `${chapterKey} ${chapterKey === "2025-11" ? "November" : "April"}`;
     const startMarker = `<!-- BEGIN:agent-wiki-core-block ${chapterBlockKey} -->`;
@@ -197,7 +199,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       `Chapter ${chapterKey} changed after approval`,
     );
     expect(refused.envelope.message).toContain(
-      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${chapterKey} --from-edit`,
     );
     const data = readObject(
       refused.envelope.result.data,
@@ -215,7 +217,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       `Chapter ${chapterKey} changed after approval`,
     );
     expect(first["detail"]).toContain(
-      `chapter reopen --record person_ada --reference ${chapterKey} --from-edit`,
+      `chapter reopen --wiki <root> --record person_ada --reference ${chapterKey} --from-edit`,
     );
 
     expect(readFileSync(fixture.notePath)).toEqual(noteBytesBefore);

@@ -386,7 +386,7 @@ export async function preparePlanCommandContext(
       return {
         kind: "refused",
         message:
-          "Weekly log cannot be used. Repair: run `family check` and fix the weekly-log finding before retrying.",
+          "Weekly log cannot be used. Repair: run `family check --wiki <root>` and fix the weekly-log finding before retrying.",
       };
     default: {
       const unhandled: never = prepared;

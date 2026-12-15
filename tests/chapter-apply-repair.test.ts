@@ -323,7 +323,9 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     ).filter((finding) => finding.check === "seal");
     expect(sealFindings).toHaveLength(1);
     expect(sealFindings[0]?.kind).toBe("seal-broken");
-    expect(sealFindings[0]?.detail).toContain("chapter apply --draft");
+    expect(sealFindings[0]?.detail).toContain(
+      "chapter apply --wiki <root> --record person_ada --draft <path>",
+    );
   });
 
   test("refuses before writing when a required header field is missing, on both tampered and unchanged notes", async () => {

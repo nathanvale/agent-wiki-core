@@ -389,7 +389,7 @@ function selectNoteFileFamily(
   if (family.variants === undefined && request.variant !== undefined) {
     return {
       ok: false,
-      message: `Family "${family.family}" has no variants, so --variant "${request.variant}" cannot be used. Repair: run note file --record ${request.note.sourcePath} --family ${family.family} without --variant.`,
+      message: `Family "${family.family}" has no variants, so --variant "${request.variant}" cannot be used. Repair: run note file --wiki <root> --record ${request.note.sourcePath} --family ${family.family} without --variant.`,
     };
   }
   const chosenVariant =

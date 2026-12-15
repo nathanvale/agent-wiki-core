@@ -223,7 +223,7 @@ describe("spec O check 7: interrupted settle", () => {
             `wiki ${realpathSync.native(fixture.wiki)}`,
           );
           expect(plain.stdout).toContain(
-            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
           );
 
           chmodSync(storePath, 0o600);
@@ -313,7 +313,7 @@ describe("spec O check 7: interrupted settle", () => {
           resourcePath: "fixture-wiki",
           expectedTarget: "wiki fixture-wiki",
           expectedNextStep:
-            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
         },
         {
           suffix: ".note.create",

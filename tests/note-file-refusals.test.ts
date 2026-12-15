@@ -433,7 +433,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
       3,
     );
     expect(unexpectedVariant.envelope.message).toBe(
-      'Family "project" has no variants, so --variant "field" cannot be used. Repair: run note file --record wiki/inbox/draft.md --family project without --variant.',
+      'Family "project" has no variants, so --variant "field" cannot be used. Repair: run note file --wiki <root> --record wiki/inbox/draft.md --family project without --variant.',
     );
 
     const badCreatedWiki = familyWikiFixture({

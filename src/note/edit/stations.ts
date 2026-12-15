@@ -29,11 +29,11 @@ export function noteEditApplyStations<const Cli extends string>(
       trigger:
         "The wiki, target note, edit file, family or archetype table, or expected fingerprints cannot be used as given.",
       repairAction:
-        "Read the message, correct what it names or re-run note edit plan, and run note edit apply again.",
+        "Read the message, correct what it names or re-run note edit plan --wiki <root> --edit-file <path>, and run note edit apply again.",
       guidance: {
         next: {
           kind: "instruction",
-          text: "Correct what the message names or re-run note edit plan, then run note edit apply again.",
+          text: "Correct what the message names or re-run note edit plan --wiki <root> --edit-file <path>, then run note edit apply again.",
         },
       },
       independentObservable: `${identity}:precondition`,

@@ -413,7 +413,7 @@ export function planGeneratedBlocksForApply(
       path: input.section.note.location.label,
       check: "view",
       kind: "birthdays-unavailable",
-      detail: `${input.birthdays.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record ${input.recordId}.`,
+      detail: `${input.birthdays.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${input.recordId}.`,
     });
   }
   return {

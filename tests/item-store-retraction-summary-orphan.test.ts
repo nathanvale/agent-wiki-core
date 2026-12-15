@@ -219,7 +219,7 @@ describe("spec G check 4: readers and dangling locators", () => {
       expect(orphanFindings[0]?.detail).toContain("person_ada_example");
       expect(orphanFindings[0]?.detail).toContain("1 orphaned item");
       expect(orphanFindings[0]?.detail).toContain(
-        "ingestion-batch push --erase",
+        "ingestion-batch push --wiki <root> --erase",
       );
       expect(
         orphanFindings.some((finding) =>

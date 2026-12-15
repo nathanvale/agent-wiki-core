@@ -144,14 +144,16 @@ describe("spec F check 6: pure orphanedItemFindings rules", () => {
       "wiki/",
     ]);
     expect(findings.map((finding) => finding.detail)).toEqual([
-      'Record "ghost_undeclared_family" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
-      'Record "person_alpha_deleted" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
-      'Record "person_zeta_deleted" has 3 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
-      'Record "project_disabled_family" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
+      'Record "ghost_undeclared_family" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
+      'Record "person_alpha_deleted" has 1 orphaned item and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
+      'Record "person_zeta_deleted" has 3 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
+      'Record "project_disabled_family" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --wiki <root> --erase.',
     ]);
     for (const finding of findings) {
       expect(finding.detail.toLowerCase()).not.toContain("accept");
-      expect(finding.detail).toContain("ingestion-batch push --erase");
+      expect(finding.detail).toContain(
+        "ingestion-batch push --wiki <root> --erase",
+      );
     }
   });
 
@@ -214,7 +216,7 @@ describe("spec F check 6: pure orphanedItemFindings rules", () => {
       expect(finding.detail).toContain(`"${expectedEntry.record}"`);
       expect(finding.detail).toContain(String(expectedEntry.itemCount));
       expect(finding.detail).toContain(
-        "Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --erase.",
+        "Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --wiki <root> --erase.",
       );
     }
   }

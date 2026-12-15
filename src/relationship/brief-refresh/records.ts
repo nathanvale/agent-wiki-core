@@ -94,7 +94,7 @@ function inputsRefusal(
         causeCode:
           "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
         message:
-          "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running brief refresh.",
+          "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running brief refresh.",
       };
     default: {
       const unhandled: never = outcome;

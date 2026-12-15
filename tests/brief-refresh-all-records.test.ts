@@ -183,7 +183,7 @@ describe("brief refresh --all over four records", () => {
     const adaFinding = fieldAt(data["records"], [0, "finding"]);
     const deeFinding = fieldAt(data["records"], [3, "finding"]);
     expect(String(adaFinding)).toContain(
-      "brief refresh --record person_ada --rescue",
+      "brief refresh --wiki <root> --record person_ada --rescue",
     );
     expect(String(deeFinding)).toContain("Birthdays reader threw.");
     expect(data["records"]).toEqual([

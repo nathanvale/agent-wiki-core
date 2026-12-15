@@ -141,7 +141,7 @@ function unresolvedRevisionMessage(
     case "unknown":
       return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --revise <yyyy-mm> and run chapter apply again.`;
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check and inspect the item store before retrying.`;
+      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -187,7 +187,7 @@ function openRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+    message: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
   };
 }
 
@@ -214,7 +214,7 @@ function closedRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed). Repair: run chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+    message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed). Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
   };
 }
 
@@ -229,13 +229,13 @@ export function chapterRevisionStateOf(input: {
   if (request === null) {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+      message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
     };
   }
   if (request.state === "proposed") {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}". Repair: confirm it with chapter reopen --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
+      message: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}". Repair: confirm it with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
     };
   }
   if (!resolved.ok) {
@@ -287,7 +287,7 @@ export function revisionNoteStateRefusalText(input: {
 }): string {
   switch (input.state.kind) {
     case "seal-broken":
-      return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
+      return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
     case "missing":
       return `Revised chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair reusing the wiki root from this command to restore the missing chapter block.`;
     default: {

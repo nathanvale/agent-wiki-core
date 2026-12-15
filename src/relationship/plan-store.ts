@@ -252,7 +252,7 @@ export function readPlanTables(
   if (archetypeOutcome.kind === "invalid") {
     return {
       ok: false,
-      message: `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check before retrying.`,
+      message: `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check --wiki <root> before retrying.`,
     };
   }
   return {

@@ -193,7 +193,7 @@ describe("rhythm status problems against the real family check and state report"
           raisedBy: "state-report",
           kind: "chapter-apply",
           detail:
-            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --wiki <root> --record <id> --repair.",
           line: "A chapter apply for a record never finished; run it again.",
         },
       ]);

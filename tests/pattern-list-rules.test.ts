@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { readRepoJson } from "./support/cli-docs-conformance.ts";
+import { readList, readRecord } from "./support/json.ts";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { failurePatternRuleSamples } from "./support/pattern-list-failure-samples.ts";
-import { readPatternRuleSamples } from "./support/pattern-list-read-samples.ts";
+import {
+  readPatternRuleSamples,
+  repairCommandSeededCases,
+} from "./support/pattern-list-read-samples.ts";
 import { testPatternRuleSamples } from "./support/pattern-list-test-samples.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import {
@@ -49,10 +54,58 @@ const sampleContext: PatternScanContext = {
   testsTree: new Map<string, string>(),
 };
 
+type RecordedMountedRoute = {
+  readonly route: string;
+  readonly required: readonly string[];
+  readonly all: readonly string[];
+};
+
+function recordedMountedRoutes(): readonly RecordedMountedRoute[] {
+  const surface = readRepoJson("recorded-surface.json");
+  const routes: RecordedMountedRoute[] = [];
+  for (const key of ["discovery", "fixtureDiscovery"] as const) {
+    const discovery = readRecord(surface[key], key);
+    const result = readRecord(discovery["result"], `${key}.result`);
+    const data = readRecord(result["data"], `${key}.result.data`);
+    for (const entry of readList(data["commands"], `${key}.commands`)) {
+      const item = readRecord(entry, `${key}.commands[]`);
+      const command = readRecord(item["command"], `${key}.command`);
+      const route = readList(command["route"], `${key}.route`).join(" ");
+      if (route.length === 0 || route.startsWith("--")) continue;
+      const input = readRecord(item["input"], `${key}.input`);
+      const options = readList(input["options"], `${key}.options`).map(
+        (option) => readRecord(option, `${key}.option`),
+      );
+      routes.push({
+        route,
+        required: options
+          .filter((option) => option["required"] === true)
+          .map((option) => String(option["name"])),
+        all: options.map((option) => String(option["name"])),
+      });
+    }
+  }
+  return routes;
+}
+
+function repairLineFor(route: string, options: readonly string[]): string {
+  const flags = options.map((option) => `${option} <value>`).join(" ");
+  return `const msg = "Problem. Repair: run ${route}${flags.length > 0 ? ` ${flags}` : ""}.";`;
+}
+
+function missingRequiredLinesFor(
+  entry: RecordedMountedRoute,
+): readonly { readonly omitted: string; readonly source: string }[] {
+  return entry.required.map((omitted) => {
+    const remaining = entry.required.filter((option) => option !== omitted);
+    return { omitted, source: repairLineFor(entry.route, remaining) };
+  });
+}
+
 const sampleSuffixPattern = /((?:\.test)?\.[^.]+)$/;
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(36);
+    expect(allSamples).toHaveLength(37);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );
@@ -256,6 +309,69 @@ describe("pattern list gate rules", () => {
       ]),
     );
     expect([...routes].toSorted()).toEqual(["note check", "status"]);
+  });
+
+  test("repair-command-runs validates every mounted route in recorded-surface.json across valid, missing-required, unknown-option and unmounted classes", () => {
+    const repairRule = allRules.find(
+      (item) => item.id === "repair-command-runs",
+    );
+    expect(repairRule).toBeDefined();
+    if (repairRule === undefined) return;
+    const hits = (source: string): readonly number[] =>
+      matchingLinesForRule(
+        repairRule,
+        "src/sample/generated-repair.ts",
+        source,
+        sampleContext,
+      );
+    const mountedRoutes = recordedMountedRoutes();
+    expect(mountedRoutes.length).toBeGreaterThan(20);
+    for (const entry of mountedRoutes) {
+      expect(
+        hits(repairLineFor(entry.route, entry.required)),
+        `valid repair for ${entry.route}`,
+      ).toEqual([]);
+      expect(
+        hits(repairLineFor(entry.route, [...entry.required, "--bogus-option"])),
+        `unknown option for ${entry.route}`,
+      ).toEqual([1]);
+      for (const missingCase of missingRequiredLinesFor(entry)) {
+        expect(
+          hits(missingCase.source),
+          `missing ${missingCase.omitted} for ${entry.route}`,
+        ).toEqual([1]);
+      }
+    }
+    for (const unmounted of [
+      "note-name plan",
+      "note-name apply",
+      "bogus-route --wiki <root>",
+      "note bogus --wiki <root>",
+    ]) {
+      expect(
+        hits(`const msg = "Problem. Repair: run ${unmounted}.";`),
+        `unmounted route ${unmounted}`,
+      ).toEqual([1]);
+    }
+  });
+
+  test("repair-command-runs catches seeded faults across rerun, Run:, second-clause, bare-route, same-file const, and trailing-again shapes", () => {
+    const repairRule = allRules.find(
+      (item) => item.id === "repair-command-runs",
+    );
+    expect(repairRule).toBeDefined();
+    if (repairRule === undefined) return;
+    const hits = (source: string): readonly number[] =>
+      matchingLinesForRule(
+        repairRule,
+        "src/sample/seeded-repair.ts",
+        source,
+        sampleContext,
+      );
+    for (const item of repairCommandSeededCases) {
+      expect(hits(item.fault).length, `RED ${item.label}`).toBeGreaterThan(0);
+      expect(hits(item.fixed), `GREEN ${item.label}`).toEqual([]);
+    }
   });
 
   test("generated shrink-only checks catch unlisted breaks, stale entries, growth, duplicates and bad order", () => {

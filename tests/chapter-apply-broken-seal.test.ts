@@ -268,7 +268,7 @@ describe("spec O check 6: hand edits", () => {
       expect(refused.envelope.result.transactionState).toBe("unchanged");
       expect(refused.envelope.message).toContain(fixture.chapterKey);
       expect(refused.envelope.message).toContain(
-        `chapter reopen --record person_ada --reference ${fixture.chapterKey} --from-edit`,
+        `chapter reopen --wiki <root> --record person_ada --reference ${fixture.chapterKey} --from-edit`,
       );
 
       const data = readObject(
@@ -285,7 +285,7 @@ describe("spec O check 6: hand edits", () => {
       expect(first["kind"]).toBe("seal-broken");
       expect(first["detail"]).toContain(fixture.chapterKey);
       expect(first["detail"]).toContain(
-        `chapter reopen --record person_ada --reference ${fixture.chapterKey} --from-edit`,
+        `chapter reopen --wiki <root> --record person_ada --reference ${fixture.chapterKey} --from-edit`,
       );
       expect(
         findings.filter(

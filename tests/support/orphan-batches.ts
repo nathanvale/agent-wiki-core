@@ -350,7 +350,7 @@ function expectedOrphanFinding(
     path: "wiki/",
     check: "item-store",
     kind: "orphaned-items",
-    detail: `Record "${recordId}" has ${String(itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --erase.`,
+    detail: `Record "${recordId}" has ${String(itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --wiki <root> --erase.`,
   };
 }
 
@@ -367,7 +367,7 @@ export function expectedOrphanFindingsFor(
 
 export function assertRefilingOnlyRepair(finding: ObservedFinding): void {
   expect(finding.detail).toContain(
-    "Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --erase.",
+    "Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --wiki <root> --erase.",
   );
   const lowerDetail = finding.detail.toLowerCase();
   expect(lowerDetail).not.toContain("accept");

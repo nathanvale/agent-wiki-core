@@ -78,7 +78,7 @@ export async function prepareOpenReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} has a broken seal. Repair: run chapter reopen --record ${input.recordId} --reference ${input.chapterKey} --from-edit first to preserve the edit and restore the sealed chapter.`,
+        message: `Chapter ${input.chapterKey} has a broken seal. Repair: run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit first to preserve the edit and restore the sealed chapter.`,
       },
     };
   }
@@ -87,7 +87,7 @@ export async function prepareOpenReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --repair --record ${input.recordId} first to restore the approved chapter.`,
+        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair first to restore the approved chapter.`,
       },
     };
   }

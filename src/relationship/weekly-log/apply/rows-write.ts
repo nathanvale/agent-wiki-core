@@ -131,7 +131,7 @@ function withWriteRepair(message: string): string {
 }
 
 const repairStep =
-  "run family check, fix the weekly-log finding, then run brief refresh --rescue again.";
+  "run family check --wiki <root>, fix the weekly-log finding, then run brief refresh --wiki <root> --rescue again.";
 
 type DraftedRows =
   | { readonly kind: "refused"; readonly message: string }
@@ -291,7 +291,7 @@ export function writeWeeklyLogRows(input: {
   if (targetFile === null) {
     return {
       kind: "refused",
-      message: `The clock's ISO week-year ${iso.fileKey} is earlier than the latest weekly log file. Repair: check the wiki clock, then run brief refresh --rescue again.`,
+      message: `The clock's ISO week-year ${iso.fileKey} is earlier than the latest weekly log file. Repair: check the wiki clock, then run brief refresh --wiki <root> --rescue again.`,
     };
   }
   const drafted = draftOwnerNoteRows({
@@ -329,7 +329,7 @@ export function writeWeeklyLogRows(input: {
   if (nextBytes.byteLength > weeklyLogFileLimitBytes) {
     return {
       kind: "refused",
-      message: `${targetFile} would exceed the weekly log size limit. Repair: start a new year file or trim the log by hand, then run brief refresh --rescue again.`,
+      message: `${targetFile} would exceed the weekly log size limit. Repair: start a new year file or trim the log by hand, then run brief refresh --wiki <root> --rescue again.`,
     };
   }
   const written = writeWeeklyLogFile({

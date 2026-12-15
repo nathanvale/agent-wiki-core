@@ -68,7 +68,7 @@ export function refused(message: string) {
 }
 
 const missingWikiRootOption = refused(
-  "That path is not a wiki root: it has no wiki/ folder inside it.",
+  "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.",
 );
 
 function wikiReadRefusalBody(error: WikiReadRefusal) {

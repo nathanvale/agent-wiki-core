@@ -243,7 +243,7 @@ export async function readPlanContextForApply(input: {
         outcome: {
           kind: "precondition",
           message:
-            "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running this command.",
+            "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
         },
       };
     case "ok":

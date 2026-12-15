@@ -473,7 +473,7 @@ export function readWeeklyLogForPlan(
       if (firstParse !== undefined) {
         return {
           ok: false,
-          message: `Weekly log is invalid (${firstParse.detail}). Repair: fix the weekly-log finding and run \`family check\` before running this command.`,
+          message: `Weekly log is invalid (${firstParse.detail}). Repair: fix the weekly-log finding and run \`family check --wiki <root>\` before running this command.`,
         };
       }
       const firstSeal = outcome.sealFindings[0];
@@ -483,7 +483,7 @@ export function readWeeklyLogForPlan(
           : `${firstSeal.path}:${String(firstSeal.line)}: ${firstSeal.kind}`;
       return {
         ok: false,
-        message: `Weekly log is invalid (${sealSummary}). Repair: fix the seal finding and run \`family check\` before running this command.`,
+        message: `Weekly log is invalid (${sealSummary}). Repair: fix the seal finding and run \`family check --wiki <root>\` before running this command.`,
       };
     }
     default: {

@@ -125,7 +125,7 @@ describe("Spec U ticket 2: chapter apply birthdays window and refusal wording", 
           FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
           FIXTURE_WIKI_BIRTHDAYS: JSON.stringify(refusal.reader),
         };
-        const detail = `${refusal.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.`;
+        const detail = `${refusal.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record person_ada.`;
 
         const plain = spawnCliPlain(consumerCliPath, args, { extraEnv });
         expect(plain.exitCode, plain.stderr).toBe(0);
@@ -180,7 +180,7 @@ describe("Spec U ticket 2: chapter apply birthdays window and refusal wording", 
           check: "view",
           kind: "birthdays-unavailable",
           detail:
-            "Birthdays reader returned rows that threw when read. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+            "Birthdays reader returned rows that threw when read. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record person_ada.",
         },
       ]);
     },

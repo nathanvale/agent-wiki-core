@@ -279,7 +279,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
     expect(message).toContain("Repair:");
     expect(message).toContain("state report");
     expect(message).toContain(
-      `ingestion-batch push --resume-erase ${firstErasureRequestId}`,
+      `ingestion-batch push --wiki <root> --resume-erase ${firstErasureRequestId}`,
     );
     expect(message).not.toContain("push the same batch again");
   });

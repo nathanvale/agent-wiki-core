@@ -130,7 +130,7 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Open reopen request for chapter ${input.chapterKey} changed or was dismissed before chapter apply entered the lock. Repair: run chapter plan --revise ${input.chapterKey} or reopen the chapter again before applying.`,
+          message: `Open reopen request for chapter ${input.chapterKey} changed or was dismissed before chapter apply entered the lock. Repair: run chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} or reopen the chapter again before applying.`,
         },
       },
     };
@@ -145,7 +145,7 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Open reopen request for chapter ${input.chapterKey} changed identity before chapter apply entered the lock. Repair: rerun chapter plan --revise ${input.chapterKey} and run chapter apply with a draft for the current reopen request.`,
+          message: `Open reopen request for chapter ${input.chapterKey} changed identity before chapter apply entered the lock. Repair: rerun chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} and run chapter apply --wiki <root> --record ${input.recordId} --draft <path> for the current reopen request.`,
         },
       },
     };
@@ -160,7 +160,7 @@ function readLockedRevisionCloseContext(input: {
         ? {
             kind: "precondition" as const,
             message:
-              "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running this command.",
+              "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
           }
         : logOutcome.outcome;
     return {

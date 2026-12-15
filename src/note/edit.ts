@@ -163,7 +163,7 @@ function parseApplyPrecheck(input: {
       ok: false,
       reason: "precondition",
       message:
-        "Invalid fingerprint option: expected a 64-character lowercase hex SHA-256 fingerprint. Repair: run note edit plan and pass its baseFingerprint and afterFingerprint.",
+        "Invalid fingerprint option: expected a 64-character lowercase hex SHA-256 fingerprint. Repair: run note edit plan --wiki <root> --edit-file <path> and pass its baseFingerprint and afterFingerprint.",
     };
   }
   const checked = resolveCommandTargetAndProfile({

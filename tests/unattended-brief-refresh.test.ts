@@ -232,7 +232,7 @@ describe("brief refresh in unattended mode", () => {
             status: "refused",
             record: "person_ada",
             finding:
-              "The story so far was edited by hand. Repair: run brief refresh --record person_ada --rescue",
+              "The story so far was edited by hand. Repair: run brief refresh --wiki <root> --record person_ada --rescue",
           },
           { status: "written", record: "person_bea" },
         ],

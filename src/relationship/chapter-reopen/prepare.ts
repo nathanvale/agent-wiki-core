@@ -292,13 +292,13 @@ function approvedChapterRefusalMessage(
     case "folded":
       return `Chapter ${chapterKey} has been folded out of the note and cannot be reopened. Repair: choose an approved chapter still in the note.`;
     case "draft":
-      return `Chapter ${chapterKey} is still a draft and needs no reopen. Repair: edit the draft directly and apply it with chapter apply --draft.`;
+      return `Chapter ${chapterKey} is still a draft and needs no reopen. Repair: edit the draft directly and apply it with chapter apply --wiki <root> --record <id> --draft <path>.`;
     case "hand-kept":
       return `Chapter ${chapterKey} is a hand-kept chapter and needs no reopen. Repair: edit hand-kept chapters directly.`;
     case "unknown":
       return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --reference <yyyy-mm> and run chapter reopen again.`;
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check and inspect the item store before retrying.`;
+      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
     default: {
       const unhandled: never = reason;
       return unhandled;

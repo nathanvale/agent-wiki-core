@@ -204,7 +204,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
     }
   });
 
-  test("refuses all five immutable identity fields and directs title edits to note-name", () => {
+  test("refuses all five immutable identity fields and explains that no route changes a note title yet", () => {
     const identityWrites = [
       { name: "title", value: "Renamed Shed" },
       { name: "record_id", value: "project_other" },
@@ -226,7 +226,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       expect(outcome.reason).toBe("header-identity-immutable");
       expect(outcome.message).toContain("Repair:");
       if (write.name === "title") {
-        expect(outcome.message).toContain("note-name");
+        expect(outcome.message).toContain("no route changes a note title yet");
       }
     }
   });

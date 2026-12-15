@@ -40,7 +40,7 @@ export function wikiRootRefusal(wikiRoot: string): string | null {
     return "wiki/ is a symbolic link; a wiki root needs a real folder. Repair: Replace wiki/ with a real folder.";
   }
   if (wikiInfo === undefined || !wikiInfo.isDirectory()) {
-    return "That path is not a wiki root: it has no wiki/ folder inside it.";
+    return "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.";
   }
   const templatesInfo = statIfPresent(() =>
     lstatSync(join(wikiRoot, "templates"), { throwIfNoEntry: false }),

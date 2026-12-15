@@ -229,7 +229,7 @@ const duplicateKeySpellingCases: readonly {
     expected: {
       ok: false,
       repair:
-        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Repair: keep one line for it and run the command again.',
     },
   },
   {
@@ -238,7 +238,7 @@ const duplicateKeySpellingCases: readonly {
     expected: {
       ok: false,
       repair:
-        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Repair: keep one line for it and run the command again.',
     },
   },
   {
@@ -247,7 +247,7 @@ const duplicateKeySpellingCases: readonly {
     expected: {
       ok: false,
       repair:
-        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Repair: keep one line for it and run the command again.',
     },
   },
   {

@@ -200,6 +200,8 @@ const testBodyClaimsPatternList: readonly string[] = [
 
 const outcomeRefusalRepairPatternList: readonly string[] = [];
 
+const repairCommandRunsPatternList: readonly string[] = [];
+
 const boundedFileReadsPatternList: readonly string[] = [];
 
 const codeUnitCompareOwnerEntries: readonly string[] = [
@@ -299,6 +301,7 @@ const listedRules = buildPatternRules({
   noProxyPlainTestsPatternList,
   testBodyClaimsPatternList,
   outcomeRefusalRepairPatternList,
+  repairCommandRunsPatternList,
   boundedFileReadsPatternList,
   codeUnitCompareOwnerEntries,
   codeUnitComparePatternList,

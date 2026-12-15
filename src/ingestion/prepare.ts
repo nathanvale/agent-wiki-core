@@ -16,6 +16,7 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
+import { ownerRequiredRepair } from "../shared/unattended/rules.ts";
 import { stringOption } from "../shared/wiki-command.ts";
 import {
   batchStoreEpoch,
@@ -278,7 +279,7 @@ export async function prepareBatch(
   ) {
     return {
       kind: "owner-required",
-      message: `The batch comes from "${checked.value.source}", the declared own-words source, so it stores the owner's own words.`,
+      message: `The batch comes from "${checked.value.source}", the declared own-words source, so it stores the owner's own words. Repair: ${ownerRequiredRepair}`,
     };
   }
   const resolved = await resolveRecords(checked.value, request.surface);
