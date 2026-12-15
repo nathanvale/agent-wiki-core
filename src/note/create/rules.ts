@@ -86,6 +86,7 @@ export function planNoteCreate(
     summary,
     ...(recordId === undefined ? {} : { recordId }),
     allowOmittedTitle: true,
+    renderTarget: "record",
   });
   if (!rendered.ok) {
     return {

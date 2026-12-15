@@ -12,6 +12,8 @@ type TemplateFill = {
   readonly recordId?: string;
 };
 
+type RenderTarget = "template" | "record";
+
 type FamilyTemplateRequest = {
   readonly family: string;
   readonly variant?: string;
@@ -20,6 +22,22 @@ type FamilyTemplateRequest = {
   readonly summary?: string;
   readonly recordId?: string;
   readonly allowOmittedTitle?: boolean;
+  readonly renderTarget?: RenderTarget;
+};
+
+type RenderedBodyOptions = {
+  readonly family: Family;
+  readonly variant?: Variant;
+  readonly fill?: TemplateFill;
+  readonly renderTarget: RenderTarget;
+};
+
+type RenderFamilyTemplateOptions = {
+  readonly family: Family;
+  readonly baseTag: string | null;
+  readonly variant?: Variant;
+  readonly fill?: TemplateFill;
+  readonly renderTarget: RenderTarget;
 };
 
 type RenderedFamilyTemplate = {
@@ -145,11 +163,8 @@ function renderedHeaderLines(
   ];
 }
 
-function renderedBodySections(
-  family: Family,
-  variant: Variant | undefined,
-  fill: TemplateFill | undefined,
-): readonly string[] {
+function renderedBodySections(options: RenderedBodyOptions): readonly string[] {
+  const { family, variant, fill, renderTarget } = options;
   const orderedHeadings =
     variant === undefined
       ? family.headings
@@ -162,25 +177,40 @@ function renderedBodySections(
             (heading) => heading.afterVariants === true,
           ),
         ];
-  const sections = orderedHeadings.map((heading) =>
-    heading.hint === undefined || heading.hint.trim() === ""
-      ? `## ${heading.name}`
-      : `## ${heading.name}\n\n<!-- ${renderHeadingHint(heading.hint, fill)} -->`,
-  );
+  let sections: readonly string[];
+  switch (renderTarget) {
+    case "template":
+      sections = orderedHeadings.map((heading) =>
+        heading.hint === undefined || heading.hint.trim() === ""
+          ? `## ${heading.name}`
+          : `## ${heading.name}\n\n<!-- ${renderHeadingHint(heading.hint, fill)} -->`,
+      );
+      break;
+    case "record":
+      sections = orderedHeadings
+        .filter((heading) => !("optional" in heading && heading.optional))
+        .map((heading) => `## ${heading.name}`);
+      break;
+    default: {
+      const unhandled: never = renderTarget;
+      return unhandled;
+    }
+  }
   if (familyOmitsTitle(family)) return sections;
   const titleHeading =
     fill?.title === undefined ? "# {{title}}" : `# ${fill.title}`;
   return [titleHeading, ...sections];
 }
 
-function renderFamilyTemplate(
-  family: Family,
-  baseTag: string | null,
-  variant?: Variant,
-  fill?: TemplateFill,
-): string {
+function renderFamilyTemplate(options: RenderFamilyTemplateOptions): string {
+  const { family, baseTag, variant, fill, renderTarget } = options;
   const headerLines = renderedHeaderLines(family, baseTag, variant, fill);
-  const body = renderedBodySections(family, variant, fill).join("\n\n");
+  const body = renderedBodySections({
+    family,
+    ...(variant === undefined ? {} : { variant }),
+    ...(fill === undefined ? {} : { fill }),
+    renderTarget,
+  }).join("\n\n");
   if (body === "") {
     return `${headerLines.join("\n")}\n`;
   }
@@ -276,13 +306,21 @@ export function renderFamilyTemplateFor(
       family: family.family,
       ...(variant === undefined ? {} : { variant: variant.name }),
       path: templatePathFor(family, variant),
-      template: renderFamilyTemplate(family, table.baseTag, variant, {
-        date: request.date,
-        ...(request.title === undefined ? {} : { title: request.title }),
-        ...(request.summary === undefined ? {} : { summary: request.summary }),
-        ...(request.recordId === undefined
-          ? {}
-          : { recordId: request.recordId }),
+      template: renderFamilyTemplate({
+        family,
+        baseTag: table.baseTag,
+        ...(variant === undefined ? {} : { variant }),
+        fill: {
+          date: request.date,
+          ...(request.title === undefined ? {} : { title: request.title }),
+          ...(request.summary === undefined
+            ? {}
+            : { summary: request.summary }),
+          ...(request.recordId === undefined
+            ? {}
+            : { recordId: request.recordId }),
+        },
+        renderTarget: request.renderTarget ?? "template",
       }),
     },
   };
@@ -294,18 +332,20 @@ export function renderFamilyTemplates(
   const templates: Record<string, string> = {};
   for (const family of table.families) {
     if (family.variants === undefined) {
-      templates[templatePathFor(family)] = renderFamilyTemplate(
+      templates[templatePathFor(family)] = renderFamilyTemplate({
         family,
-        table.baseTag,
-      );
+        baseTag: table.baseTag,
+        renderTarget: "template",
+      });
       continue;
     }
     for (const variant of family.variants) {
-      templates[templatePathFor(family, variant)] = renderFamilyTemplate(
+      templates[templatePathFor(family, variant)] = renderFamilyTemplate({
         family,
-        table.baseTag,
+        baseTag: table.baseTag,
         variant,
-      );
+        renderTarget: "template",
+      });
     }
   }
   return templates;
