@@ -1,18 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { commonCauses, contractFor, runInProcess } from "agent-cli-kernel";
 import type { CommandDeclaration } from "agent-cli-kernel";
-import {
-  noInput,
-  wikiCoreCauses,
-  wikiHelpFor,
-  wikiOption,
-  wikiReadCommand,
-} from "agent-wiki-core/commands";
+import { wikiHelpFor } from "agent-wiki-core/commands";
 import type {
   WikiHelpOptions,
   WikiHelpStartCandidate,
   WikiHelpStartPolicy,
 } from "agent-wiki-core/commands";
+import { readHelpData } from "./support/cli-help-conformance.ts";
+import { parseJsonRecord } from "./support/json.ts";
+import { runBunEvalAsync, testTimeoutForCommands } from "./support/wiki.ts";
 
 const allCoreRoutes: readonly (readonly [string, ...string[]])[] = [
   ["family", "list"],
@@ -52,49 +48,131 @@ function startEntriesOf(built: ReturnType<typeof wikiHelpFor>) {
   return [...(built.agentStart?.commands ?? [])];
 }
 
-function readAgentStartCommands(
-  data: unknown,
-): readonly { readonly command: string; readonly summary: string }[] {
-  if (typeof data !== "object" || data === null) {
-    throw new Error("Expected help data record.");
-  }
-  const agentStart: unknown = Reflect.get(data, "agentStart");
-  if (typeof agentStart !== "object" || agentStart === null) {
-    throw new Error("Expected agentStart record.");
-  }
-  const commands: unknown = Reflect.get(agentStart, "commands");
-  if (!Array.isArray(commands)) {
-    throw new Error("Expected agentStart.commands array.");
-  }
-  return commands.map((item: unknown) => {
-    if (typeof item !== "object" || item === null) {
-      throw new Error("Expected agentStart entry record.");
-    }
-    const command: unknown = Reflect.get(item, "command");
-    const summary: unknown = Reflect.get(item, "summary");
-    if (typeof command !== "string" || typeof summary !== "string") {
-      throw new Error("Expected string command and summary.");
-    }
-    return { command, summary };
-  });
+function consumerStartEntries(): readonly [
+  WikiHelpStartCandidate,
+  ...WikiHelpStartCandidate[],
+] {
+  const [first, ...rest] = consumerRoutes.map(
+    (route, index): WikiHelpStartCandidate => ({
+      route,
+      summary: `Consumer command ${String(index + 1)}.`,
+    }),
+  );
+  if (first === undefined) throw new Error("Expected consumer routes.");
+  return [first, ...rest];
 }
 
-function makeReadCommand(input: {
+function extractPlainStartHere(input: {
+  readonly stdout: string;
   readonly cli: string;
-  readonly route: readonly [string, ...string[]];
-  readonly summary: string;
-  readonly withWiki: boolean;
-}) {
-  return wikiReadCommand(
-    {
-      identity: `${input.cli}.${input.route.join(".")}`,
-      route: input.route,
-      summary: input.summary,
-    },
-    input.withWiki ? ({ ...noInput, options: [wikiOption] } as const) : noInput,
-    () => ({ message: input.summary, data: { ok: true } }),
-  );
+}): {
+  readonly block: string;
+  readonly entries: readonly {
+    readonly command: string;
+    readonly summary: string;
+  }[];
+} {
+  const lines = input.stdout.split(/\r?\n/);
+  const headerIndex = lines.indexOf("Start here (for AI agents):");
+  if (headerIndex === -1) {
+    throw new Error("Missing Start here heading in plain --help output.");
+  }
+  const tail = lines.slice(headerIndex + 1);
+  const blankIndex = tail.findIndex((line) => line.trim() === "");
+  const blockLines = blankIndex === -1 ? tail : tail.slice(0, blankIndex);
+  const prefix = `  ${input.cli} `;
+  const entries: { command: string; summary: string }[] = [];
+  for (const line of blockLines) {
+    if (line.startsWith(prefix)) {
+      const [command = "", ...rest] = line.slice(2).split(/ {2,}/);
+      entries.push({ command, summary: rest.join(" ").trim() });
+      continue;
+    }
+    const previous = entries[entries.length - 1];
+    if (previous !== undefined && line.startsWith("   ")) {
+      const part = line.trim();
+      previous.summary = previous.summary
+        ? `${previous.summary} ${part}`
+        : part;
+    }
+  }
+  return { block: blockLines.join("\n"), entries };
 }
+
+const realHelpParityCliScript = [
+  'import { commonCauses, contractFor, runProcess } from "agent-cli-kernel";',
+  'import { noInput, wikiCoreCauses, wikiHelpFor, wikiOption, wikiReadCommand } from "agent-wiki-core/commands";',
+  'const cli = "custom-wiki";',
+  'const start = JSON.parse(process.env["TEST_WIKI_HELP_START"] ?? "");',
+  'const argv = JSON.parse(process.env["TEST_WIKI_HELP_ARGV"] ?? "[]");',
+  'const read = (route, summary, withWiki) => wikiReadCommand({ identity: `${cli}.${route.join(".")}`, route, summary }, withWiki ? { ...noInput, options: [wikiOption] } : noInput, () => ({ message: summary, data: { ok: true } }));',
+  'const commands = [read(["family", "list"], "List declared families.", true), read(["state", "report"], "List unfinished changes.", false), read(["tasks", "list"], "List open tasks.", true), read(["capture", "triage"], "Review unfiled captures.", false)];',
+  "const contract = contractFor({ cli, help: wikiHelpFor(cli, { commands, start }), commands, causes: { ...commonCauses, ...wikiCoreCauses } });",
+  "process.exitCode = await runProcess(contract)(argv);",
+].join("\n");
+
+const realHelpParityScenarios: readonly {
+  readonly label: string;
+  readonly start: WikiHelpStartPolicy;
+  readonly expected: readonly {
+    readonly command: string;
+    readonly summary: string;
+  }[];
+  readonly forbiddenInStartHere: readonly string[];
+}[] = [
+  {
+    label: "prepend",
+    start: {
+      mode: "prepend",
+      entries: [
+        {
+          route: ["tasks", "list"],
+          args: "--wiki <root>",
+          summary: "List open tasks first.",
+        },
+        {
+          route: ["family", "list"],
+          args: "--wiki <root>",
+          summary: "Custom family list entry.",
+        },
+      ],
+    },
+    expected: [
+      {
+        command: "custom-wiki tasks list --wiki <root>",
+        summary: "List open tasks first.",
+      },
+      {
+        command: "custom-wiki family list --wiki <root>",
+        summary: "Custom family list entry.",
+      },
+      {
+        command: "custom-wiki state report",
+        summary: "List unfinished changes and any pending recovery steps.",
+      },
+    ],
+    forbiddenInStartHere: [],
+  },
+  {
+    label: "replace",
+    start: {
+      mode: "replace",
+      entries: [
+        {
+          route: ["capture", "triage"],
+          summary: "Review unfiled captures only.",
+        },
+      ],
+    },
+    expected: [
+      {
+        command: "custom-wiki capture triage",
+        summary: "Review unfiled captures only.",
+      },
+    ],
+    forbiddenInStartHere: ["family list", "state report"],
+  },
+];
 
 describe("wikiHelpFor start policy positive controls", () => {
   test("omitting start preserves built-in default filtering and fallback", () => {
@@ -125,6 +203,18 @@ describe("wikiHelpFor start policy positive controls", () => {
         summary: "Inspect one command's options and possible results.",
       },
     ]);
+  });
+
+  test("explicit start: undefined from an untyped caller matches omitted start", () => {
+    const commands = routeEntries([
+      ["tasks", "list"],
+      ["family", "list"],
+      ["state", "report"],
+    ]);
+    const omitted = wikiHelpFor("custom-wiki", { commands });
+    expect(invokeRaw("custom-wiki", { commands, start: undefined })).toEqual(
+      omitted,
+    );
   });
 
   test("prepend places consumer entries first, supersedes colliding defaults, omits args cleanly, and caps at 8", () => {
@@ -200,20 +290,27 @@ describe("wikiHelpFor start policy positive controls", () => {
   });
 
   test("prepend with 8 consumer entries emits all 8 in order with zero defaults appended", () => {
-    const [first, ...rest] = consumerRoutes.map(
-      (route, index): WikiHelpStartCandidate => ({
-        route,
-        summary: `Consumer command ${String(index + 1)}.`,
-      }),
-    );
-    if (first === undefined) throw new Error("Expected consumer routes.");
     const built = wikiHelpFor("custom-wiki", {
       commands: routeEntries([...allCoreRoutes, ...consumerRoutes]),
-      start: { mode: "prepend", entries: [first, ...rest] },
+      start: { mode: "prepend", entries: consumerStartEntries() },
     });
     expect(startEntriesOf(built)).toEqual(
       consumerRoutes.map((route, index) => ({
         command: `custom-wiki ${route.join(" ")}`,
+        summary: `Consumer command ${String(index + 1)}.`,
+      })),
+    );
+  });
+
+  test("prepend with 8 consumer entries and a 90-char cli succeeds without evaluating truncated built-in defaults", () => {
+    const longCli = "w".repeat(90);
+    const built = wikiHelpFor(longCli, {
+      commands: routeEntries([...allCoreRoutes, ...consumerRoutes]),
+      start: { mode: "prepend", entries: consumerStartEntries() },
+    });
+    expect(startEntriesOf(built)).toEqual(
+      consumerRoutes.map((route, index) => ({
+        command: `${longCli} ${route.join(" ")}`,
         summary: `Consumer command ${String(index + 1)}.`,
       })),
     );
@@ -270,8 +367,8 @@ describe("wikiHelpFor start policy positive controls", () => {
   });
 });
 
-describe("wikiHelpFor start policy property and kernel parity checks", () => {
-  test("property check across generated valid and invalid start policies preserves all invariants", () => {
+describe("wikiHelpFor start policy property and real-CLI parity checks", () => {
+  test("property check across generated valid start policies preserves all invariants", () => {
     let validCount = 0;
     for (const mode of ["prepend", "replace"] as const) {
       for (const consumerCount of [1, 3, 5, 8]) {
@@ -327,144 +424,68 @@ describe("wikiHelpFor start policy property and kernel parity checks", () => {
       }
     }
     expect(validCount).toBe(24);
-    const badStarts: readonly unknown[] = [
-      {
-        mode: "prepend",
-        entries: [{ route: ["record", "find"], summary: "Unmounted." }],
-      },
-      {
-        mode: "replace",
-        entries: [
-          { route: ["tasks", "list"], summary: "One." },
-          { route: ["tasks", "list"], summary: "Two." },
-        ],
-      },
-      {
-        mode: "defaults",
-        entries: [{ route: ["tasks", "list"], summary: "Invalid mode." }],
-      },
-    ];
-    for (const [index, start] of badStarts.entries()) {
-      expect(
-        () => invokeRaw("custom-wiki", { commands: singleTaskCommands, start }),
-        `bad ${String(index)}`,
-      ).toThrow(/Repair:/);
-    }
   });
 
-  test("contractFor and runInProcess emit matching agentStart entries for --help and --help --json in prepend and replace", async () => {
-    const cli = "custom-wiki";
-    const commands = [
-      makeReadCommand({
-        cli,
-        route: ["family", "list"],
-        summary: "List declared families.",
-        withWiki: true,
-      }),
-      makeReadCommand({
-        cli,
-        route: ["state", "report"],
-        summary: "List unfinished changes.",
-        withWiki: false,
-      }),
-      makeReadCommand({
-        cli,
-        route: ["tasks", "list"],
-        summary: "List open tasks.",
-        withWiki: true,
-      }),
-      makeReadCommand({
-        cli,
-        route: ["capture", "triage"],
-        summary: "Review unfiled captures.",
-        withWiki: false,
-      }),
-    ] as const;
-
-    const scenarios: readonly {
-      readonly label: string;
-      readonly start: WikiHelpStartPolicy;
-      readonly expected: readonly {
-        readonly command: string;
-        readonly summary: string;
-      }[];
-    }[] = [
-      {
-        label: "prepend",
-        start: {
-          mode: "prepend",
-          entries: [
-            {
-              route: ["tasks", "list"],
-              args: "--wiki <root>",
-              summary: "List open tasks first.",
-            },
-            {
-              route: ["family", "list"],
-              args: "--wiki <root>",
-              summary: "Custom family list entry.",
-            },
-          ],
-        },
-        expected: [
-          {
-            command: "custom-wiki tasks list --wiki <root>",
-            summary: "List open tasks first.",
+  test(
+    "real CLI subprocess emits matching Start here entries for plain --help and --help --json in prepend and replace",
+    async () => {
+      for (const scenario of realHelpParityScenarios) {
+        const startJson = JSON.stringify(scenario.start);
+        const plainRun = await runBunEvalAsync(realHelpParityCliScript, {
+          extraEnv: {
+            TEST_WIKI_HELP_START: startJson,
+            TEST_WIKI_HELP_ARGV: JSON.stringify(["--help"]),
           },
-          {
-            command: "custom-wiki family list --wiki <root>",
-            summary: "Custom family list entry.",
+        });
+        expect(
+          plainRun,
+          `${scenario.label} --help: ${plainRun.stderr}`,
+        ).toMatchObject({ kind: "exited", exitCode: 0 });
+        expect(plainRun.stderr, `${scenario.label} --help stderr`).toBe("");
+        expect(plainRun.stdout, `${scenario.label} --help heading`).toContain(
+          "Start here (for AI agents):",
+        );
+        const plainStart = extractPlainStartHere({
+          stdout: plainRun.stdout,
+          cli: "custom-wiki",
+        });
+        expect(
+          plainStart.entries,
+          `${scenario.label} plain Start here`,
+        ).toEqual(scenario.expected);
+        for (const forbidden of scenario.forbiddenInStartHere) {
+          expect(
+            plainStart.block,
+            `${scenario.label} omits ${forbidden} in Start here`,
+          ).not.toContain(forbidden);
+        }
+        const jsonRun = await runBunEvalAsync(realHelpParityCliScript, {
+          extraEnv: {
+            TEST_WIKI_HELP_START: startJson,
+            TEST_WIKI_HELP_ARGV: JSON.stringify(["--help", "--json"]),
           },
-          {
-            command: "custom-wiki state report",
-            summary: "List unfinished changes and any pending recovery steps.",
-          },
-        ],
-      },
-      {
-        label: "replace",
-        start: {
-          mode: "replace",
-          entries: [
-            {
-              route: ["capture", "triage"],
-              summary: "Review unfiled captures only.",
-            },
-          ],
-        },
-        expected: [
-          {
-            command: "custom-wiki capture triage",
-            summary: "Review unfiled captures only.",
-          },
-        ],
-      },
-    ];
-
-    for (const scenario of scenarios) {
-      const contract = contractFor({
-        cli,
-        help: wikiHelpFor(cli, { commands, start: scenario.start }),
-        commands,
-        causes: { ...commonCauses, ...wikiCoreCauses },
-      });
-      const helpRun = await runInProcess(contract)(["--help"]);
-      const jsonRun = await runInProcess(contract)(["--help", "--json"]);
-      expect(helpRun.kind, `${scenario.label} --help`).toBe("envelope");
-      expect(jsonRun.kind, `${scenario.label} --help --json`).toBe("envelope");
-      if (helpRun.kind !== "envelope" || jsonRun.kind !== "envelope") {
-        throw new Error(`Expected envelope for ${scenario.label}`);
+        });
+        expect(
+          jsonRun,
+          `${scenario.label} --help --json: ${jsonRun.stderr}`,
+        ).toMatchObject({ kind: "exited", exitCode: 0 });
+        expect(jsonRun.stderr, `${scenario.label} --help --json stderr`).toBe(
+          "",
+        );
+        const jsonHelp = readHelpData(
+          parseJsonRecord(jsonRun.stdout, `${scenario.label} --help --json`),
+          `${scenario.label} --help --json`,
+        );
+        expect(
+          jsonHelp.agentStartCommands,
+          `${scenario.label} json agentStart`,
+        ).toEqual(scenario.expected);
+        expect(
+          jsonHelp.agentStartCommands,
+          `${scenario.label} plain vs json parity`,
+        ).toEqual(plainStart.entries);
       }
-      expect(helpRun.exitCode, helpRun.envelope.message).toBe(0);
-      expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
-      const helpEntries = readAgentStartCommands(helpRun.envelope.result.data);
-      const jsonEntries = readAgentStartCommands(jsonRun.envelope.result.data);
-      expect(helpEntries, `${scenario.label} --help`).toEqual(
-        scenario.expected,
-      );
-      expect(jsonEntries, `${scenario.label} --help --json`).toEqual(
-        helpEntries,
-      );
-    }
-  });
+    },
+    testTimeoutForCommands(4),
+  );
 });

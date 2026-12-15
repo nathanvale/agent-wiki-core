@@ -264,32 +264,32 @@ describe("wikiHelpFor start policy isolated guard refusals", () => {
       {
         label: "empty route",
         route: [],
-        expected: /non-empty array.*options\.start\.entries/s,
+        expected: /non-empty array.*Repair:.*options\.start\.entries/s,
       },
       {
         label: "blank token",
         route: [""],
-        expected: /trimmed and non-empty.*options\.start\.entries/s,
+        expected: /trimmed and non-empty.*Repair:.*options\.start\.entries/s,
       },
       {
         label: "untrimmed token",
         route: [" tasks "],
-        expected: /trimmed and non-empty.*options\.start\.entries/s,
+        expected: /trimmed and non-empty.*Repair:.*options\.start\.entries/s,
       },
       {
         label: "whitespace token",
         route: ["tasks list"],
-        expected: /whitespace.*options\.start\.entries/s,
+        expected: /whitespace.*Repair:.*options\.start\.entries/s,
       },
       {
         label: "control char token",
         route: ["tasks\u0007"],
-        expected: /control or format.*options\.start\.entries/s,
+        expected: /control or format.*Repair:.*options\.start\.entries/s,
       },
       {
         label: "non-string token",
         route: [123],
-        expected: /non-empty.*options\.start\.entries/s,
+        expected: /non-empty.*Repair:.*options\.start\.entries/s,
       },
     ];
     for (const item of cases) {

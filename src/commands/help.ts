@@ -82,14 +82,12 @@ const curatedAgentStartCandidates: readonly WikiHelpStartCandidate[] = [
 ];
 
 function buildDefaultAgentStartEntry(input: {
-  readonly cli: string;
-  readonly invocation: string;
+  readonly command: string;
   readonly summary: string;
 }): AgentStartEntry {
-  const command = `${input.cli} ${input.invocation}`;
-  if (command.length > maxAgentStartCommandLength) {
+  if (input.command.length > maxAgentStartCommandLength) {
     throw new Error(
-      `Invalid wiki help cli: rendered agentStart command exceeds ${String(maxAgentStartCommandLength)} characters (${String(command.length)}). Repair: pass a shorter cli name so every agentStart command stays within ${String(maxAgentStartCommandLength)} characters.`,
+      `Invalid wiki help cli: rendered agentStart command exceeds ${String(maxAgentStartCommandLength)} characters (${String(input.command.length)}). Repair: pass a shorter cli name so every agentStart command stays within ${String(maxAgentStartCommandLength)} characters.`,
     );
   }
   if (input.summary.length > maxAgentStartSummaryLength) {
@@ -97,21 +95,15 @@ function buildDefaultAgentStartEntry(input: {
       `Invalid wiki help summary: agentStart summary exceeds ${String(maxAgentStartSummaryLength)} characters. Repair: shorten the agentStart entry summary.`,
     );
   }
-  return { command, summary: input.summary };
+  return { command: input.command, summary: input.summary };
 }
 
 function renderDefaultCandidate(input: {
   readonly cli: string;
   readonly candidate: WikiHelpStartCandidate;
 }): AgentStartEntry {
-  const route = input.candidate.route.join(" ");
-  const invocation =
-    input.candidate.args === undefined
-      ? route
-      : `${route} ${input.candidate.args}`;
   return buildDefaultAgentStartEntry({
-    cli: input.cli,
-    invocation,
+    command: renderStartCommand(input),
     summary: input.candidate.summary,
   });
 }
@@ -137,8 +129,7 @@ function resolveDefaultEntries(
   if (firstMatched === undefined) {
     return [
       buildDefaultAgentStartEntry({
-        cli: parsed.cli,
-        invocation: fallbackAgentStartInvocation,
+        command: `${parsed.cli} ${fallbackAgentStartInvocation}`,
         summary: fallbackAgentStartSummary,
       }),
     ];
