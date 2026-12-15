@@ -44,7 +44,7 @@ The **Agent guard** blocks direct agent writes and commits to notes (including t
 
 ### Copy-and-own install
 
-Both example scripts run with `bun --no-env-file run`, which requires Bun `1.3.3+` in the consumer wiki's Bun installation (`agent-wiki-core` pins Bun `1.4.5` in `package.json`). See `examples/agent-guard/README.md` for full details.
+Both example scripts run with `bun --no-env-file run`, which requires Bun `1.3.3+` in the consumer wiki's Bun installation (`agent-wiki-core` sets the Bun version range in `package.json` and pins the exact Bun version in `mise.toml`). See `examples/agent-guard/README.md` for full details.
 
 1. **Claude Code PreToolUse**: copy `examples/agent-guard/claude-pre-tool-use.ts` to `.claude/hooks/agent-guard.ts` in the wiki root and merge `examples/agent-guard/claude-settings.json` into `.claude/settings.json`:
 

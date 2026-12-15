@@ -109,6 +109,7 @@ function numberedSteps(body: string): string[] {
 }
 
 const expectedNamedRoutes = [
+  "family check",
   "family list --wiki",
   "note check",
   "note create",
@@ -138,7 +139,7 @@ function referencedFiles(body: string): string[] {
   return [...found];
 }
 
-test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only note check, note create, note file, family list --wiki and state report", () => {
+test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only family check, note check, note create, note file, family list --wiki and state report", () => {
   const fullSkill = readSkill(fullSkillPath);
   const steps = numberedSteps(fullSkill.body);
 
@@ -150,7 +151,8 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
   expect(steps[1]).toContain("note create");
   expect(steps[1]).toContain("note file");
   expect(steps[1]).toMatch(/stop and report.*missing route/i);
-  expect(steps[2]).toContain("note check");
+  expect(steps[2]).toMatch(/`note check`.*Markdown.*`family check`.*contract/i);
+  expect(steps[2]).toMatch(/Done when.*`note check`.*`family check`.*zero/i);
   expect(namedRoutes(fullSkill.body).toSorted()).toEqual(expectedNamedRoutes);
   expect(referencedFiles(fullSkill.body)).toEqual([
     "references/notes-and-families.md",
@@ -181,6 +183,9 @@ test("the notes-and-families reference covers base fields, required headings, ta
   for (const field of ["family", "title", "summary", "created", "tags"]) {
     expect(reference).toContain(`\`${field}\``);
   }
+  expect(reference).toMatch(/By default.*`family`.*`created`.*switch.*off/i);
+  expect(reference).toMatch(/`tags` is not required.*`base-tag-missing`/i);
+  expect(reference).not.toMatch(/`created`, and `tags` are required/i);
   expect(reference).toMatch(/```markdown[\s\S]*?^family:/m);
   expect(reference).toMatch(/```markdown[\s\S]*?^## /m);
 });
@@ -361,8 +366,10 @@ test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 a
   expect(reference).toMatch(/bookable places as organizations/i);
   expect(reference).toMatch(/towns as places/i);
 
-  expect(reference).toMatch(/one at a time.*unfiled folder.*filing plan/i);
-  expect(reference).toMatch(/proposes a variant/i);
+  expect(reference).toMatch(/one at a time.*unfiled folder.*`note file`/i);
+  expect(reference).toMatch(/caller chooses and passes `--variant`/i);
+  expect(reference).not.toMatch(/filing plan/i);
+  expect(reference).not.toMatch(/proposes a variant/i);
 });
 
 test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G14 and G17", () => {
