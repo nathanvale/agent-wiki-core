@@ -1,9 +1,8 @@
 import ts from "typescript";
 import { nextFence } from "../../src/block-marker/rules.ts";
 import { readList, readRecord, readString, readStringArray } from "./json.ts";
-import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { parseTsSource } from "./pattern-lists.ts";
-import type { PatternScanContext } from "./pattern-lists.ts";
+import type { PatternHit, PatternScanContext } from "./pattern-lists.ts";
 
 type RouteOptions = ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -13,7 +12,11 @@ type SurfaceClaims = {
 };
 
 export const everyRouteFlags = new Set<string>(["--json", "--help"]);
-const externalToolFlags = new Set<string>(["--no-env-file"]);
+const externalToolFlags = new Set<string>([
+  "--no-env-file",
+  "--fix-dry-run",
+  "--remove-label",
+]);
 const cliNamePrefixes = new Set<string>(["agent-wiki-core", "<cli>"]);
 const exampleDocValues = new Set<string>(["meeting-notes", "msg-global-4812"]);
 
@@ -172,47 +175,46 @@ function loneFlagsOf(tokens: readonly string[]): readonly string[] {
   return flagsOf(tokens);
 }
 
-function lineHasUnknownFlag(
-  shipped: boolean,
+function unknownFlagDetails(
   spans: readonly string[],
   routeOptions: RouteOptions,
-): boolean {
-  let routeSeen = false;
+): readonly string[] {
+  const details: string[] = [];
   for (const span of spans) {
     const tokens = span.trim().split(/\s+/);
     const route = routeOfSpan(tokens, routeOptions);
     if (route !== null) {
-      routeSeen = true;
-      const unknown = flagsOf(tokens).some(
-        (flag) => !flagBelongsToRoute(flag, route, routeOptions),
-      );
-      if (unknown) return true;
+      for (const flag of flagsOf(tokens)) {
+        if (!flagBelongsToRoute(flag, route, routeOptions)) {
+          details.push(`unknown flag ${flag} on "${route}"`);
+        }
+      }
       continue;
     }
     const loneFlags = loneFlagsOf(tokens).filter(
       (flag) => !externalToolFlags.has(flag),
     );
-    if (loneFlags.length === 0) continue;
-    if (
-      (tokens.length === 1 || shipped || routeSeen) &&
-      loneFlags.some((flag) => !flagOfAnyRoute(flag, routeOptions))
-    ) {
-      return true;
+    for (const flag of loneFlags) {
+      if (!flagOfAnyRoute(flag, routeOptions)) {
+        details.push(`unknown flag ${flag}`);
+      }
     }
   }
-  return false;
+  return [...new Set(details)];
 }
 
-export function findUnknownDocFlagLines(
-  file: string,
+export function findUnknownDocFlagHits(
+  _file: string,
   text: string,
   context: PatternScanContext,
-): readonly number[] {
-  const shipped = file.startsWith("skills/");
+): readonly PatternHit[] {
   return proseSpans(text).flatMap(({ line, spans }) =>
-    spans.length > 0 && lineHasUnknownFlag(shipped, spans, context.routeOptions)
-      ? [line]
-      : [],
+    spans.length === 0
+      ? []
+      : unknownFlagDetails(spans, context.routeOptions).map((detail) => ({
+          line,
+          detail,
+        })),
   );
 }
 
@@ -223,11 +225,12 @@ function isRouteWord(word: string, routeOptions: RouteOptions): boolean {
   return false;
 }
 
-function hasUndeclaredSpanCode(
+function undeclaredSpanCodeDetails(
   spans: readonly string[],
   shipped: boolean,
   context: PatternScanContext,
-): boolean {
+): readonly string[] {
+  const details: string[] = [];
   for (const span of spans) {
     const code = span.trim();
     const isCause = causeCodePattern.test(code);
@@ -237,37 +240,43 @@ function hasUndeclaredSpanCode(
       !exampleDocValues.has(code) &&
       !isRouteWord(code, context.routeOptions);
     if ((isCause || isFinding) && !context.declaredCodes.has(code)) {
-      return true;
+      details.push(`undeclared code ${code}`);
     }
   }
-  return false;
+  return details;
 }
 
-function hasUndeclaredExitCode(
+function undeclaredExitCodeDetails(
   lineText: string,
   declaredExitCodes: ReadonlySet<number>,
-): boolean {
+): readonly string[] {
+  const details: string[] = [];
   for (const match of lineText.matchAll(exitCodePattern)) {
     const code = Number(match[1]);
-    if (!declaredExitCodes.has(code)) return true;
+    if (!declaredExitCodes.has(code)) {
+      details.push(`undeclared exit code ${String(code)}`);
+    }
   }
-  return false;
+  return details;
 }
 
-export function findUndeclaredDocCodeLines(
+export function findUndeclaredDocCodeHits(
   file: string,
   text: string,
   context: PatternScanContext,
-): readonly number[] {
+): readonly PatternHit[] {
   const shipped = file.startsWith("skills/");
-  const lines: number[] = [];
+  const hits: PatternHit[] = [];
   for (const { line, text: lineText, spans } of proseSpans(text)) {
-    if (
-      hasUndeclaredSpanCode(spans, shipped, context) ||
-      (shipped && hasUndeclaredExitCode(lineText, context.declaredExitCodes))
-    ) {
-      lines.push(line);
+    const details = [
+      ...undeclaredSpanCodeDetails(spans, shipped, context),
+      ...(shipped
+        ? undeclaredExitCodeDetails(lineText, context.declaredExitCodes)
+        : []),
+    ];
+    for (const detail of new Set(details)) {
+      hits.push({ line, detail });
     }
   }
-  return sortedUnique(lines);
+  return hits;
 }

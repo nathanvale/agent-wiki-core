@@ -8,8 +8,8 @@ import {
   findUnknownDocCommandLines,
 } from "./pattern-list-checks.ts";
 import {
-  findUndeclaredDocCodeLines,
-  findUnknownDocFlagLines,
+  findUndeclaredDocCodeHits,
+  findUnknownDocFlagHits,
 } from "./pattern-list-doc-claims.ts";
 import { findNonIndependentOracleLines } from "./pattern-list-expected-checks.ts";
 import {
@@ -315,7 +315,7 @@ export function buildPatternRules(
       id: "doc-flags",
       listName: "docFlagsPatternList",
       scope: "docs",
-      match: { kind: "file", findLines: findUnknownDocFlagLines },
+      match: { kind: "file-hits", findHits: findUnknownDocFlagHits },
       permanentEntries: [],
       allowedEntries: lists.docFlagsPatternList,
       rule: "A --flag inside a backticked route is an option of that route in recorded-surface.json; a lone backticked --flag is an option of some mounted route (skips fenced blocks, external tool flags, and omitted required options).",
@@ -326,7 +326,7 @@ export function buildPatternRules(
       id: "doc-codes",
       listName: "docCodesPatternList",
       scope: "docs",
-      match: { kind: "file", findLines: findUndeclaredDocCodeLines },
+      match: { kind: "file-hits", findHits: findUndeclaredDocCodeHits },
       permanentEntries: [],
       allowedEntries: lists.docCodesPatternList,
       rule: "A backticked DOMAIN_ or SUCCESS_ cause in scope, and a prose exit code or backticked kebab-case finding code in skills/, is declared in recorded-surface.json or src/ (skips fenced blocks, named example values, prose JSON fields, and swaps between two declared codes).",

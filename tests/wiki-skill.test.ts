@@ -257,11 +257,12 @@ test("the table-settings reference lists every hard rule and the command it prot
     },
     {
       rule: /flat.*note-in-subfolder/i,
-      command: /family check.*note check.*no route moves nested notes yet/i,
+      command:
+        /note create.*note file.*family check.*note-in-subfolder.*no route moves nested notes yet/i,
     },
     {
       rule: /outside-family-folder/i,
-      command: /family check.*no route moves notes between folders yet/i,
+      command: /family check.*no route moves a filed note between folders yet/i,
     },
     {
       rule: /family.*agrees with its family folder/i,
@@ -324,7 +325,12 @@ test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 a
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
 
   expect(reference).toMatch(/snapshot.*one question.*created/i);
-  expect(reference).toMatch(/typos.*broken links.*replaced_by/i);
+  expect(reference).toMatch(
+    /note edit plan.*note edit apply.*refuse `replaced_by`.*by hand/i,
+  );
+  expect(reference).toMatch(
+    /typos.*broken links.*setting `replaced_by` by hand/i,
+  );
 
   expect(reference).toContain("family example");
   for (const variant of expectedResearchVariantsOracle) {
@@ -389,7 +395,7 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/gives up safe renames/i);
 
   expect(reference).toMatch(
-    /no route changes a note name, title, or folder yet/i,
+    /no route renames or moves a filed note yet.*`note file` only files an unfiled note/i,
   );
   expect(reference).not.toMatch(/note-name (?:plan|apply)/);
   expect(reference).toMatch(/drag-to-move.*relative links stale/i);

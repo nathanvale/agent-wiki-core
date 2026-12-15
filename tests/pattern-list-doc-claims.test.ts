@@ -12,6 +12,7 @@ import {
 } from "./support/pattern-list-rules.ts";
 import {
   matchingLinesForRule,
+  patternRuleProblems,
   type PatternRule,
   type PatternScanContext,
 } from "./support/pattern-lists.ts";
@@ -192,7 +193,7 @@ describe("doc-commands, doc-flags and doc-codes class checks", () => {
       },
       {
         file: "skills/wiki/references/obsidian-and-views.md",
-        needle: "No route changes a note name",
+        needle: "No route renames or moves a filed note yet",
       },
       {
         file: "skills/wiki/references/table-settings.md",
@@ -223,5 +224,113 @@ describe("doc-commands, doc-flags and doc-codes class checks", () => {
     for (const rule of rules) {
       expect(rule.rule).toContain("skips fenced blocks");
     }
+  });
+
+  test("doc-flags catches multi-word lone flag spans outside skills/ while allowing named external tool flags", () => {
+    const rule = ruleOf("doc-flags");
+    expect(
+      matchingLinesForRule(
+        rule,
+        "docs/contributing.md",
+        "Pass `--bogus <x>` to skip.",
+        repoContext,
+      ),
+    ).toEqual([1]);
+    expect(
+      matchingLinesForRule(
+        rule,
+        "AGENTS.md",
+        "Pass `--bogus <x>` to skip.",
+        repoContext,
+      ),
+    ).toEqual([1]);
+    expect(
+      matchingLinesForRule(
+        rule,
+        "AGENTS.md",
+        "Preview with `--fix-dry-run -f json`.",
+        repoContext,
+      ),
+    ).toEqual([]);
+    expect(
+      matchingLinesForRule(
+        rule,
+        "docs/agents/issue-tracker.md",
+        "Use `--remove-label <l>`.",
+        repoContext,
+      ),
+    ).toEqual([]);
+  });
+
+  test("doc-flags and doc-codes refusals name the offending flag, code or exit status", () => {
+    const flagRule = ruleOf("doc-flags");
+    const codeRule = ruleOf("doc-codes");
+
+    const routeFlagProblems = patternRuleProblems(
+      flagRule,
+      new Map([
+        [
+          "skills/wiki/references/rhythms.md",
+          "Run `family check --draft <path>`.",
+        ],
+      ]),
+      new Map(),
+      repoContext,
+    );
+    expect(routeFlagProblems).toHaveLength(1);
+    expect(routeFlagProblems[0]).toContain(
+      "skills/wiki/references/rhythms.md:1",
+    );
+    expect(routeFlagProblems[0]).toContain("--draft");
+    expect(routeFlagProblems[0]).toContain("Repair:");
+
+    const loneFlagProblems = patternRuleProblems(
+      flagRule,
+      new Map([["docs/contributing.md", "Pass `--bogus <x>` to skip."]]),
+      new Map(),
+      repoContext,
+    );
+    expect(loneFlagProblems).toHaveLength(1);
+    expect(loneFlagProblems[0]).toContain("docs/contributing.md:1");
+    expect(loneFlagProblems[0]).toContain("--bogus");
+
+    const causeProblems = patternRuleProblems(
+      codeRule,
+      new Map([
+        [
+          "skills/wiki/references/rhythms.md",
+          "Refused on `DOMAIN_NOTE_RENAME_BLOCKED`.",
+        ],
+      ]),
+      new Map(),
+      repoContext,
+    );
+    expect(causeProblems).toHaveLength(1);
+    expect(causeProblems[0]).toContain("DOMAIN_NOTE_RENAME_BLOCKED");
+
+    const findingProblems = patternRuleProblems(
+      codeRule,
+      new Map([
+        [
+          "skills/wiki/references/rhythms.md",
+          "Finding `tag-limit-exceeded` blocks filing.",
+        ],
+      ]),
+      new Map(),
+      repoContext,
+    );
+    expect(findingProblems).toHaveLength(1);
+    expect(findingProblems[0]).toContain("tag-limit-exceeded");
+
+    const exitCodeProblems = patternRuleProblems(
+      codeRule,
+      new Map([
+        ["skills/wiki/references/rhythms.md", "Command exits 7 on error."],
+      ]),
+      new Map(),
+      repoContext,
+    );
+    expect(exitCodeProblems).toHaveLength(1);
+    expect(exitCodeProblems[0]).toContain("exit code 7");
   });
 });
