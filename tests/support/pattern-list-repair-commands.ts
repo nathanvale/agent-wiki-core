@@ -128,15 +128,31 @@ function sliceClause(
   return `${source.slice(matchStart, matchStart + length)}${tail.slice(0, end)}`;
 }
 
+function declaredRouteOf(
+  wordsText: string,
+  routes: ReadonlyMap<string, RouteOptions>,
+): {
+  readonly words: readonly string[];
+  readonly route: string;
+  readonly declared: RouteOptions;
+} | null {
+  const words = wordsText.toLowerCase().split(/\s+/);
+  const route = routeIn(words, routes);
+  const declared = route === undefined ? undefined : routes.get(route);
+  return route === undefined || declared === undefined
+    ? null
+    : { words, route, declared };
+}
+
 function clauseVerbProblems(
   clause: string,
   routes: ReadonlyMap<string, RouteOptions>,
 ): readonly string[] {
   return [...clause.matchAll(runVerbCommand)].flatMap((match) => {
-    const words = (match[1] ?? "").toLowerCase().split(/\s+/);
-    const route = routeIn(words, routes);
-    const declared = route === undefined ? undefined : routes.get(route);
-    if (route === undefined || declared === undefined) {
+    const wordsText = match[1] ?? "";
+    const resolved = declaredRouteOf(wordsText, routes);
+    if (resolved === null) {
+      const words = wordsText.toLowerCase().split(/\s+/);
       const firstWord = words[0] ?? "";
       return externalTools.has(firstWord) || runProseWords.has(firstWord)
         ? []
@@ -146,8 +162,8 @@ function clauseVerbProblems(
     const isRerunVerb = /^rerun\b/i.test(match[0]);
     const rerunInClause = !isRerunVerb && /\bagain\b|the same/i.test(sliced);
     return commandProblems({
-      route,
-      declared,
+      route: resolved.route,
+      declared: resolved.declared,
       clause: sliced,
       rerunInClause,
     });
@@ -160,14 +176,12 @@ function patternRouteProblems(
   routes: ReadonlyMap<string, RouteOptions>,
 ): readonly string[] {
   return [...clause.matchAll(pattern)].flatMap((match) => {
-    const words = (match[1] ?? "").toLowerCase().split(/\s+/);
-    const route = routeIn(words, routes);
-    const declared = route === undefined ? undefined : routes.get(route);
-    if (route === undefined || declared === undefined) return [];
+    const resolved = declaredRouteOf(match[1] ?? "", routes);
+    if (resolved === null) return [];
     const sliced = sliceClause(clause, match.index ?? 0, match[0].length);
     return commandProblems({
-      route,
-      declared,
+      route: resolved.route,
+      declared: resolved.declared,
       clause: sliced,
       rerunInClause: false,
     });
@@ -182,13 +196,11 @@ function clauseBareRouteProblems(
   if (afterCommand) {
     const leading = leadingRoutePattern.exec(clause);
     if (leading !== null) {
-      const words = (leading[1] ?? "").toLowerCase().split(/\s+/);
-      const route = routeIn(words, routes);
-      const declared = route === undefined ? undefined : routes.get(route);
-      if (route !== undefined && declared !== undefined) {
+      const resolved = declaredRouteOf(leading[1] ?? "", routes);
+      if (resolved !== null) {
         return commandProblems({
-          route,
-          declared,
+          route: resolved.route,
+          declared: resolved.declared,
           clause: sliceClause(clause, 0, leading[0].length),
           rerunInClause: false,
         });
@@ -311,6 +323,28 @@ function repairSegmentsOf(node: ts.Node, literal: string): readonly string[] {
   return [];
 }
 
+function resolveTemplateText(
+  node: ts.TemplateExpression,
+  constants: ReadonlyMap<string, ts.Expression>,
+  visiting: ReadonlySet<string>,
+): string {
+  return node.templateSpans.reduce((result, span) => {
+    const resolved = resolveConstantText(span.expression, constants, visiting);
+    return `${result}${resolved ?? "<value>"}${span.literal.text}`;
+  }, node.head.text);
+}
+
+function resolvePlusText(
+  node: ts.BinaryExpression,
+  constants: ReadonlyMap<string, ts.Expression>,
+  visiting: ReadonlySet<string>,
+): string | undefined {
+  const left = resolveConstantText(node.left, constants, visiting);
+  const right = resolveConstantText(node.right, constants, visiting);
+  if (left === undefined && right === undefined) return undefined;
+  return `${left ?? "<value>"}${right ?? "<value>"}`;
+}
+
 function resolveConstantText(
   node: ts.Expression,
   constants: ReadonlyMap<string, ts.Expression>,
@@ -324,34 +358,24 @@ function resolveConstantText(
     return unwrapped.text;
   }
   if (ts.isTemplateExpression(unwrapped)) {
-    let result = unwrapped.head.text;
-    for (const span of unwrapped.templateSpans) {
-      const resolved = resolveConstantText(
-        span.expression,
-        constants,
-        visiting,
-      );
-      result += `${resolved ?? "<value>"}${span.literal.text}`;
-    }
-    return result;
+    return resolveTemplateText(unwrapped, constants, visiting);
   }
   if (
     ts.isBinaryExpression(unwrapped) &&
     unwrapped.operatorToken.kind === ts.SyntaxKind.PlusToken
   ) {
-    const left = resolveConstantText(unwrapped.left, constants, visiting);
-    const right = resolveConstantText(unwrapped.right, constants, visiting);
-    if (left === undefined && right === undefined) return undefined;
-    return `${left ?? "<value>"}${right ?? "<value>"}`;
+    return resolvePlusText(unwrapped, constants, visiting);
   }
-  if (ts.isIdentifier(unwrapped) && !visiting.has(unwrapped.text)) {
-    const target = constants.get(unwrapped.text);
-    if (target === undefined) return undefined;
-    const nextVisiting = new Set(visiting);
-    nextVisiting.add(unwrapped.text);
-    return resolveConstantText(target, constants, nextVisiting);
+  if (!ts.isIdentifier(unwrapped) || visiting.has(unwrapped.text)) {
+    return undefined;
   }
-  return undefined;
+  const target = constants.get(unwrapped.text);
+  if (target === undefined) return undefined;
+  return resolveConstantText(
+    target,
+    constants,
+    new Set([...visiting, unwrapped.text]),
+  );
 }
 
 function stringRootExpression(node: ts.Node): ts.Expression | undefined {
