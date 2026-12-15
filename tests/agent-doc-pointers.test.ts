@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { z } from "zod";
+import {
+  type DocPointerFailure,
+  type RecordedDocPointerEntry,
+  readRecordedDocPointers,
+  reconcileRecordedDocPointers,
+} from "./support/recorded-doc-pointers.ts";
 import { root } from "./support/wiki.ts";
 
 const agentDocGlobs = [
@@ -18,21 +23,8 @@ const linkPattern = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const backtickPattern = /`([^`\n]+)`/g;
 const pathShape = /^[\w.@-]+(?:\/[\w.@-]+)+\/?(?:#[\w-]+)?$/;
 const rootAnchorShape = /^[\w.-]+\.md#[\w-]+$/;
-const recordedFile = "tests/recorded-doc-pointers.json";
-
-const recordedEntrySchema = z.object({
-  file: z.string().min(1),
-  line: z.number().int().positive(),
-  targets: z.array(z.string().min(1)).min(1),
-  scopes: z.array(z.enum(["names-in-code", "agent-doc-pointers"])).min(1),
-  reason: z.string().min(1),
-});
-
-const recordedFileSchema = z.object({
-  entries: z.array(recordedEntrySchema),
-});
-
-type RecordedEntry = z.infer<typeof recordedEntrySchema>;
+const beginBlockPattern = /^<!--\s*BEGIN:([^\s>]+)\s*-->$/;
+const endBlockPattern = /^<!--\s*END:([^\s>]+)\s*-->$/;
 
 type DocPointer = {
   readonly file: string;
@@ -40,22 +32,6 @@ type DocPointer = {
   readonly kind: "link" | "path";
   readonly target: string;
 };
-
-type PointerFinding = {
-  readonly file: string;
-  readonly line: number;
-  readonly target: string;
-  readonly message: string;
-};
-
-function readRecordedEntries(repoRoot: string): readonly RecordedEntry[] {
-  const parsed = recordedFileSchema.parse(
-    JSON.parse(readFileSync(join(repoRoot, recordedFile), "utf8")),
-  );
-  return parsed.entries.filter((entry) =>
-    entry.scopes.includes("agent-doc-pointers"),
-  );
-}
 
 function listAgentDocs(repoRoot: string): readonly string[] {
   const found = new Set<string>();
@@ -103,10 +79,7 @@ function isConsumerWikiPath(target: string): boolean {
 
 function isRepositoryPath(repoRoot: string, target: string): boolean {
   if (isConsumerWikiPath(target)) return false;
-  if (rootAnchorShape.test(target)) {
-    const filePart = target.split("#")[0] ?? "";
-    return existsSync(join(repoRoot, filePart));
-  }
+  if (rootAnchorShape.test(target)) return true;
   const firstSegment = target.split("/")[0] ?? "";
   return (
     pathShape.test(target) &&
@@ -120,6 +93,37 @@ function pathTargets(repoRoot: string, text: string): readonly string[] {
   return [...text.replace(linkPattern, "").matchAll(backtickPattern)]
     .map((match) => match[1] ?? "")
     .filter((target) => isRepositoryPath(repoRoot, target));
+}
+
+function isSkippedBlockName(name: string): boolean {
+  return (
+    name.startsWith("agent-repo-template-") || name === "turborepo-agent-rules"
+  );
+}
+
+function skippedBlockLines(lines: readonly string[]): ReadonlySet<number> {
+  const skipped = new Set<number>();
+  let index = 0;
+  while (index < lines.length) {
+    const match = beginBlockPattern.exec((lines[index] ?? "").trim());
+    const name = match?.[1];
+    if (name !== undefined && isSkippedBlockName(name)) {
+      const endIndex = lines.findIndex((line, candidate) => {
+        if (candidate <= index) return false;
+        const close = endBlockPattern.exec(line.trim());
+        return close?.[1] === name;
+      });
+      if (endIndex !== -1) {
+        for (let lineIndex = index; lineIndex <= endIndex; lineIndex += 1) {
+          skipped.add(lineIndex);
+        }
+        index = endIndex + 1;
+        continue;
+      }
+    }
+    index += 1;
+  }
+  return skipped;
 }
 
 function linePointers(options: {
@@ -152,19 +156,24 @@ function pointersInText(
   file: string,
   content: string,
 ): readonly DocPointer[] {
+  const lines = content.split(/\r?\n/);
+  const ownedLines = skippedBlockLines(lines);
   const pointers: DocPointer[] = [];
   let fenced = false;
-  let inOwnedBlock = false;
-  for (const [index, text] of content.split(/\r?\n/).entries()) {
-    if (text.startsWith("<!-- BEGIN:")) inOwnedBlock = true;
-    if (text.startsWith("<!-- END:")) inOwnedBlock = false;
+  for (const [index, text] of lines.entries()) {
     if (isFenceLine(text)) {
       fenced = !fenced;
       continue;
     }
     if (fenced) continue;
     pointers.push(
-      ...linePointers({ repoRoot, file, line: index + 1, text, inOwnedBlock }),
+      ...linePointers({
+        repoRoot,
+        file,
+        line: index + 1,
+        text,
+        inOwnedBlock: ownedLines.has(index),
+      }),
     );
   }
   return pointers;
@@ -182,7 +191,7 @@ function problemWith(
   realRoot: string,
   pointer: DocPointer,
   slugCache: Map<string, ReadonlySet<string>>,
-): PointerFinding | undefined {
+): DocPointerFailure | undefined {
   const [pathPart = "", anchor] = pointer.target.split("#");
   const from = dirname(join(realRoot, pointer.file));
   const candidates =
@@ -223,49 +232,10 @@ function problemWith(
   return undefined;
 }
 
-function findingKey(file: string, line: number, target: string): string {
-  return `${file}:${String(line)}:${target}`;
-}
-
-function recordedTargetsForPointerCheck(
-  entry: RecordedEntry,
-): readonly string[] {
-  return entry.targets.filter((target) => target.includes("/"));
-}
-
-function recordedKeySet(
-  entries: readonly RecordedEntry[],
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const entry of entries) {
-    for (const target of recordedTargetsForPointerCheck(entry)) {
-      keys.add(findingKey(entry.file, entry.line, target));
-    }
-  }
-  return keys;
-}
-
-function staleRecordedProblems(
-  entries: readonly RecordedEntry[],
-  findingKeys: ReadonlySet<string>,
-): string[] {
-  const problems: string[] = [];
-  for (const entry of entries) {
-    for (const target of recordedTargetsForPointerCheck(entry)) {
-      if (!findingKeys.has(findingKey(entry.file, entry.line, target))) {
-        problems.push(
-          `${entry.file}:${String(entry.line)} recorded miss ${target} no longer fails in agent-doc-pointers. Repair: remove ${target} from ${recordedFile}.`,
-        );
-      }
-    }
-  }
-  return problems;
-}
-
 function evaluatePointers(options: {
   readonly repoRoot: string;
   readonly pointers: readonly DocPointer[];
-  readonly recorded: readonly RecordedEntry[];
+  readonly recorded: readonly RecordedDocPointerEntry[];
 }): readonly string[] {
   const realRoot = realpathSync(options.repoRoot);
   const slugCache = new Map<string, ReadonlySet<string>>();
@@ -273,24 +243,11 @@ function evaluatePointers(options: {
     const finding = problemWith(realRoot, pointer, slugCache);
     return finding === undefined ? [] : [finding];
   });
-  const recordedKeys = recordedKeySet(options.recorded);
-  const findingKeys = new Set(
-    findings.map((finding) =>
-      findingKey(finding.file, finding.line, finding.target),
-    ),
-  );
-  const unrecorded = findings
-    .filter(
-      (finding) =>
-        !recordedKeys.has(
-          findingKey(finding.file, finding.line, finding.target),
-        ),
-    )
-    .map((finding) => finding.message);
-  return [
-    ...unrecorded,
-    ...staleRecordedProblems(options.recorded, findingKeys),
-  ];
+  return reconcileRecordedDocPointers({
+    scope: "agent-doc-pointers",
+    findings,
+    recorded: options.recorded,
+  });
 }
 
 describe("agent doc pointers", () => {
@@ -303,7 +260,7 @@ describe("agent doc pointers", () => {
       pointersInText(root, file, readFileSync(join(root, file), "utf8")),
     );
     expect(pointers.length).toBeGreaterThan(50);
-    const recorded = readRecordedEntries(root);
+    const recorded = readRecordedDocPointers(root, "agent-doc-pointers");
     expect(evaluatePointers({ repoRoot: root, pointers, recorded })).toEqual(
       [],
     );
@@ -335,8 +292,11 @@ describe("agent doc pointers", () => {
     ).toEqual([]);
   });
 
-  test("class check: skips Marked blocks, fences and consumer wiki paths while refusing broken links, anchors, paths and stale recorded entries", () => {
+  test("class check: skips closed template and turbo blocks, fences and consumer wiki paths while refusing broken links, anchors, paths, unclosed or repo-owned blocks, and stale recorded entries", () => {
     const skippedDoc = [
+      "<!-- BEGIN:agent-repo-template-check-routes -->",
+      "Read `src/nope/template-only.ts` inside a closed template block.",
+      "<!-- END:agent-repo-template-check-routes -->",
       "<!-- BEGIN:turborepo-agent-rules -->",
       "Read `docs/README.md` inside turbo.",
       "<!-- END:turborepo-agent-rules -->",
@@ -388,6 +348,31 @@ describe("agent doc pointers", () => {
         text: "Stale path `src/nope/missing.ts`.",
         expected: "docs/agents/domain.md:1 src/nope/missing.ts does not exist.",
       },
+      {
+        file: "docs/agents/domain.md",
+        text: [
+          "<!-- BEGIN:wiki-core-own-block -->",
+          "Stale path `src/nope/own-block.ts`.",
+          "<!-- END:wiki-core-own-block -->",
+        ].join("\n"),
+        expected:
+          "docs/agents/domain.md:2 src/nope/own-block.ts does not exist.",
+      },
+      {
+        file: "docs/agents/domain.md",
+        text: [
+          "<!-- BEGIN:agent-repo-template-unclosed -->",
+          "Stale path `src/nope/unclosed-block.ts`.",
+        ].join("\n"),
+        expected:
+          "docs/agents/domain.md:2 src/nope/unclosed-block.ts does not exist.",
+      },
+      {
+        file: "docs/agents/domain.md",
+        text: "Misspelt root anchor `CODING_STANDARD.md#comments`.",
+        expected:
+          "docs/agents/domain.md:1 CODING_STANDARD.md#comments does not exist.",
+      },
     ];
     for (const badDoc of badDocs) {
       const problems = evaluatePointers({
@@ -415,8 +400,8 @@ describe("agent doc pointers", () => {
     });
     expect(staleProblems).toHaveLength(1);
     expect(staleProblems[0]).toContain(
-      "CODING_STANDARDS.md:55 recorded miss tests/template/bootstrap no longer fails in agent-doc-pointers.",
+      "CODING_STANDARDS.md:55 recorded miss tests/template/bootstrap no longer matches in agent-doc-pointers (removed, repaired or moved).",
     );
-    expect(staleProblems[0]).toContain("Repair:");
+    expect(staleProblems[0]).toContain("Repair: update or delete");
   });
 });
