@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "file": "docs/contacts/GLOSSARY.md",
+      "line": 62,
+      "targets": ["src/contacts/"],
+      "scopes": ["names-in-code", "agent-doc-pointers"],
+      "reason": "Contacts capability is not built yet; owner decision to keep or rewrite the glossary row."
+    },
+    {
+      "file": "docs/contacts/GLOSSARY.md",
+      "line": 63,
+      "targets": ["src/contacts/adapters/", "ContactAdapter"],
+      "scopes": ["names-in-code", "agent-doc-pointers"],
+      "reason": "Contact adapters are not built yet; owner decision to keep or rewrite the glossary row."
+    },
+    {
+      "file": "docs/contacts/GLOSSARY.md",
+      "line": 64,
+      "targets": ["src/contacts/", "Resolution"],
+      "scopes": ["names-in-code", "agent-doc-pointers"],
+      "reason": "Contacts resolution is not built yet; owner decision to keep or rewrite the glossary row."
+    },
+    {
+      "file": "CODING_STANDARDS.md",
+      "line": 55,
+      "targets": ["tests/template/bootstrap"],
+      "scopes": ["agent-doc-pointers"],
+      "reason": "Template-owned Marked block links to a folder that exists in agent-repo-template, not here."
+    }
+  ]
+}
