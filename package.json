@@ -8,7 +8,7 @@
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.5",
+      "version": ">=1.4.5 <2.0.0",
       "onFail": "error"
     }
   },
@@ -26,7 +26,7 @@
   "scripts": {
     "start": "bun --no-env-file run src/cli.ts",
     "check": "bun run check:static && ( bun run --silent check:skip-branch-gates || bun run check:branch ) && turbo run build test --output-logs=errors-only",
-    "check:static": "bun run check:standards-block && bun run check:file-size && bun run check:toolchain && bun run check:bundles && bun run lint && bun run lint:md && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow && bun run --silent quality:fallow:prune-check && bun run --silent quality:fallow:gate",
+    "check:static": "bun run check:standards-block && bun run check:file-size && bun run check:toolchain && bun run check:bundles && bun run lint && bun run lint:md && bun run format:check && bun run typecheck && turbo boundaries && bun run --silent quality:fallow:check && bun run --silent quality:fallow:test-only-exports && bun run --silent quality:fallow:prune-check && bun run --silent quality:fallow:gate",
     "build": "bun scripts/build-bundles.ts",
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
@@ -46,7 +46,7 @@
     "eval:person-note": "bun scripts/eval-person-note.ts",
     "verify:party-key-fixture": "bun scripts/verify-party-key-fixture.ts",
     "quality:fallow": "node_modules/.bin/fallow --format json --quiet --type-aware --type-aware-require complete --fail-on-issues --baseline-mode identity --baseline recorded-hits/fallow-dead-code.json --dupes-baseline recorded-hits/fallow-duplicates.json --health-baseline recorded-hits/fallow-health.json",
-    "quality:fallow:record-hits": "node_modules/.bin/fallow --format json --quiet --type-aware --type-aware-require complete --save-baseline recorded-hits/fallow-dead-code.json && node_modules/.bin/fallow dupes --format json --quiet --save-baseline recorded-hits/fallow-duplicates.json && node_modules/.bin/fallow health --report-only --complexity --format json --quiet --baseline-mode identity --save-baseline recorded-hits/fallow-health.json && biome format --write recorded-hits",
+    "quality:fallow:record-hits": "node_modules/.bin/fallow --format json --quiet --type-aware --type-aware-require complete --save-baseline recorded-hits/fallow-dead-code.json && node_modules/.bin/fallow dupes --format json --quiet --save-baseline recorded-hits/fallow-duplicates.json && node_modules/.bin/fallow health --report-only --complexity --format json --quiet --baseline-mode identity --save-baseline recorded-hits/fallow-health.json && bun --no-install scripts/check-test-only-exports.ts --record && biome format --write recorded-hits",
     "lint": "eslint . --max-warnings 0 --concurrency auto --suppressions-location recorded-hits/eslint-suppressions.json -f ./config/agent-lint-format.mjs",
     "lint:expect-messages": "bun scripts/rewrites/expect-messages.ts",
     "lint:md": "rumdl check --fail-on warning -q .",
@@ -62,8 +62,10 @@
     "check:names": "bun run scripts/check-names.ts",
     "repo-settings": "bun scripts/repo-settings.ts",
     "prepare": "git config core.hooksPath .githooks || true",
+    "quality:fallow:check": "bun --no-install scripts/check-fallow.ts",
     "quality:fallow:gate": "bun --no-install scripts/check-fallow-gate.ts",
-    "quality:fallow:prune-check": "node_modules/.bin/fallow baselines prune --check --format json --quiet"
+    "quality:fallow:prune-check": "node_modules/.bin/fallow baselines prune --check --format json --quiet",
+    "quality:fallow:test-only-exports": "bun --no-install scripts/check-test-only-exports.ts"
   },
   "dependencies": {
     "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#354bd5a5f17012d2c4b634548092c5e8b8a9887c",

@@ -1,0 +1,149 @@
+{
+  "about": "Exports in src/ that no production code reaches (only tests use them, or nothing does), recorded when the template added Fallow's production pass to check:static. The pass fails on a new one and on a listed one it no longer finds. Remove an entry in the change that fixes it.",
+  "hits": [
+    {
+      "path": "src/commands/chapter-commands.ts",
+      "export": "chapterApplyWithReopenSeam"
+    },
+    {
+      "path": "src/family-table/fields/rules.ts",
+      "export": "archetypesFamilyField"
+    },
+    {
+      "path": "src/family-table/fields/rules.ts",
+      "export": "chapterLengthFamilyField"
+    },
+    {
+      "path": "src/family-table/settings/rules.ts",
+      "export": "FamilyHeaderSetting"
+    },
+    {
+      "path": "src/family/orphan-check.ts",
+      "export": "orphanedItemFindings"
+    },
+    {
+      "path": "src/family/orphan-check.ts",
+      "export": "peopleListMissingRecordFindings"
+    },
+    {
+      "path": "src/ingestion/push-mode/rules.ts",
+      "export": "PushMode"
+    },
+    {
+      "path": "src/note-surface/obsidian.ts",
+      "export": "ObsidianSurfaceSeam"
+    },
+    {
+      "path": "src/note-surface/obsidian.ts",
+      "export": "createObsidianNoteSurface"
+    },
+    {
+      "path": "src/note/edit/example.ts",
+      "export": "noteEditExample"
+    },
+    {
+      "path": "src/note/rumdl-runs.ts",
+      "export": "rumdlFileBatches"
+    },
+    {
+      "path": "src/note/rumdl-runs.ts",
+      "export": "rumdlShutdownMilliseconds"
+    },
+    {
+      "path": "src/note/rumdl-runs.ts",
+      "export": "rumdlVersionTimeoutMilliseconds"
+    },
+    {
+      "path": "src/relationship/archetypes/composed/rules.ts",
+      "export": "sharedChapterQuestions"
+    },
+    {
+      "path": "src/relationship/archetypes/selection/rules.ts",
+      "export": "ArchetypeSelection"
+    },
+    {
+      "path": "src/relationship/rhythm-status/morning-line/rules.ts",
+      "export": "MorningLineLists"
+    },
+    {
+      "path": "src/relationship/rhythm-status/morning-line/rules.ts",
+      "export": "morningLineAnswerOf"
+    },
+    {
+      "path": "src/relationship/rhythm-status/morning-line/rules.ts",
+      "export": "morningLineLimit"
+    },
+    {
+      "path": "src/relationship/rhythm-status/rules.ts",
+      "export": "RhythmStatusLists"
+    },
+    {
+      "path": "src/relationship/rhythm-status/rules.ts",
+      "export": "missedNightAgeMilliseconds"
+    },
+    {
+      "path": "src/relationship/weekly-log/check-in/rules.ts",
+      "export": "checkInQuestions"
+    },
+    {
+      "path": "src/relationship/weekly-log/parse/rules.ts",
+      "export": "parseWeeklyLogFiles"
+    },
+    {
+      "path": "src/relationship/weekly-log/rules.ts",
+      "export": "EventDatePoint"
+    },
+    {
+      "path": "src/relationship/weekly-log/rules.ts",
+      "export": "isReferenceRequiredLogKind"
+    },
+    {
+      "path": "src/relationship/weekly-log/rules.ts",
+      "export": "parseBytes"
+    },
+    {
+      "path": "src/relationship/weekly-log/seal/rules.ts",
+      "export": "RowSealPrevious"
+    },
+    {
+      "path": "src/shared/calendar/rules.ts",
+      "export": "DefaultUtcCalendar"
+    },
+    {
+      "path": "src/shared/item-store/item-subject.ts",
+      "export": "itemSubjectOf"
+    },
+    {
+      "path": "src/shared/item-store/push.ts",
+      "export": "writeBatchToItemStore"
+    },
+    {
+      "path": "src/shared/item-store/read-items.ts",
+      "export": "coverageSelectFor"
+    },
+    {
+      "path": "src/shared/item-store/read-items.ts",
+      "export": "readStoredItemSnapshots"
+    },
+    {
+      "path": "src/shared/item-store/read-items.ts",
+      "export": "revisionsSelectFor"
+    },
+    {
+      "path": "src/shared/item-store/read.ts",
+      "export": "RecordMarksOutcome"
+    },
+    {
+      "path": "src/shared/local-day/rules.ts",
+      "export": "isLocalDay"
+    },
+    {
+      "path": "src/shared/local-day/rules.ts",
+      "export": "isTimeZoneName"
+    },
+    {
+      "path": "src/shared/weekly-log.ts",
+      "export": "WeeklyLogReadFailure"
+    }
+  ]
+}
