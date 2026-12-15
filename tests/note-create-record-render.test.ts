@@ -6,6 +6,7 @@ import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
   authoringWikiTable,
   createNoteCli,
+  expectCleanNoteCheck,
   expectCleanWikiChecks,
   noteCreateArgs,
 } from "./support/note-create.ts";
@@ -15,15 +16,46 @@ import {
 } from "./support/note-edit-cli.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 
-async function expectCleanNoteCheck(
+async function applyPlannedNoteEdit(
   cli: ReturnType<typeof createNoteCli>,
-  wikiRoot: string,
+  wiki: string,
+  relativePath: string,
+  editFile: string,
 ) {
-  const noteRun = await cli.inProcess(["note", "check", "--wiki", wikiRoot]);
-  expect(noteRun.kind).toBe("envelope");
-  if (noteRun.kind !== "envelope") return;
-  expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
-  expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+  const planned = await cli.inProcess([
+    "note",
+    "edit",
+    "plan",
+    "--wiki",
+    wiki,
+    "--note",
+    relativePath,
+    "--edit-file",
+    editFile,
+  ]);
+  expect(planned.kind).toBe("envelope");
+  if (planned.kind !== "envelope") return;
+  expect(planned.exitCode, planned.envelope.message).toBe(0);
+  const fingerprints = readPlanFingerprints(planned.envelope.result.data);
+
+  const applied = await cli.inProcess([
+    "note",
+    "edit",
+    "apply",
+    "--wiki",
+    wiki,
+    "--note",
+    relativePath,
+    "--edit-file",
+    editFile,
+    "--base-fingerprint",
+    fingerprints.baseFingerprint,
+    "--after-fingerprint",
+    fingerprints.afterFingerprint,
+  ]);
+  expect(applied.kind).toBe("envelope");
+  if (applied.kind !== "envelope") return;
+  expect(applied.exitCode, applied.envelope.message).toBe(0);
 }
 
 describe("note create clean record rendering", () => {
@@ -84,40 +116,12 @@ describe("note create clean record rendering", () => {
       ],
     });
 
-    const planned = await cli.inProcess([
-      "note",
-      "edit",
-      "plan",
-      "--wiki",
+    await applyPlannedNoteEdit(
+      cli,
       wiki,
-      "--note",
       "wiki/projects/garden-shed.md",
-      "--edit-file",
       editFile,
-    ]);
-    expect(planned.kind).toBe("envelope");
-    if (planned.kind !== "envelope") return;
-    expect(planned.exitCode, planned.envelope.message).toBe(0);
-    const fingerprints = readPlanFingerprints(planned.envelope.result.data);
-
-    const applied = await cli.inProcess([
-      "note",
-      "edit",
-      "apply",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/projects/garden-shed.md",
-      "--edit-file",
-      editFile,
-      "--base-fingerprint",
-      fingerprints.baseFingerprint,
-      "--after-fingerprint",
-      fingerprints.afterFingerprint,
-    ]);
-    expect(applied.kind).toBe("envelope");
-    if (applied.kind !== "envelope") return;
-    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    );
 
     const expectedEditedText = [
       "---",
@@ -222,39 +226,7 @@ describe("note create clean record rendering", () => {
         },
       ],
     });
-    const planned = await cli.inProcess([
-      "note",
-      "edit",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      relativePath,
-      "--edit-file",
-      editFile,
-    ]);
-    expect(planned.kind).toBe("envelope");
-    if (planned.kind !== "envelope") return;
-    expect(planned.exitCode, planned.envelope.message).toBe(0);
-    const fingerprints = readPlanFingerprints(planned.envelope.result.data);
-    const applied = await cli.inProcess([
-      "note",
-      "edit",
-      "apply",
-      "--wiki",
-      wiki,
-      "--note",
-      relativePath,
-      "--edit-file",
-      editFile,
-      "--base-fingerprint",
-      fingerprints.baseFingerprint,
-      "--after-fingerprint",
-      fingerprints.afterFingerprint,
-    ]);
-    expect(applied.kind).toBe("envelope");
-    if (applied.kind !== "envelope") return;
-    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    await applyPlannedNoteEdit(cli, wiki, relativePath, editFile);
 
     await expectCleanWikiChecks(cli, wiki);
   });

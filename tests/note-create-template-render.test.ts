@@ -3,15 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { readObject, readRecordArray, readString } from "./support/json.ts";
-import { authoringWikiTable, createNoteCli } from "./support/note-create.ts";
+import {
+  authoringWikiTable,
+  createNoteCli,
+  expectCleanNoteCheck,
+} from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
-
-function readMarkdownHeadings(content: string): readonly string[] {
-  return content
-    .split("\n")
-    .filter((line) => line.startsWith("## "))
-    .map((line) => line.slice(3));
-}
 
 function generatedFamilyDefinition(
   familyName: string,
@@ -61,30 +58,82 @@ function generatedFamilyDefinition(
   };
 }
 
+function expectedGeneratedRecord(
+  familyName: string,
+  hasVariants: boolean,
+): string {
+  const title = `Sample ${familyName}`;
+  const headerLines = [
+    "---",
+    `family: ${familyName}`,
+    `title: "${title}"`,
+    `summary: "${title}"`,
+    `created: "${fixedTestDay}"`,
+    "tags: [example-wiki]",
+    ...(hasVariants ? ["variant: alpha"] : []),
+    "status: seed",
+    "---",
+  ];
+  const headings = hasVariants
+    ? ["Required Before", "Variant Hinted", "Variant Plain", "Required After"]
+    : ["Required Before"];
+  const body = [`# ${title}`, ...headings.map((name) => `## ${name}`)].join(
+    "\n\n",
+  );
+  return `${headerLines.join("\n")}\n\n${body}\n`;
+}
+
+function expectedGeneratedTemplate(
+  familyName: string,
+  hasVariants: boolean,
+  hint: string | undefined,
+): string {
+  const headerLines = [
+    "---",
+    `family: ${familyName}`,
+    'title: "{{title}}"',
+    'summary: ""',
+    `created: "${fixedTestDay}"`,
+    "tags: [example-wiki]",
+    ...(hasVariants ? ["variant: alpha"] : []),
+    "status: seed",
+    "---",
+  ];
+  const filledHint =
+    hint !== undefined && hint.trim() !== ""
+      ? hint.replaceAll("{{date}}", fixedTestDay)
+      : undefined;
+  const withHint = (name: string) =>
+    filledHint === undefined
+      ? `## ${name}`
+      : `## ${name}\n\n<!-- ${filledHint} -->`;
+  const sections = hasVariants
+    ? [
+        withHint("Required Before"),
+        withHint("Optional Before"),
+        withHint("Variant Hinted"),
+        "## Variant Plain",
+        withHint("Required After"),
+        withHint("Optional After"),
+      ]
+    : [withHint("Required Before"), withHint("Optional Before")];
+  return `${headerLines.join("\n")}\n\n${["# {{title}}", ...sections].join("\n\n")}\n`;
+}
+
 function generatedFamilyExpectation(
   familyName: string,
   hasVariants: boolean,
   hint: string | undefined,
 ) {
-  const hasNonBlankHint = hint !== undefined && hint.trim() !== "";
-  const hintCount = hasVariants ? 5 : 2;
   return {
     family: familyName,
     ...(hasVariants ? { variant: "alpha" } : {}),
-    expectedRecordHeadings: hasVariants
-      ? ["Required Before", "Variant Hinted", "Variant Plain", "Required After"]
-      : ["Required Before"],
-    expectedTemplateHeadings: hasVariants
-      ? [
-          "Required Before",
-          "Optional Before",
-          "Variant Hinted",
-          "Variant Plain",
-          "Required After",
-          "Optional After",
-        ]
-      : ["Required Before", "Optional Before"],
-    expectedHintCount: hasNonBlankHint ? hintCount : 0,
+    expectedRecordText: expectedGeneratedRecord(familyName, hasVariants),
+    expectedTemplateText: expectedGeneratedTemplate(
+      familyName,
+      hasVariants,
+      hint,
+    ),
   };
 }
 
@@ -242,6 +291,11 @@ describe("family template positive control and generated heading combinations", 
       "familyTemplates",
       (record) => record,
     );
+    expect(Object.keys(renderedTemplates).toSorted()).toEqual([
+      "templates/project.md",
+      "templates/study-desk.md",
+      "templates/study-field.md",
+    ]);
     mkdirSync(join(wiki, "templates"), { recursive: true });
     for (const [relativePath, content] of Object.entries(renderedTemplates)) {
       const text = readString(content, relativePath);
@@ -323,14 +377,10 @@ describe("family template positive control and generated heading combinations", 
         `${entry.family} path`,
       );
       const recordText = readFileSync(join(wiki, recordPath), "utf8");
-      expect(recordText, `${entry.family} record hints`).not.toContain("<!--");
-      expect(recordText, `${entry.family} record closing hint`).not.toContain(
-        "-->",
+      expect(recordText, `${entry.family} record`).toBe(
+        entry.expectedRecordText,
       );
-      expect(
-        readMarkdownHeadings(recordText),
-        `${entry.family} record headings`,
-      ).toEqual(entry.expectedRecordHeadings);
+      expect(recordText, `${entry.family} record hints`).not.toContain("<!--");
 
       const rendered = await cli.inProcess([
         "family",
@@ -353,20 +403,11 @@ describe("family template positive control and generated heading combinations", 
         renderedData["template"],
         `${entry.family} template`,
       );
-      expect(
-        readMarkdownHeadings(templateText),
-        `${entry.family} template headings`,
-      ).toEqual(entry.expectedTemplateHeadings);
-      const hintMatches = templateText.match(/<!--/g) ?? [];
-      expect(hintMatches.length, `${entry.family} template hint count`).toBe(
-        entry.expectedHintCount,
+      expect(templateText, `${entry.family} template`).toBe(
+        entry.expectedTemplateText,
       );
     }
 
-    const noteCheck = await cli.inProcess(["note", "check", "--wiki", wiki]);
-    expect(noteCheck.kind).toBe("envelope");
-    if (noteCheck.kind !== "envelope") return;
-    expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
-    expect(noteCheck.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+    await expectCleanNoteCheck(cli, wiki);
   });
 });

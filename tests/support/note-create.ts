@@ -305,6 +305,17 @@ export async function readUnfinishedCases(
   );
 }
 
+export async function expectCleanNoteCheck(
+  cli: ReturnType<typeof createNoteCli>,
+  wikiRoot: string,
+) {
+  const noteRun = await cli.inProcess(["note", "check", "--wiki", wikiRoot]);
+  expect(noteRun.kind).toBe("envelope");
+  if (noteRun.kind !== "envelope") return;
+  expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
+  expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+}
+
 export async function expectCleanWikiChecks(
   cli: ReturnType<typeof createNoteCli>,
   wikiRoot: string,
@@ -320,11 +331,7 @@ export async function expectCleanWikiChecks(
   expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
   expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual([]);
 
-  const noteRun = await cli.inProcess(["note", "check", "--wiki", wikiRoot]);
-  expect(noteRun.kind).toBe("envelope");
-  if (noteRun.kind !== "envelope") return;
-  expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
-  expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+  await expectCleanNoteCheck(cli, wikiRoot);
 }
 
 export function runNoteFileWithSeam(input: {
