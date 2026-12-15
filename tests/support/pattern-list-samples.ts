@@ -262,6 +262,40 @@ export const extraPatternRuleSamples: readonly PatternSampleCase[] = [
       "```bash\nnote-name plan\n```",
     ],
   },
+  {
+    ruleId: "doc-flags",
+    sampleFile: "docs/sample-guide.md",
+    mustMatch: [
+      "Run `note edit plan --wiki . --record-id <id>` first.",
+      "Run `chapter plan --wiki .`, then `--repairs` it.",
+      "Run `agent-wiki-core family check --strict`.",
+      "Pass `--bogus-lone-flag` when no route is named.",
+    ],
+    mustAllow: [
+      "Run `note edit plan --wiki . --note <path> --json`.",
+      "Run `chapter plan --draft` with `--revise`.",
+      "Run `family check` after a `--edit-file` change.",
+      "Run with `--no-env-file` so stray env files stay ignored.",
+      "```bash\nnote check --bogus\n```",
+    ],
+  },
+  {
+    ruleId: "doc-codes",
+    sampleFile: "skills/wiki/sample.md",
+    mustMatch: [
+      "Refused on `DOMAIN_OWNER_NEEDED`.",
+      "The finding `tag-limit-exceeded` names the note.",
+      "Keep retrying until `note check` exits 9.",
+      "The command returns exit code `7`.",
+    ],
+    mustAllow: [
+      "Refused on `DOMAIN_OWNER_REQUIRED`.",
+      "The finding `too-many-tags` names the note.",
+      "Run `note check` until `note check` exits 0.",
+      "Run `note check` first.",
+      "```bash\nexit 99\n```",
+    ],
+  },
 ];
 
 function repeatedExpects(count: number): string {

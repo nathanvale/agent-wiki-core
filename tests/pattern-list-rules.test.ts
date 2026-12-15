@@ -51,6 +51,15 @@ const sampleContext: PatternScanContext = {
     "note edit plan",
     "status",
   ]),
+  routeOptions: new Map<string, ReadonlySet<string>>([
+    ["chapter apply", new Set(["--wiki", "--draft", "--revise"])],
+    ["chapter plan", new Set(["--wiki", "--draft", "--revise"])],
+    ["family check", new Set(["--wiki"])],
+    ["note check", new Set(["--wiki"])],
+    ["note edit plan", new Set(["--wiki", "--note", "--edit-file"])],
+  ]),
+  declaredCodes: new Set<string>(["DOMAIN_OWNER_REQUIRED", "too-many-tags"]),
+  declaredExitCodes: new Set<number>([0, 1, 2, 3, 4]),
   testsTree: new Map<string, string>(),
 };
 
@@ -105,7 +114,7 @@ function missingRequiredLinesFor(
 const sampleSuffixPattern = /((?:\.test)?\.[^.]+)$/;
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(37);
+    expect(allSamples).toHaveLength(39);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );

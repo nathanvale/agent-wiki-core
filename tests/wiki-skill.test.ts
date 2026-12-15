@@ -11,27 +11,10 @@ import {
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
-const notesAndFamiliesPath = join(
-  root,
-  "skills",
-  "wiki",
-  "references",
-  "notes-and-families.md",
-);
-const tableSettingsPath = join(
-  root,
-  "skills",
-  "wiki",
-  "references",
-  "table-settings.md",
-);
-const obsidianAndViewsPath = join(
-  root,
-  "skills",
-  "wiki",
-  "references",
-  "obsidian-and-views.md",
-);
+const referencesDir = join(root, "skills", "wiki", "references");
+const notesAndFamiliesPath = join(referencesDir, "notes-and-families.md");
+const tableSettingsPath = join(referencesDir, "table-settings.md");
+const obsidianAndViewsPath = join(referencesDir, "obsidian-and-views.md");
 const contributingPath = join(root, "docs", "contributing.md");
 const shippedPointerPath = join(root, "skills", "wiki", "pointer", "SKILL.md");
 const installedFullSkillPath =
@@ -270,23 +253,24 @@ test("the table-settings reference lists every hard rule and the command it prot
     },
     {
       rule: /symbolic link.*pipe.*device/i,
-      command: /note check.*note-name apply/i,
+      command: /note check.*every shared command/i,
     },
     {
       rule: /flat.*note-in-subfolder/i,
-      command: /note-name plan.*note-name apply/i,
+      command:
+        /note create.*note file.*family check.*note-in-subfolder.*no route moves nested notes yet/i,
     },
     {
       rule: /outside-family-folder/i,
-      command: /note-name plan/i,
+      command: /family check.*no route moves a filed note between folders yet/i,
     },
     {
       rule: /family.*agrees with its family folder/i,
-      command: /family check.*note-name plan/i,
+      command: /family check.*required headings/i,
     },
     {
       rule: /replaced_by.*unique file name/i,
-      command: /note-name apply/i,
+      command: /family check.*shared-note-name.*replaced-by-unresolved/i,
     },
     {
       rule: /replaced_by.*not earlier.*created/i,
@@ -341,7 +325,12 @@ test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 a
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
 
   expect(reference).toMatch(/snapshot.*one question.*created/i);
-  expect(reference).toMatch(/typos.*broken links.*replaced_by/i);
+  expect(reference).toMatch(
+    /note edit plan.*note edit apply.*refuse `replaced_by`.*by hand/i,
+  );
+  expect(reference).toMatch(
+    /typos.*broken links.*setting `replaced_by` by hand/i,
+  );
 
   expect(reference).toContain("family example");
   for (const variant of expectedResearchVariantsOracle) {
@@ -405,8 +394,10 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/tool limit/i);
   expect(reference).toMatch(/gives up safe renames/i);
 
-  expect(reference).toContain("note-name plan");
-  expect(reference).toContain("note-name apply");
+  expect(reference).toMatch(
+    /no route renames or moves a filed note yet.*`note file` only files an unfiled note/i,
+  );
+  expect(reference).not.toMatch(/note-name (?:plan|apply)/);
   expect(reference).toMatch(/drag-to-move.*relative links stale/i);
   expect(reference).toMatch(/run `note check` after any move in Obsidian/i);
 

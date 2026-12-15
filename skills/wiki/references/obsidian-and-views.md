@@ -27,7 +27,7 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 
 ## Moving or renaming notes
 
-- Plan and apply moves or renames through `note-name plan` and `note-name apply`.
+- No route renames or moves a filed note yet; `note file` only files an unfiled note.
 - Obsidian's drag-to-move leaves the moved note's own relative links stale, so run `note check` after any move in Obsidian.
 
 ## Family templates in Obsidian

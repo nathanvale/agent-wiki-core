@@ -8,13 +8,21 @@ export const patternListsFile = "tests/pattern-lists.test.ts";
 
 export type PatternScanContext = {
   readonly commandRoutes: ReadonlySet<string>;
+  readonly routeOptions: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly declaredCodes: ReadonlySet<string>;
+  readonly declaredExitCodes: ReadonlySet<number>;
   readonly testsTree: ReadonlyMap<string, string>;
 };
 
 const emptyScanContext: PatternScanContext = {
   commandRoutes: new Set<string>(),
+  routeOptions: new Map<string, ReadonlySet<string>>(),
+  declaredCodes: new Set<string>(),
+  declaredExitCodes: new Set<number>(),
   testsTree: new Map<string, string>(),
 };
+
+export type PatternHit = { readonly line: number; readonly detail?: string };
 
 type PatternMatch =
   | { readonly kind: "line"; readonly pattern: RegExp }
@@ -25,6 +33,14 @@ type PatternMatch =
         text: string,
         context: PatternScanContext,
       ) => readonly number[];
+    }
+  | {
+      readonly kind: "file-hits";
+      readonly findHits: (
+        file: string,
+        text: string,
+        context: PatternScanContext,
+      ) => readonly PatternHit[];
     };
 
 export type PatternRule = {
@@ -69,22 +85,39 @@ function matchingLineNumbers(text: string, pattern: RegExp): number[] {
     .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
 }
 
+const toLineHit = (line: number): PatternHit => ({ line });
+
+function matchingHitsForRule(
+  rule: PatternRule,
+  file: string,
+  text: string,
+  context: PatternScanContext,
+): readonly PatternHit[] {
+  switch (rule.match.kind) {
+    case "line":
+      return matchingLineNumbers(text, rule.match.pattern).map(toLineHit);
+    case "file":
+      return rule.match.findLines(file, text, context).map(toLineHit);
+    case "file-hits":
+      return rule.match.findHits(file, text, context);
+    default: {
+      const unhandled: never = rule.match;
+      return unhandled;
+    }
+  }
+}
+
 export function matchingLinesForRule(
   rule: PatternRule,
   file: string,
   text: string,
   context: PatternScanContext = emptyScanContext,
 ): readonly number[] {
-  switch (rule.match.kind) {
-    case "line":
-      return matchingLineNumbers(text, rule.match.pattern);
-    case "file":
-      return rule.match.findLines(file, text, context);
-    default: {
-      const unhandled: never = rule.match;
-      return unhandled;
-    }
-  }
+  return [
+    ...new Set(
+      matchingHitsForRule(rule, file, text, context).map((hit) => hit.line),
+    ),
+  ].toSorted((left, right) => left - right);
 }
 
 function listOrderProblems(
@@ -128,18 +161,15 @@ function scanRuleMatches(
   const matchedFiles = new Set<string>();
   const unlistedProblems: string[] = [];
   for (const file of [...fileContents.keys()].toSorted(byCodeUnit)) {
-    const hits = matchingLinesForRule(
-      rule,
-      file,
-      fileContents.get(file) ?? "",
-      context,
-    );
+    const text = fileContents.get(file) ?? "";
+    const hits = matchingHitsForRule(rule, file, text, context);
     if (hits.length === 0) continue;
     matchedFiles.add(file);
     if (allowed.has(file)) continue;
-    for (const line of hits) {
+    for (const hit of hits) {
+      const detailPart = hit.detail === undefined ? "" : ` (${hit.detail})`;
       unlistedProblems.push(
-        `${file}:${line} breaks the ${rule.id} rule: ${rule.rule} Repair: ${rule.repair}`,
+        `${file}:${hit.line}${detailPart} breaks the ${rule.id} rule: ${rule.rule} Repair: ${rule.repair}`,
       );
     }
   }
@@ -151,25 +181,23 @@ function staleEntryProblems(
   matchedFiles: ReadonlySet<string>,
   entryLines: ReadonlyMap<string, number>,
 ): string[] {
-  const staleAllowed = rule.allowedEntries
-    .filter((entry) => !matchedFiles.has(entry))
-    .map(
+  const unseen = (entries: readonly string[]): string[] =>
+    entries.filter((entry) => !matchedFiles.has(entry));
+  const coveredSource = rule.coveredSource ?? patternListsFile;
+  return [
+    ...unseen(rule.allowedEntries).map(
       (entry) =>
         `${patternListsFile}:${entryLines.get(entry) ?? 1} lists stale entry "${entry}" in ${rule.listName}, which no longer matches the ${rule.id} rule. Rule: ${rule.rule} Repair: delete "${entry}" from ${rule.listName} in ${patternListsFile}.`,
-    );
-  const stalePermanent = rule.permanentEntries
-    .filter((entry) => !matchedFiles.has(entry))
-    .map(
+    ),
+    ...unseen(rule.permanentEntries).map(
       (entry) =>
         `${patternListsFile}:1 lists permanent entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: update the permanent owner list in ${patternListsFile}.`,
-    );
-  const staleCovered = (rule.coveredEntries ?? [])
-    .filter((entry) => !matchedFiles.has(entry))
-    .map(
+    ),
+    ...unseen(rule.coveredEntries ?? []).map(
       (entry) =>
-        `${rule.coveredSource ?? patternListsFile}:1 lists stale covered entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: delete "${entry}" from ${rule.coveredSource ?? patternListsFile}.`,
-    );
-  return [...staleAllowed, ...stalePermanent, ...staleCovered];
+        `${coveredSource}:1 lists stale covered entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: delete "${entry}" from ${coveredSource}.`,
+    ),
+  ];
 }
 
 export function patternRuleProblems(
@@ -178,15 +206,11 @@ export function patternRuleProblems(
   entryLines: ReadonlyMap<string, number>,
   context: PatternScanContext = emptyScanContext,
 ): string[] {
-  const { matchedFiles, unlistedProblems } = scanRuleMatches(
-    rule,
-    fileContents,
-    context,
-  );
+  const scan = scanRuleMatches(rule, fileContents, context);
   return [
     ...listOrderProblems(rule, entryLines),
-    ...unlistedProblems,
-    ...staleEntryProblems(rule, matchedFiles, entryLines),
+    ...scan.unlistedProblems,
+    ...staleEntryProblems(rule, scan.matchedFiles, entryLines),
   ];
 }
 
