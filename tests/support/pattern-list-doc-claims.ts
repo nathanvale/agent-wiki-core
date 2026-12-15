@@ -12,7 +12,7 @@ type SurfaceClaims = {
   readonly exitCodes: ReadonlySet<number>;
 };
 
-const everyRouteFlags = new Set<string>(["--json", "--help"]);
+export const everyRouteFlags = new Set<string>(["--json", "--help"]);
 const externalToolFlags = new Set<string>(["--no-env-file"]);
 const cliNamePrefixes = new Set<string>(["agent-wiki-core", "<cli>"]);
 const exampleDocValues = new Set<string>(["meeting-notes", "msg-global-4812"]);
@@ -146,7 +146,7 @@ function flagsOf(tokens: readonly string[]): readonly string[] {
   return tokens.flatMap((token) => {
     const match = flagTokenPattern.exec(token);
     const flag = match?.[1];
-    return flag === undefined ? [] : [flag.replace(/=.*$/, "")];
+    return flag === undefined ? [] : [flag];
   });
 }
 
@@ -167,9 +167,9 @@ function flagBelongsToRoute(
   return routeOptions.get(route)?.has(flag) === true;
 }
 
-function loneFlagOf(tokens: readonly string[]): string | null {
-  if (!/^--[a-z][a-z0-9-]*$/.test(tokens[0] ?? "")) return null;
-  return flagsOf(tokens)[0] ?? null;
+function loneFlagsOf(tokens: readonly string[]): readonly string[] {
+  if (!/^--[a-z][a-z0-9-]*(?:=.*)?$/.test(tokens[0] ?? "")) return [];
+  return flagsOf(tokens);
 }
 
 function lineHasUnknownFlag(
@@ -189,11 +189,13 @@ function lineHasUnknownFlag(
       if (unknown) return true;
       continue;
     }
-    const lone = loneFlagOf(tokens);
-    if (lone === null || externalToolFlags.has(lone)) continue;
+    const loneFlags = loneFlagsOf(tokens).filter(
+      (flag) => !externalToolFlags.has(flag),
+    );
+    if (loneFlags.length === 0) continue;
     if (
       (tokens.length === 1 || shipped || routeSeen) &&
-      !flagOfAnyRoute(lone, routeOptions)
+      loneFlags.some((flag) => !flagOfAnyRoute(flag, routeOptions))
     ) {
       return true;
     }

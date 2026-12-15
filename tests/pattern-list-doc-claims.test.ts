@@ -42,6 +42,12 @@ describe("doc-commands, doc-flags and doc-codes class checks", () => {
     const rule = ruleOf("doc-flags");
     const routes = [...surfaceClaims.routeOptions.entries()];
     expect(routes.length).toBeGreaterThan(20);
+    expect([
+      ...(surfaceClaims.routeOptions.get("chapter plan") ?? []),
+    ]).toContain("--revise");
+    expect([
+      ...(surfaceClaims.routeOptions.get("note edit plan") ?? []),
+    ]).toContain("--edit-file");
 
     const problems: string[] = [];
     const allDeclaredOptions = new Set<string>();
@@ -90,6 +96,14 @@ describe("doc-commands, doc-flags and doc-codes class checks", () => {
         rule,
         "skills/wiki/sample.md",
         "Pass `--bogus-lone-flag` when needed.",
+        repoContext,
+      ),
+    ).toEqual([1]);
+    expect(
+      matchingLinesForRule(
+        rule,
+        "skills/wiki/sample.md",
+        "Pass `--bogus=1` or `--wiki . --bogus`.",
         repoContext,
       ),
     ).toEqual([1]);

@@ -3,7 +3,10 @@ import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { readRepoJson } from "./cli-docs-conformance.ts";
 import { readList, readRecord } from "./json.ts";
-import { recordedSurfaceCommands } from "./pattern-list-doc-claims.ts";
+import {
+  everyRouteFlags,
+  recordedSurfaceCommands,
+} from "./pattern-list-doc-claims.ts";
 import {
   objectPropertyInitializer,
   sameFileVariableInitializers,
@@ -15,7 +18,6 @@ type RouteOptions = {
   readonly required: readonly string[];
 };
 
-const globalSwitches = new Set<string>(["--json", "--help"]);
 const externalTools = new Set<string>(["bun", "bunx", "rumdl"]);
 const runProseWords = new Set<string>([
   "a",
@@ -103,7 +105,7 @@ function commandProblems(input: {
 }): readonly string[] {
   const options = [...input.clause.matchAll(/--[a-z][a-z-]*/g)]
     .map((found) => found[0])
-    .filter((option) => !globalSwitches.has(option));
+    .filter((option) => !everyRouteFlags.has(option));
   if (options.length === 0 && input.rerunInClause) return [];
   const unknown = options
     .filter((option) => !input.declared.known.has(option))
