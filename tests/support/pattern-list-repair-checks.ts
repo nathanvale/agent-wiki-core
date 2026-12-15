@@ -1,8 +1,6 @@
 import ts from "typescript";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
-import { readRepoJson } from "./cli-docs-conformance.ts";
-import { readList, readRecord } from "./json.ts";
 
 const failureKinds = new Set<string>([
   "refused",
@@ -33,7 +31,7 @@ const textCarrierName =
 
 type TextVerdict = "repair" | "none" | "dynamic";
 
-function objectPropertyInitializer(
+export function objectPropertyInitializer(
   literal: ts.ObjectLiteralExpression,
   name: string,
 ): ts.Expression | undefined {
@@ -45,11 +43,17 @@ function objectPropertyInitializer(
     ) {
       return property.initializer;
     }
+    if (
+      ts.isShorthandPropertyAssignment(property) &&
+      property.name.text === name
+    ) {
+      return property.name;
+    }
   }
   return undefined;
 }
 
-function unwrapAs(node: ts.Expression): ts.Expression {
+export function unwrapAs(node: ts.Expression): ts.Expression {
   let current = node;
   while (
     ts.isParenthesizedExpression(current) ||
@@ -91,6 +95,49 @@ function carriesText(node: ts.Expression): boolean {
   return refusalFunctionName.test(name) || /repair|text$/i.test(name);
 }
 
+function isAssignmentOperator(kind: ts.SyntaxKind): boolean {
+  return (
+    kind === ts.SyntaxKind.EqualsToken || kind === ts.SyntaxKind.PlusEqualsToken
+  );
+}
+
+export function sameFileVariableInitializers(
+  sourceFile: ts.SourceFile,
+  constOnly: boolean,
+): ReadonlyMap<string, ts.Expression> {
+  const values = new Map<string, ts.Expression>();
+  const disqualified = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      const name = node.name.text;
+      const isConst =
+        ts.isVariableDeclarationList(node.parent) &&
+        (node.parent.flags & ts.NodeFlags.Const) !== 0;
+      if (
+        values.has(name) ||
+        node.initializer === undefined ||
+        (constOnly && !isConst)
+      ) {
+        disqualified.add(name);
+      } else {
+        values.set(name, node.initializer);
+      }
+    } else if (
+      ts.isBinaryExpression(node) &&
+      isAssignmentOperator(node.operatorToken.kind) &&
+      ts.isIdentifier(node.left)
+    ) {
+      disqualified.add(node.left.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  for (const name of disqualified) {
+    values.delete(name);
+  }
+  return values;
+}
+
 function repairNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const names = new Set<string>();
   const visit = (node: ts.Node): void => {
@@ -98,7 +145,9 @@ function repairNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
       node.initializer !== undefined &&
-      literalParts(node.initializer).some((part) => part.includes("Repair:"))
+      literalParts(unwrapAs(node.initializer)).some((part) =>
+        part.includes("Repair:"),
+      )
     ) {
       names.add(node.name.text);
     }
@@ -116,10 +165,26 @@ function conditionalVerdict(sides: readonly TextVerdict[]): TextVerdict {
 function templateVerdict(
   node: ts.TemplateExpression,
   repairNames: ReadonlySet<string>,
+  variables: ReadonlyMap<string, ts.Expression>,
+  visiting: ReadonlySet<string>,
 ): TextVerdict | undefined {
   const spans = node.templateSpans.map((span) => span.expression);
   if (spans.some((span) => ts.isIdentifier(span) && repairNames.has(span.text)))
     return "repair";
+  if (
+    spans.some((span) => {
+      if (!ts.isIdentifier(span) || visiting.has(span.text)) return false;
+      const resolved = variables.get(span.text);
+      if (resolved === undefined) return false;
+      const nextVisiting = new Set(visiting);
+      nextVisiting.add(span.text);
+      return (
+        textVerdict(resolved, repairNames, variables, nextVisiting) === "repair"
+      );
+    })
+  ) {
+    return "repair";
+  }
   if (!spans.some(carriesText)) return undefined;
   return literalParts(node).join("").includes("Repair:") ? "repair" : "dynamic";
 }
@@ -127,21 +192,29 @@ function templateVerdict(
 function textVerdict(
   node: ts.Expression,
   repairNames: ReadonlySet<string>,
+  variables: ReadonlyMap<string, ts.Expression>,
+  visiting: ReadonlySet<string> = new Set<string>(),
 ): TextVerdict {
-  if (ts.isParenthesizedExpression(node)) {
-    return textVerdict(node.expression, repairNames);
-  }
-  if (ts.isConditionalExpression(node)) {
+  const unwrapped = unwrapAs(node);
+  if (ts.isConditionalExpression(unwrapped)) {
     return conditionalVerdict([
-      textVerdict(node.whenTrue, repairNames),
-      textVerdict(node.whenFalse, repairNames),
+      textVerdict(unwrapped.whenTrue, repairNames, variables, visiting),
+      textVerdict(unwrapped.whenFalse, repairNames, variables, visiting),
     ]);
   }
-  const template = ts.isTemplateExpression(node)
-    ? templateVerdict(node, repairNames)
+  if (ts.isIdentifier(unwrapped) && !visiting.has(unwrapped.text)) {
+    const resolved = variables.get(unwrapped.text);
+    if (resolved !== undefined) {
+      const nextVisiting = new Set(visiting);
+      nextVisiting.add(unwrapped.text);
+      return textVerdict(resolved, repairNames, variables, nextVisiting);
+    }
+  }
+  const template = ts.isTemplateExpression(unwrapped)
+    ? templateVerdict(unwrapped, repairNames, variables, visiting)
     : undefined;
   if (template !== undefined) return template;
-  const parts = literalParts(node);
+  const parts = literalParts(unwrapped);
   if (parts.length === 0) return "dynamic";
   return parts.join("").includes("Repair:") ? "repair" : "none";
 }
@@ -183,29 +256,45 @@ function enclosingFunctionName(node: ts.Node): string | undefined {
   return current === undefined ? undefined : functionNameOf(current);
 }
 
+type RefusalTextMatch = {
+  readonly expression: ts.Expression;
+  readonly resolveVariables: boolean;
+};
+
 type RefusalTextReader = (
   node: ts.Node,
   context: {
     readonly wikiRefused: boolean;
     readonly sourceFile: ts.SourceFile;
   },
-) => ts.Expression | undefined;
+) => RefusalTextMatch | undefined;
 
-const refusedCallText: RefusalTextReader = (node, context) =>
-  context.wikiRefused &&
-  ts.isCallExpression(node) &&
-  calleeName(node) === "refused" &&
-  ts.isIdentifier(node.expression)
-    ? node.arguments[0]
-    : undefined;
+const refusedCallText: RefusalTextReader = (node, context) => {
+  if (
+    !context.wikiRefused ||
+    !ts.isCallExpression(node) ||
+    calleeName(node) !== "refused" ||
+    !ts.isIdentifier(node.expression)
+  ) {
+    return undefined;
+  }
+  const argument = node.arguments[0];
+  return argument === undefined
+    ? undefined
+    : { expression: argument, resolveVariables: true };
+};
 
 const failureObjectText: RefusalTextReader = (node) => {
   if (!ts.isObjectLiteralExpression(node)) return undefined;
   const kind = objectPropertyInitializer(node, "kind");
-  if (kind === undefined || !ts.isStringLiteral(kind)) return undefined;
-  return failureKinds.has(kind.text)
-    ? objectPropertyInitializer(node, "message")
-    : undefined;
+  if (kind === undefined) return undefined;
+  const unwrappedKind = unwrapAs(kind);
+  if (!ts.isStringLiteral(unwrappedKind)) return undefined;
+  if (!failureKinds.has(unwrappedKind.text)) return undefined;
+  const message = objectPropertyInitializer(node, "message");
+  return message === undefined
+    ? undefined
+    : { expression: message, resolveVariables: true };
 };
 
 const resultBodyText: RefusalTextReader = (node, context) => {
@@ -214,15 +303,20 @@ const resultBodyText: RefusalTextReader = (node, context) => {
   if (!ts.isPropertyAccessExpression(node.expression)) return undefined;
   const [cause, body] = node.arguments;
   if (cause === undefined || body === undefined) return undefined;
-  if (!ts.isObjectLiteralExpression(body)) return undefined;
+  const unwrappedBody = unwrapAs(body);
+  if (!ts.isObjectLiteralExpression(unwrappedBody)) return undefined;
   if (successCause.test(cause.getText(context.sourceFile))) return undefined;
-  return objectPropertyInitializer(body, "message");
+  const message = objectPropertyInitializer(unwrappedBody, "message");
+  return message === undefined
+    ? undefined
+    : { expression: message, resolveVariables: true };
 };
 
 const refusalReturnText: RefusalTextReader = (node) =>
   ts.isReturnStatement(node) &&
+  node.expression !== undefined &&
   refusalFunctionName.test(enclosingFunctionName(node) ?? "")
-    ? node.expression
+    ? { expression: node.expression, resolveVariables: false }
     : undefined;
 
 const assertThrowText: RefusalTextReader = (node) => {
@@ -231,9 +325,13 @@ const assertThrowText: RefusalTextReader = (node) => {
   const created = node.expression;
   if (!ts.isIdentifier(created.expression)) return undefined;
   if (created.expression.text !== "Error") return undefined;
-  return /^assert[A-Z]/.test(enclosingFunctionName(node) ?? "")
-    ? created.arguments?.[0]
-    : undefined;
+  if (!/^assert[A-Z]/.test(enclosingFunctionName(node) ?? "")) {
+    return undefined;
+  }
+  const argument = created.arguments?.[0];
+  return argument === undefined
+    ? undefined
+    : { expression: argument, resolveVariables: true };
 };
 
 const refusalTextReaders: readonly RefusalTextReader[] = [
@@ -250,6 +348,7 @@ export function findRefusalMessageWithoutRepairLines(
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
   const repairNames = repairNamesOf(sourceFile);
+  const variables = sameFileVariableInitializers(sourceFile, false);
   const context = {
     wikiRefused: importsWikiRefused(file, sourceFile),
     sourceFile,
@@ -260,201 +359,16 @@ export function findRefusalMessageWithoutRepairLines(
       const refusal = read(node, context);
       if (
         refusal !== undefined &&
-        textVerdict(refusal, repairNames) === "none"
+        textVerdict(
+          refusal.expression,
+          repairNames,
+          refusal.resolveVariables
+            ? variables
+            : new Map<string, ts.Expression>(),
+        ) === "none"
       ) {
-        lines.push(lineNumberOf(sourceFile, refusal));
+        lines.push(lineNumberOf(sourceFile, refusal.expression));
       }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return sortedUnique(lines);
-}
-
-type RouteOptions = {
-  readonly known: ReadonlySet<string>;
-  readonly required: readonly string[];
-};
-
-const globalSwitches = new Set<string>(["--json", "--help"]);
-const externalTools = new Set<string>(["bun", "rumdl"]);
-const runProseWords = new Set<string>([
-  "a",
-  "after",
-  "again",
-  "an",
-  "and",
-  "before",
-  "first",
-  "from",
-  "in",
-  "it",
-  "on",
-  "once",
-  "or",
-  "ran",
-  "that",
-  "the",
-  "this",
-  "to",
-  "with",
-]);
-const clauseEnd =
-  /(\.\s|\.$|;|, | then | first\b| to | so | before | after | and | or | once | for | with |\)$|`)/;
-const runCommand = /\b[Rr]un\s+(?:`)?([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,2})/g;
-
-function routeOptionsOf(entry: unknown, key: string): [string, RouteOptions] {
-  const item = readRecord(entry, `${key}.commands[]`);
-  const command = readRecord(item["command"], `${key}.command`);
-  const route = readList(command["route"], `${key}.route`).join(" ");
-  const input = readRecord(item["input"], `${key}.input`);
-  const options = readList(input["options"], `${key}.options`).map((option) =>
-    readRecord(option, `${key}.option`),
-  );
-  return [
-    route,
-    {
-      known: new Set(options.map((option) => String(option["name"]))),
-      required: options
-        .filter((option) => option["required"] === true)
-        .map((option) => String(option["name"])),
-    },
-  ];
-}
-
-function recordedRoutes(): ReadonlyMap<string, RouteOptions> {
-  const surface = readRepoJson("recorded-surface.json");
-  const routes = new Map<string, RouteOptions>();
-  for (const key of ["discovery", "fixtureDiscovery"] as const) {
-    const discovery = readRecord(surface[key], key);
-    const result = readRecord(discovery["result"], `${key}.result`);
-    const data = readRecord(result["data"], `${key}.result.data`);
-    for (const entry of readList(data["commands"], `${key}.commands`)) {
-      const [route, options] = routeOptionsOf(entry, key);
-      if (route.length > 0 && !route.startsWith("--")) {
-        routes.set(route, options);
-      }
-    }
-  }
-  return routes;
-}
-
-let routeTable: ReadonlyMap<string, RouteOptions> | undefined;
-
-function routeIn(
-  words: readonly string[],
-  routes: ReadonlyMap<string, RouteOptions>,
-): string | undefined {
-  return [3, 2, 1]
-    .map((count) => words.slice(0, count).join(" "))
-    .find((candidate) => routes.has(candidate));
-}
-
-function commandProblems(input: {
-  readonly route: string;
-  readonly declared: RouteOptions;
-  readonly clause: string;
-  readonly rerun: boolean;
-}): readonly string[] {
-  const options = [...input.clause.matchAll(/--[a-z][a-z-]*/g)]
-    .map((found) => found[0])
-    .filter((option) => !globalSwitches.has(option));
-  if (options.length === 0) return [];
-  const unknown = options
-    .filter((option) => !input.declared.known.has(option))
-    .map((option) => `${input.route} has no option ${option}`);
-  const missing = input.declared.required.filter(
-    (option) => !options.includes(option),
-  );
-  return missing.length > 0 && !input.rerun
-    ? [...unknown, `${input.route} needs ${missing.join(", ")}`]
-    : unknown;
-}
-
-function repairCommandProblems(
-  repair: string,
-  routes: ReadonlyMap<string, RouteOptions>,
-): readonly string[] {
-  return [...repair.matchAll(runCommand)].flatMap((match) => {
-    const words = (match[1] ?? "").split(/\s+/);
-    const route = routeIn(words, routes);
-    const declared = route === undefined ? undefined : routes.get(route);
-    if (route === undefined || declared === undefined) {
-      const firstWord = words[0] ?? "";
-      return externalTools.has(firstWord) || runProseWords.has(firstWord)
-        ? []
-        : [`unmounted route "${words.join(" ")}"`];
-    }
-    const tail = repair.slice((match.index ?? 0) + match[0].length);
-    const end = clauseEnd.exec(tail)?.index ?? tail.length;
-    const rerun = /\bagain\b|the same/.test(tail.slice(0, end + 40));
-    const clause = `${match[0]}${tail.slice(0, end)}`;
-    return commandProblems({ route, declared, clause, rerun });
-  });
-}
-
-function isStationRepairAction(node: ts.Node): boolean {
-  const parent = node.parent;
-  return (
-    ts.isPropertyAssignment(parent) &&
-    ts.isIdentifier(parent.name) &&
-    parent.name.text === "repairAction"
-  );
-}
-
-function isStationInstructionText(node: ts.Node): boolean {
-  const parent = node.parent;
-  if (
-    !ts.isPropertyAssignment(parent) ||
-    !ts.isIdentifier(parent.name) ||
-    parent.name.text !== "text" ||
-    !ts.isObjectLiteralExpression(parent.parent)
-  ) {
-    return false;
-  }
-  const kind = objectPropertyInitializer(parent.parent, "kind");
-  if (kind === undefined) return false;
-  const unwrapped = unwrapAs(kind);
-  return ts.isStringLiteral(unwrapped) && unwrapped.text === "instruction";
-}
-
-function repairSegmentsOf(node: ts.Node, literal: string): readonly string[] {
-  if (literal.includes("Repair:")) {
-    return literal.split("Repair:").slice(1);
-  }
-  if (isStationRepairAction(node) || isStationInstructionText(node)) {
-    return [literal];
-  }
-  return [];
-}
-
-function joinedLiteralText(node: ts.Node): string | undefined {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
-    return node.text;
-  if (ts.isTemplateExpression(node)) return literalParts(node).join("<value>");
-  return undefined;
-}
-
-export function findUnrunnableRepairCommandLines(
-  file: string,
-  text: string,
-): readonly number[] {
-  routeTable ??= recordedRoutes();
-  const routes = routeTable;
-  const sourceFile = parseTsSource(file, text);
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    const literal = joinedLiteralText(node);
-    if (literal !== undefined) {
-      const segments = repairSegmentsOf(node, literal);
-      if (
-        segments.some(
-          (segment) => repairCommandProblems(segment, routes).length > 0,
-        )
-      ) {
-        lines.push(lineNumberOf(sourceFile, node));
-      }
-      return;
     }
     ts.forEachChild(node, visit);
   };

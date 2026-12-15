@@ -3,7 +3,10 @@ import { readRepoJson } from "./support/cli-docs-conformance.ts";
 import { readList, readRecord } from "./support/json.ts";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { failurePatternRuleSamples } from "./support/pattern-list-failure-samples.ts";
-import { readPatternRuleSamples } from "./support/pattern-list-read-samples.ts";
+import {
+  readPatternRuleSamples,
+  repairCommandSeededCases,
+} from "./support/pattern-list-read-samples.ts";
 import { testPatternRuleSamples } from "./support/pattern-list-test-samples.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import {
@@ -93,20 +96,9 @@ function repairLineFor(route: string, options: readonly string[]): string {
 function missingRequiredLinesFor(
   entry: RecordedMountedRoute,
 ): readonly { readonly omitted: string; readonly source: string }[] {
-  const optionalOption = entry.all.find(
-    (option) => !entry.required.includes(option),
-  );
-  return entry.required.flatMap((omitted) => {
+  return entry.required.map((omitted) => {
     const remaining = entry.required.filter((option) => option !== omitted);
-    const kept =
-      remaining.length > 0
-        ? remaining
-        : optionalOption !== undefined
-          ? [optionalOption]
-          : [];
-    return kept.length === 0
-      ? []
-      : [{ omitted, source: repairLineFor(entry.route, kept) }];
+    return { omitted, source: repairLineFor(entry.route, remaining) };
   });
 }
 
@@ -360,6 +352,25 @@ describe("pattern list gate rules", () => {
         hits(`const msg = "Problem. Repair: run ${unmounted}.";`),
         `unmounted route ${unmounted}`,
       ).toEqual([1]);
+    }
+  });
+
+  test("repair-command-runs catches seeded faults across rerun, Run:, second-clause, bare-route, same-file const, and trailing-again shapes", () => {
+    const repairRule = allRules.find(
+      (item) => item.id === "repair-command-runs",
+    );
+    expect(repairRule).toBeDefined();
+    if (repairRule === undefined) return;
+    const hits = (source: string): readonly number[] =>
+      matchingLinesForRule(
+        repairRule,
+        "src/sample/seeded-repair.ts",
+        source,
+        sampleContext,
+      );
+    for (const item of repairCommandSeededCases) {
+      expect(hits(item.fault).length, `RED ${item.label}`).toBeGreaterThan(0);
+      expect(hits(item.fixed), `GREEN ${item.label}`).toEqual([]);
     }
   });
 

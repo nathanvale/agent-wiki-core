@@ -6,10 +6,8 @@ import {
   sortedUnique,
 } from "./pattern-list-source-checks.ts";
 import { findUncheckedProgramsInspectLines } from "./pattern-list-programs-inspect.ts";
-import {
-  findRefusalMessageWithoutRepairLines,
-  findUnrunnableRepairCommandLines,
-} from "./pattern-list-repair-checks.ts";
+import { findRefusalMessageWithoutRepairLines } from "./pattern-list-repair-checks.ts";
+import { findUnrunnableRepairCommandLines } from "./pattern-list-repair-commands.ts";
 
 const bannedFsReaders = new Set<string>(["readFileSync", "readFile"]);
 
@@ -297,7 +295,7 @@ export function buildReadPatternRules(
       },
       permanentEntries: [],
       allowedEntries: lists.outcomeRefusalRepairPatternList,
-      rule: "Every refusal message literal in src/ (refused(...), failure { kind, message }, context.result(<refusal cause>, { message }), a *Refusal return, or an assert* throw) includes Repair:.",
+      rule: "Every refusal message literal or same-file variable in src/ (refused(...), failure { kind, message } including as const, context.result(<refusal cause>, { message }), a *Refusal return, or an assert* throw) includes Repair:. Aliased or namespace imports of refused are not followed.",
       repair:
         "end the message with a Repair: sentence that names a runnable command or a value to change.",
     },
@@ -308,7 +306,7 @@ export function buildReadPatternRules(
       match: { kind: "file", findLines: findUnrunnableRepairCommandLines },
       permanentEntries: [],
       allowedEntries: lists.repairCommandRunsPatternList,
-      rule: "Every run <route> ... command in a Repair: message or station repair text in src/ names a route in recorded-surface.json, only options that route declares, and every option that route requires.",
+      rule: "Every repair command in literal or same-file constant text in src/ names a route in recorded-surface.json, only options that route declares, and the required options visible in that text. Does not follow string concatenation across files, a command returned by a helper function, positional arguments, or exclusive and requires rules between options.",
       repair:
         "use a mounted route from recorded-surface.json, add every required option (such as --wiki <root>), and remove any option the route does not declare.",
     },
