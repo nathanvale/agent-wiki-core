@@ -137,6 +137,15 @@ export function readTemplatePaths(root: string): ReadonlySet<string> {
     }
     result.add(entry);
   }
+  const owned: unknown =
+    typeof raw === "object" && raw !== null
+      ? Reflect.get(raw, "templateOwnedPaths")
+      : undefined;
+  if (typeof owned === "object" && owned !== null && !Array.isArray(owned)) {
+    for (const entry of Object.keys(owned)) {
+      result.add(entry);
+    }
+  }
   return result;
 }
 
