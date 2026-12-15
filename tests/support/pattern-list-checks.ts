@@ -1,5 +1,4 @@
 import ts from "typescript";
-import { nextFence } from "../../src/block-marker/rules.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import { exportClauseCarriesValue } from "./pattern-list-expected-checks.ts";
@@ -8,6 +7,7 @@ import {
   propertyReadHits,
 } from "./pattern-list-property-reads.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
+import { proseSpans, visitSourceNodes } from "./pattern-list-doc-claims.ts";
 
 const processModules = new Set<string>(["node:child_process", "child_process"]);
 
@@ -27,7 +27,7 @@ const processModuleLoadReach: PropertyReadRule = {
   refuseBuiltLoads: false,
 };
 
-const extraRouteSubjects = new Set<string>(["note-name", "wiki"]);
+const extraRouteSubjects = new Set<string>(["wiki"]);
 
 const extraRouteVerbs = new Set<string>([
   "apply",
@@ -67,32 +67,27 @@ export function collectCommandRoutes(
   srcContents: ReadonlyMap<string, string>,
 ): ReadonlySet<string> {
   const routes = new Set<string>();
-  for (const [file, text] of srcContents.entries()) {
-    const sourceFile = parseTsSource(file, text);
-    const visit = (node: ts.Node): void => {
-      if (
-        ts.isPropertyAssignment(node) &&
-        ts.isIdentifier(node.name) &&
-        node.name.text === "route" &&
-        ts.isArrayLiteralExpression(node.initializer)
-      ) {
-        const segments: string[] = [];
-        let literalOnly = true;
-        for (const element of node.initializer.elements) {
-          if (ts.isStringLiteral(element)) {
-            segments.push(element.text);
-          } else {
-            literalOnly = false;
-          }
-        }
-        if (literalOnly && segments.length > 0) {
-          routes.add(segments.join(" "));
+  visitSourceNodes(srcContents, (node) => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "route" &&
+      ts.isArrayLiteralExpression(node.initializer)
+    ) {
+      const segments: string[] = [];
+      let literalOnly = true;
+      for (const element of node.initializer.elements) {
+        if (ts.isStringLiteral(element)) {
+          segments.push(element.text);
+        } else {
+          literalOnly = false;
         }
       }
-      ts.forEachChild(node, visit);
-    };
-    visit(sourceFile);
-  }
+      if (literalOnly && segments.length > 0) {
+        routes.add(segments.join(" "));
+      }
+    }
+  });
   return routes;
 }
 
@@ -307,21 +302,11 @@ export function findUnknownDocCommandLines(
   context: PatternScanContext,
 ): readonly number[] {
   const vocabulary = buildRouteVocabulary(context.commandRoutes);
-  const lines: number[] = [];
-  let fence: string | null = null;
-  const rawLines = text.split(/\r?\n/);
-  for (let index = 0; index < rawLines.length; index += 1) {
-    const line = rawLines[index] ?? "";
-    const updatedFence = nextFence(fence, line);
-    const inFence = fence !== null || updatedFence !== null;
-    fence = updatedFence;
-    if (inFence) continue;
-    for (const match of line.matchAll(/`([^`]+)`/g)) {
-      const span = match[1] ?? "";
-      if (isUnknownDocCommandSpan(span, vocabulary, context.commandRoutes)) {
-        lines.push(index + 1);
-      }
-    }
-  }
-  return sortedUnique(lines);
+  return proseSpans(text).flatMap(({ line, spans }) =>
+    spans.some((span) =>
+      isUnknownDocCommandSpan(span, vocabulary, context.commandRoutes),
+    )
+      ? [line]
+      : [],
+  );
 }

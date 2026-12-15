@@ -21,6 +21,9 @@ import { root as repositoryRoot } from "./support/wiki.ts";
 const allRules = buildPatternRules(emptyPatternLists);
 const noContext: PatternScanContext = {
   commandRoutes: new Set<string>(),
+  routeOptions: new Map<string, ReadonlySet<string>>(),
+  declaredCodes: new Set<string>(),
+  declaredExitCodes: new Set<number>(),
   testsTree: new Map<string, string>(),
 };
 
@@ -266,6 +269,9 @@ describe("independent-oracle closes the dodges parked from #422", () => {
     ]);
     const context: PatternScanContext = {
       commandRoutes: new Set<string>(),
+      routeOptions: new Map<string, ReadonlySet<string>>(),
+      declaredCodes: new Set<string>(),
+      declaredExitCodes: new Set<number>(),
       testsTree,
     };
     const refused = [

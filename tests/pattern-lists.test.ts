@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
+import {
+  collectDeclaredCodes,
+  collectSurfaceClaims,
+} from "./support/pattern-list-doc-claims.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import { gitTimeoutMilliseconds } from "./support/git-command.ts";
 import {
@@ -121,13 +127,13 @@ const scriptProcessesPatternList: readonly string[] = [
 ];
 
 const docCommandsPatternList: readonly string[] = [
-  "GLOSSARY-MAP.md",
   "docs/adr/0005-relative-markdown-links-only.md",
   "docs/adr/0013-only-commands-write-notes.md",
-  "docs/contributing.md",
-  "skills/wiki/references/obsidian-and-views.md",
-  "skills/wiki/references/table-settings.md",
 ];
+
+const docFlagsPatternList: readonly string[] = [];
+
+const docCodesPatternList: readonly string[] = [];
 
 const calendarClockOwnerEntries: readonly string[] = [
   "src/commands/mount.ts",
@@ -259,8 +265,14 @@ const scopeContents: Readonly<
   scripts: readScopeContents(repositoryRoot, "scripts"),
   docs: readScopeContents(repositoryRoot, "docs"),
 };
+const surfaceClaims = collectSurfaceClaims(
+  readFileSync(join(repositoryRoot, "recorded-surface.json"), "utf8"),
+);
 const repoScanContext: PatternScanContext = {
   commandRoutes: collectCommandRoutes(scopeContents.src),
+  routeOptions: surfaceClaims.routeOptions,
+  declaredCodes: collectDeclaredCodes(scopeContents.src),
+  declaredExitCodes: surfaceClaims.exitCodes,
   testsTree: scopeContents["tests-tree"],
 };
 
@@ -290,6 +302,8 @@ const listedRules = buildPatternRules({
   scriptProcessesOwnerEntries,
   scriptProcessesPatternList,
   docCommandsPatternList,
+  docFlagsPatternList,
+  docCodesPatternList,
   calendarClockOwnerEntries,
   calendarClockPatternList,
   calendarBrandPatternList,

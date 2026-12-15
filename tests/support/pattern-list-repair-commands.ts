@@ -3,6 +3,7 @@ import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { readRepoJson } from "./cli-docs-conformance.ts";
 import { readList, readRecord } from "./json.ts";
+import { recordedSurfaceCommands } from "./pattern-list-doc-claims.ts";
 import {
   objectPropertyInitializer,
   sameFileVariableInitializers,
@@ -50,8 +51,10 @@ const backtickRoutePattern = /`([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,2})/gi;
 const withRouteOptionPattern =
   /\bwith\s+(?:`)?([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,2})\s+--/gi;
 
-function routeOptionsOf(entry: unknown, key: string): [string, RouteOptions] {
-  const item = readRecord(entry, `${key}.commands[]`);
+function routeOptionsOf(
+  item: Record<string, unknown>,
+  key: string,
+): [string, RouteOptions] {
   const command = readRecord(item["command"], `${key}.command`);
   const route = readList(command["route"], `${key}.route`).join(" ");
   const input = readRecord(item["input"], `${key}.input`);
@@ -72,15 +75,10 @@ function routeOptionsOf(entry: unknown, key: string): [string, RouteOptions] {
 function recordedRoutes(): ReadonlyMap<string, RouteOptions> {
   const surface = readRepoJson("recorded-surface.json");
   const routes = new Map<string, RouteOptions>();
-  for (const key of ["discovery", "fixtureDiscovery"] as const) {
-    const discovery = readRecord(surface[key], key);
-    const result = readRecord(discovery["result"], `${key}.result`);
-    const data = readRecord(result["data"], `${key}.result.data`);
-    for (const entry of readList(data["commands"], `${key}.commands`)) {
-      const [route, options] = routeOptionsOf(entry, key);
-      if (route.length > 0 && !route.startsWith("--")) {
-        routes.set(route, options);
-      }
+  for (const { key, record } of recordedSurfaceCommands(surface)) {
+    const [route, options] = routeOptionsOf(record, key);
+    if (route.length > 0 && !route.startsWith("--")) {
+      routes.set(route, options);
     }
   }
   return routes;

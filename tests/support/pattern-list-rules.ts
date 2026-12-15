@@ -7,6 +7,10 @@ import {
   findDirectProcessLines,
   findUnknownDocCommandLines,
 } from "./pattern-list-checks.ts";
+import {
+  findUndeclaredDocCodeLines,
+  findUnknownDocFlagLines,
+} from "./pattern-list-doc-claims.ts";
 import { findNonIndependentOracleLines } from "./pattern-list-expected-checks.ts";
 import {
   buildFailurePatternRules,
@@ -58,6 +62,8 @@ export const emptyPatternLists = {
   scriptProcessesOwnerEntries: [],
   scriptProcessesPatternList: [],
   docCommandsPatternList: [],
+  docFlagsPatternList: [],
+  docCodesPatternList: [],
   calendarClockOwnerEntries: [],
   calendarClockPatternList: [],
   calendarBrandPatternList: [],
@@ -112,6 +118,8 @@ type PatternListSet = {
   readonly scriptProcessesOwnerEntries: readonly string[];
   readonly scriptProcessesPatternList: readonly string[];
   readonly docCommandsPatternList: readonly string[];
+  readonly docFlagsPatternList: readonly string[];
+  readonly docCodesPatternList: readonly string[];
   readonly calendarClockOwnerEntries: readonly string[];
   readonly calendarClockPatternList: readonly string[];
   readonly calendarBrandPatternList: readonly string[];
@@ -300,8 +308,30 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findUnknownDocCommandLines },
       permanentEntries: [],
       allowedEntries: lists.docCommandsPatternList,
-      rule: "Backticked command phrases in skills/, docs/, examples/ and the root guides resolve to a route in src/.",
+      rule: "Backticked command phrases in skills/, docs/, examples/ and the root guides resolve to a route in src/ (skips fenced blocks and two-word phrases with no known route subject or verb).",
       repair: "fix the command name in the guide or mount the route in src/.",
+    },
+    {
+      id: "doc-flags",
+      listName: "docFlagsPatternList",
+      scope: "docs",
+      match: { kind: "file", findLines: findUnknownDocFlagLines },
+      permanentEntries: [],
+      allowedEntries: lists.docFlagsPatternList,
+      rule: "A --flag inside a backticked route is an option of that route in recorded-surface.json; a lone backticked --flag is an option of some mounted route (skips fenced blocks, external tool flags, and omitted required options).",
+      repair:
+        "write the option the route declares (run <route> --help), or add the option in src/ and rerun bun run surface:record.",
+    },
+    {
+      id: "doc-codes",
+      listName: "docCodesPatternList",
+      scope: "docs",
+      match: { kind: "file", findLines: findUndeclaredDocCodeLines },
+      permanentEntries: [],
+      allowedEntries: lists.docCodesPatternList,
+      rule: "A backticked DOMAIN_ or SUCCESS_ cause in scope, and a prose exit code or backticked kebab-case finding code in skills/, is declared in recorded-surface.json or src/ (skips fenced blocks, named example values, prose JSON fields, and swaps between two declared codes).",
+      repair:
+        "write the code or exit status exactly as src/ and recorded-surface.json declare it, or reword plain prose without backticks.",
     },
     {
       id: "calendar-clock-reads",
