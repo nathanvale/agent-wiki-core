@@ -158,6 +158,72 @@ export const createWikiTable = {
   ],
 };
 
+export const authoringWikiTable = {
+  baseTag: "example-wiki",
+  discoveryTags: ["operations", "research"],
+  tagLimit: 2,
+  summaryRequired: true,
+  summaryMaxLength: 200,
+  createdRequired: true,
+  noteNames: "title",
+  uniqueNoteNames: true,
+  families: [
+    {
+      family: "project",
+      folder: "wiki/projects/",
+      familyFields: [
+        { name: "status", value: "seed" },
+        { name: "updated", value: '"{{date}}"' },
+      ],
+      headings: [
+        {
+          name: "Purpose",
+          hint: "Why {{title}} matters on {{date}}.",
+          optional: false,
+        },
+        { name: "Scope", optional: false },
+        { name: "Close", hint: "Record the closing outcome.", optional: true },
+        { name: "Open questions", optional: true },
+      ],
+    },
+    {
+      family: "study",
+      folder: "wiki/studies/",
+      noteNames: "dated-title",
+      familyFields: [{ name: "status", value: "seed" }],
+      headings: [
+        { name: "Summary", hint: "Short overview.", optional: false },
+        { name: "Appendix", hint: "Extra notes.", optional: true },
+        {
+          name: "Sources",
+          hint: "List primary sources.",
+          optional: false,
+          afterVariants: true,
+        },
+        {
+          name: "Notes",
+          hint: "Optional scratchpad.",
+          optional: true,
+          afterVariants: true,
+        },
+      ],
+      variants: [
+        {
+          name: "field",
+          headings: [
+            { name: "Site", hint: "Where observations happened." },
+            { name: "Weather" },
+          ],
+        },
+        {
+          name: "desk",
+          headings: [{ name: "References", hint: "Primary sources read." }],
+        },
+      ],
+    },
+  ],
+};
+
 export function snapshotWikiFiles(
   wikiRoot: string,
 ): Readonly<Record<string, string>> {
@@ -239,6 +305,17 @@ export async function readUnfinishedCases(
   );
 }
 
+export async function expectCleanNoteCheck(
+  cli: ReturnType<typeof createNoteCli>,
+  wikiRoot: string,
+) {
+  const noteRun = await cli.inProcess(["note", "check", "--wiki", wikiRoot]);
+  expect(noteRun.kind).toBe("envelope");
+  if (noteRun.kind !== "envelope") return;
+  expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
+  expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+}
+
 export async function expectCleanWikiChecks(
   cli: ReturnType<typeof createNoteCli>,
   wikiRoot: string,
@@ -254,11 +331,7 @@ export async function expectCleanWikiChecks(
   expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
   expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual([]);
 
-  const noteRun = await cli.inProcess(["note", "check", "--wiki", wikiRoot]);
-  expect(noteRun.kind).toBe("envelope");
-  if (noteRun.kind !== "envelope") return;
-  expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
-  expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+  await expectCleanNoteCheck(cli, wikiRoot);
 }
 
 export function runNoteFileWithSeam(input: {

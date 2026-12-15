@@ -55,12 +55,6 @@ describe("note create happy paths and independent read-back", () => {
       "",
       "# Garden Shed",
       "",
-      "## Purpose",
-      "",
-      "<!-- Why this project matters. -->",
-      "",
-      "## Notes",
-      "",
     ].join("\n");
     expect(readFileSync(expectedPath, "utf8")).toBe(expectedText);
 
@@ -98,10 +92,6 @@ describe("note create happy paths and independent read-back", () => {
       "status: active",
       `updated: "${fixedTestDay}"`,
       "---",
-      "",
-      "## Relationship",
-      "",
-      "## My notes",
       "",
     ].join("\n");
     expect(readFileSync(expectedPath, "utf8")).toBe(expectedText);
@@ -184,15 +174,7 @@ describe("note create happy paths and independent read-back", () => {
       "",
       "# River Survey",
       "",
-      "## Summary",
-      "",
-      "<!-- Short overview. -->",
-      "",
       "## Site",
-      "",
-      "<!-- Where observations happened. -->",
-      "",
-      "## Notes",
       "",
     ].join("\n");
     expect(readFileSync(expectedPath, "utf8")).toBe(expectedText);
