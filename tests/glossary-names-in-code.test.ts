@@ -136,6 +136,39 @@ function addPathSegmentNames(names: Set<string>, segment: string): void {
   if (ext !== "") names.add(segment.slice(0, -ext.length));
 }
 
+function relativeSegmentsFor(rowPath: string, file: string): readonly string[] {
+  const clean = rowPath.replace(/\/$/, "");
+  const rest =
+    !clean.includes("*") && file.startsWith(`${clean}/`)
+      ? file.slice(clean.length + 1)
+      : file;
+  return rest.split("/");
+}
+
+function addRowPathContext(options: {
+  readonly rowPath: string;
+  readonly index: CodeSearchIndex;
+  readonly extraTokens: Set<string>;
+  readonly pathNames: Set<string>;
+}): void {
+  const clean = options.rowPath.replace(/\/$/, "");
+  if (!clean.includes("*")) {
+    addPathSegmentNames(options.pathNames, basename(clean));
+  }
+  for (const file of filesUnderRowPath(
+    options.rowPath,
+    options.index.tracked,
+  )) {
+    for (const segment of relativeSegmentsFor(options.rowPath, file)) {
+      addPathSegmentNames(options.pathNames, segment);
+    }
+    if (!isAllowedCodeFile(file) || isBaseCodeFile(file)) continue;
+    for (const token of options.index.readFileTokens(file)) {
+      options.extraTokens.add(token);
+    }
+  }
+}
+
 function rowSearchContextFor(
   row: NamesInCodeRow,
   index: CodeSearchIndex,
@@ -143,21 +176,7 @@ function rowSearchContextFor(
   const extraTokens = new Set<string>();
   const pathNames = new Set<string>();
   for (const rowPath of row.paths) {
-    const clean = rowPath.replace(/\/$/, "");
-    if (!clean.includes("*")) addPathSegmentNames(pathNames, basename(clean));
-    for (const file of filesUnderRowPath(rowPath, index.tracked)) {
-      const rest =
-        !clean.includes("*") && file.startsWith(`${clean}/`)
-          ? file.slice(clean.length + 1)
-          : file;
-      for (const segment of rest.split("/")) {
-        addPathSegmentNames(pathNames, segment);
-      }
-      if (!isAllowedCodeFile(file) || isBaseCodeFile(file)) continue;
-      for (const token of index.readFileTokens(file)) {
-        extraTokens.add(token);
-      }
-    }
+    addRowPathContext({ rowPath, index, extraTokens, pathNames });
   }
   return { baseTokens: index.baseTokens, extraTokens, pathNames };
 }
