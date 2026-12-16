@@ -177,7 +177,7 @@ describe("agent doc pointers", () => {
     expect(staleProblems[0]).toContain("Repair: update or delete");
   });
 
-  test("shape 1: refuses misspelt first-folder backticked paths while allowing prose, scoped packages and consumer wiki paths", () => {
+  test("refuses misspelt first-folder backticked paths while allowing prose, scoped packages and consumer wiki paths", () => {
     const allowed =
       "Use `and/or`, `@scope/name`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, and `./notes`.";
     expect(
@@ -203,7 +203,7 @@ describe("agent doc pointers", () => {
     expect(problems[1]).toContain("Repair:");
   });
 
-  test("shape 2: checks backticked root files without anchors while allowing non-repo filenames", () => {
+  test("checks backticked root files without anchors while allowing non-repo filenames", () => {
     const allowed =
       "Read `GLOSSARY-MAP.md`, `recorded-surface.json`, `family-table.json`, `SKILL.md`, `weekly-log.tsv`, and `data.entry`.";
     const allowedPointers = pointersInText(root, "AGENTS.md", allowed);
@@ -236,7 +236,7 @@ describe("agent doc pointers", () => {
     expect(problems[1]).toContain("Repair:");
   });
 
-  test("shape 4: keeps root-file targets in recorded agent-doc entries so they match and go stale", () => {
+  test("keeps root-file targets in recorded agent-doc entries so they match and go stale", () => {
     const entry = {
       file: "AGENTS.md",
       line: 1,
@@ -263,7 +263,7 @@ describe("agent doc pointers", () => {
     expect(staleProblems[0]).toContain("Repair:");
   });
 
-  test("shape 5: malformed or missing recorded-doc-pointers.json names file, cause and Repair", () => {
+  test("malformed or missing recorded-doc-pointers.json names file, cause and Repair", () => {
     withTempRepo((dir) => {
       expect(() => readRecordedDocPointers(dir, "agent-doc-pointers")).toThrow(
         /tests\/recorded-doc-pointers\.json.*could not be read.*Repair:/,
@@ -303,14 +303,16 @@ describe("agent doc pointers", () => {
     });
   });
 
-  test("shape 6: reads titled links and reference-style links", () => {
+  test("reads titled links and reference-style links while skipping image references", () => {
     const good = [
-      'See [glossary](GLOSSARY-MAP.md "Glossary map"), [ref][map], [map][], and [map].',
+      "See [glossary](GLOSSARY-MAP.md \"Glossary map\"), [single](<GLOSSARY-MAP.md> 'Single'), [paren](GLOSSARY-MAP.md (Paren)), [ref][map], [map][], [map], and ![img][map].",
       "",
       '[map]: GLOSSARY-MAP.md "Map title"',
     ].join("\n");
     const goodPointers = pointersInText(root, "AGENTS.md", good);
     expect(goodPointers.map((pointer) => pointer.target)).toEqual([
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
       "GLOSSARY-MAP.md",
       "GLOSSARY-MAP.md",
       "GLOSSARY-MAP.md",
@@ -341,7 +343,7 @@ describe("agent doc pointers", () => {
     expect(problems[1]).toContain("Repair:");
   });
 
-  test("shape 7: tracks fence character and length across generated openers of length 3 to 6", () => {
+  test("tracks fence character and length across generated openers of length 3 to 6", () => {
     for (const char of ["`", "~"] as const) {
       const otherChar = char === "`" ? "~" : "`";
       for (let length = 3; length <= 6; length += 1) {
@@ -374,7 +376,7 @@ describe("agent doc pointers", () => {
     }
   });
 
-  test("shape 8: duplicate headings produce -1 and -2 anchors and refuse missing suffix", () => {
+  test("duplicate headings produce -1 and -2 anchors and refuse missing suffix", () => {
     withTempRepo((dir) => {
       writeFileSync(
         join(dir, "GUIDE.md"),
@@ -425,7 +427,7 @@ describe("agent doc pointers", () => {
     });
   });
 
-  test("shape 9: links starting with / resolve from the repository root", () => {
+  test("links starting with / resolve from the repository root", () => {
     const goodPointers = pointersInText(
       root,
       "docs/agents/domain.md",

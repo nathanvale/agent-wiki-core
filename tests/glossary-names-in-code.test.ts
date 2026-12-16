@@ -91,7 +91,7 @@ describe("glossary Names in code", () => {
     ).toEqual([]);
   });
 
-  test("shape 3: checks root files in Names in code path cells", () => {
+  test("checks root files in Names in code path cells", () => {
     const validRootTable = [
       "## Names in code",
       "| Term | Folder or file | Symbols, routes and causes |",

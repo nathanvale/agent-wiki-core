@@ -24,6 +24,8 @@ const nonRepoRootFiles = new Set([
   "people-list.json",
 ]);
 
+const imageLinkPattern = /!\[[^\]]*\](?:\([^)\n]*\)|\[[^\]]*\])/g;
+const bracketCodeSpanPattern = /`[^`\n]*[[\]][^`\n]*`/g;
 const inlineLinkPattern =
   /(?<!!)\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
 const referenceDefPattern =
@@ -48,6 +50,11 @@ type FenceState = {
 type FenceStep = {
   readonly fence: FenceState | undefined;
   readonly isFenceLine: boolean;
+};
+
+type UnfencedLine = {
+  readonly index: number;
+  readonly text: string;
 };
 
 type DocPointer = {
@@ -110,14 +117,22 @@ function stepFence(open: FenceState | undefined, line: string): FenceStep {
   return { fence: open, isFenceLine: false };
 }
 
+function unfencedLines(lines: readonly string[]): readonly UnfencedLine[] {
+  const result: UnfencedLine[] = [];
+  let fence: FenceState | undefined;
+  for (const [index, text] of lines.entries()) {
+    const step = stepFence(fence, text);
+    fence = step.fence;
+    if (step.isFenceLine || fence !== undefined) continue;
+    result.push({ index, text });
+  }
+  return result;
+}
+
 function headingSlugsOf(text: string): ReadonlySet<string> {
   const slugs = new Set<string>();
   const counts = new Map<string, number>();
-  let fence: FenceState | undefined;
-  for (const line of text.split(/\r?\n/)) {
-    const step = stepFence(fence, line);
-    fence = step.fence;
-    if (step.isFenceLine || fence !== undefined) continue;
+  for (const { text: line } of unfencedLines(text.split(/\r?\n/))) {
     const heading = /^#{1,6}\s+(.*?)\s*#*$/.exec(line);
     if (heading?.[1] === undefined) continue;
     const base = slugOf(heading[1]);
@@ -141,11 +156,7 @@ function referenceDefinitionsOf(
   lines: readonly string[],
 ): ReadonlyMap<string, string> {
   const definitions = new Map<string, string>();
-  let fence: FenceState | undefined;
-  for (const line of lines) {
-    const step = stepFence(fence, line);
-    fence = step.fence;
-    if (step.isFenceLine || fence !== undefined) continue;
+  for (const { text: line } of unfencedLines(lines)) {
     const match = referenceDefPattern.exec(line);
     const label = match?.[1];
     const target = match?.[2] ?? match?.[3];
@@ -169,7 +180,8 @@ function linkTargets(
     .map((match) => match[1] ?? match[2] ?? "")
     .filter(isLocalLinkTarget);
   const withoutInline = text
-    .replace(backtickPattern, "")
+    .replace(bracketCodeSpanPattern, "")
+    .replace(imageLinkPattern, "")
     .replace(inlineLinkPattern, "");
   const reference: string[] = [];
   for (const match of withoutInline.matchAll(referenceLinkPattern)) {
@@ -291,11 +303,7 @@ export function pointersInText(
   const ownedLines = skippedBlockLines(lines);
   const refDefs = referenceDefinitionsOf(lines);
   const pointers: DocPointer[] = [];
-  let fence: FenceState | undefined;
-  for (const [index, text] of lines.entries()) {
-    const step = stepFence(fence, text);
-    fence = step.fence;
-    if (step.isFenceLine || fence !== undefined) continue;
+  for (const { index, text } of unfencedLines(lines)) {
     pointers.push(
       ...linePointers({
         repoRoot,
@@ -310,7 +318,10 @@ export function pointersInText(
   return pointers;
 }
 
-function insideRoot(realRoot: string, candidate: string): string | undefined {
+export function insideRoot(
+  realRoot: string,
+  candidate: string,
+): string | undefined {
   if (!existsSync(candidate)) return undefined;
   const realTarget = realpathSync(candidate);
   const rel = relative(realRoot, realTarget);

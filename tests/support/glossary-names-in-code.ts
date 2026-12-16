@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { basename, extname, join } from "node:path";
-import { isRootFilePointer } from "./doc-pointer-rules.ts";
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, extname, join, resolve } from "node:path";
+import { insideRoot, isRootFilePointer } from "./doc-pointer-rules.ts";
 import {
   type DocPointerFailure,
   type RecordedDocPointerEntry,
@@ -209,14 +209,17 @@ function symbolExists(token: string, context: RowSearchContext): boolean {
   return token.split(".").every((part) => hasWholeToken(part, context));
 }
 
-function pathExists(repoRoot: string, token: string): boolean {
+function pathExists(realRoot: string, token: string): boolean {
   if (token.includes("*")) {
-    for (const match of new Bun.Glob(token).scanSync({ cwd: repoRoot })) {
+    for (const match of new Bun.Glob(token).scanSync({ cwd: realRoot })) {
       if (match !== "") return true;
     }
     return false;
   }
-  return existsSync(join(repoRoot, token.replace(/\/$/, "")));
+  return (
+    insideRoot(realRoot, resolve(realRoot, token.replace(/\/$/, ""))) !==
+    undefined
+  );
 }
 
 function checkToken(
@@ -265,11 +268,12 @@ export function evaluateNamesInCode(options: {
   readonly index: CodeSearchIndex;
   readonly recorded: readonly RecordedDocPointerEntry[];
 }): readonly string[] {
+  const realRoot = realpathSync(options.repoRoot);
   const findings: DocPointerFailure[] = [];
   for (const row of options.rows) {
     const context = rowSearchContextFor(row, options.index);
     for (const token of row.tokens) {
-      const finding = checkToken(options.repoRoot, row, token, context);
+      const finding = checkToken(realRoot, row, token, context);
       if (finding !== undefined) findings.push(finding);
     }
   }
