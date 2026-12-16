@@ -110,7 +110,8 @@ describe("glossary Names in code", () => {
       validRootTable,
       repoTrackedIndex,
     );
-    expect(validRows[0]?.paths).toEqual(["recorded-surface.json"]);
+    expect(validRows[0]?.paths).toEqual([]);
+    expect(validRows[0]?.rootFiles).toEqual(["recorded-surface.json"]);
     expect(
       evaluateNamesInCode({
         repoRoot: root,
@@ -141,6 +142,28 @@ describe("glossary Names in code", () => {
       'GLOSSARY-MAP.md:4 names path recorded-surfae.json under "Names in code"',
     );
     expect(problems[0]).toContain("Repair:");
+
+    const rootSymbolTable = [
+      "## Names in code",
+      "| Term | Folder or file | Symbols, routes and causes |",
+      "| --- | --- | --- |",
+      "| Package | `package.json` | `license` |",
+    ].join("\n");
+    const symbolProblems = evaluateNamesInCode({
+      repoRoot: root,
+      rows: namesInCodeRows(
+        "GLOSSARY-MAP.md",
+        rootSymbolTable,
+        repoTrackedIndex,
+      ),
+      index: repoIndex,
+      recorded: [],
+    });
+    expect(symbolProblems).toHaveLength(1);
+    expect(symbolProblems[0]).toContain(
+      'GLOSSARY-MAP.md:4 names symbol license under "Names in code"',
+    );
+    expect(symbolProblems[0]).toContain("Repair:");
   });
 
   test("class check: refuses missing paths, missing symbols, missing kebab names, kebab prefixes, and stale recorded entries while accepting globs, wildcards, and row folder names", () => {
@@ -177,6 +200,7 @@ describe("glossary Names in code", () => {
           line: 10,
           term: "Bad path",
           paths: ["src/missing-folder/rules.ts"],
+          rootFiles: [],
           tokens: ["src/missing-folder/rules.ts"],
         },
         expected:
@@ -188,6 +212,7 @@ describe("glossary Names in code", () => {
           line: 11,
           term: "Bad glob",
           paths: ["src/note-contract/no-such-*.ts"],
+          rootFiles: [],
           tokens: ["src/note-contract/no-such-*.ts"],
         },
         expected:
@@ -199,6 +224,7 @@ describe("glossary Names in code", () => {
           line: 12,
           term: "Bad symbol",
           paths: ["src/note-contract/"],
+          rootFiles: [],
           tokens: ["MissingSymbol"],
         },
         expected:
@@ -210,6 +236,7 @@ describe("glossary Names in code", () => {
           line: 13,
           term: "Bad kebab",
           paths: ["src/note-contract/"],
+          rootFiles: [],
           tokens: ["missing-kebab-kind"],
         },
         expected:
@@ -221,6 +248,7 @@ describe("glossary Names in code", () => {
           line: 14,
           term: "Kebab prefix",
           paths: ["src/note-contract/"],
+          rootFiles: [],
           tokens: ["created-miss"],
         },
         expected:

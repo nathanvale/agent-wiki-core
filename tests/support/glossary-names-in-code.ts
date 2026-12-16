@@ -24,6 +24,7 @@ type NamesInCodeRow = {
   readonly line: number;
   readonly term: string;
   readonly paths: readonly string[];
+  readonly rootFiles: readonly string[];
   readonly tokens: readonly string[];
 };
 
@@ -112,17 +113,19 @@ export function namesInCodeRows(
     const tokens = [...pathCellTokens, ...symbolCellTokens];
     if (tokens.length === 0) continue;
     const paths = [
-      ...pathCellTokens.filter(
-        (token) =>
-          pathToken.test(token) || isRootFilePointer(token, trackedIndex),
-      ),
+      ...pathCellTokens.filter((token) => pathToken.test(token)),
       ...symbolCellTokens.filter((token) => pathToken.test(token)),
     ];
+    const rootFiles = pathCellTokens.filter(
+      (token) =>
+        !pathToken.test(token) && isRootFilePointer(token, trackedIndex),
+    );
     rows.push({
       glossary,
       line: start + offset + 2,
       term,
       paths,
+      rootFiles,
       tokens,
     });
   }
@@ -235,7 +238,7 @@ function checkToken(
   context: RowSearchContext,
 ): DocPointerFailure | undefined {
   const { glossary, line } = row;
-  if (pathToken.test(token) || row.paths.includes(token)) {
+  if (pathToken.test(token) || row.rootFiles.includes(token)) {
     return pathExists(repoRoot, token)
       ? undefined
       : {
