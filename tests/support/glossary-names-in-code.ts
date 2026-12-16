@@ -1,6 +1,10 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
-import { insideRoot, isRootFilePointer } from "./doc-pointer-rules.ts";
+import {
+  type TrackedRepoIndex,
+  insideRoot,
+  isRootFilePointer,
+} from "./doc-pointer-rules.ts";
 import {
   type DocPointerFailure,
   type RecordedDocPointerEntry,
@@ -92,6 +96,7 @@ function backtickTokensIn(text: string): readonly string[] {
 export function namesInCodeRows(
   glossary: string,
   text: string,
+  trackedIndex: TrackedRepoIndex,
 ): readonly NamesInCodeRow[] {
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex((line) => namesInCodeHeading.test(line));
@@ -108,7 +113,8 @@ export function namesInCodeRows(
     if (tokens.length === 0) continue;
     const paths = [
       ...pathCellTokens.filter(
-        (token) => pathToken.test(token) || isRootFilePointer(token),
+        (token) =>
+          pathToken.test(token) || isRootFilePointer(token, trackedIndex),
       ),
       ...symbolCellTokens.filter((token) => pathToken.test(token)),
     ];

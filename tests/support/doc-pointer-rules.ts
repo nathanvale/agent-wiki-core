@@ -1,5 +1,12 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import {
   type DocPointerFailure,
   type RecordedDocPointerEntry,
@@ -16,13 +23,6 @@ const agentDocGlobs = [
 ] as const;
 
 const consumerWikiPrefixes = ["wiki/", "templates/"] as const;
-const nonRepoRootFiles = new Set([
-  "SKILL.md",
-  "archetypes.json",
-  "family-table.json",
-  "item-store-id.json",
-  "people-list.json",
-]);
 
 const imageLinkPattern = /!\[[^\]]*\](?:\([^)\n]*\)|\[[^\]]*\])/g;
 const bracketCodeSpanPattern = /`[^`\n]*[[\]][^`\n]*`/g;
@@ -74,8 +74,66 @@ export function listAgentDocs(repoRoot: string): readonly string[] {
   return [...found].sort();
 }
 
-export function isRootFilePointer(target: string): boolean {
-  return rootFileShape.test(target) && !nonRepoRootFiles.has(target);
+export type TrackedRepoIndex = {
+  readonly rootFiles: ReadonlySet<string>;
+  readonly nestedBaseNames: ReadonlySet<string>;
+};
+
+export function createTrackedRepoIndex(
+  tracked: readonly string[],
+): TrackedRepoIndex {
+  const rootFiles = new Set<string>();
+  const nestedBaseNames = new Set<string>();
+  for (const file of tracked) {
+    if (file.includes("/")) {
+      nestedBaseNames.add(basename(file));
+    } else {
+      rootFiles.add(file);
+    }
+  }
+  return { rootFiles, nestedBaseNames };
+}
+
+function editDistance(first: string, second: string): number {
+  let previous = Array.from({ length: second.length + 1 }, (_, i) => i);
+  for (let row = 1; row <= first.length; row += 1) {
+    const current: number[] = [row];
+    for (let col = 1; col <= second.length; col += 1) {
+      const cost = first[row - 1] === second[col - 1] ? 0 : 1;
+      current[col] = Math.min(
+        (previous[col] ?? 0) + 1,
+        (current[col - 1] ?? 0) + 1,
+        (previous[col - 1] ?? 0) + cost,
+      );
+    }
+    previous = current;
+  }
+  return previous[second.length] ?? 0;
+}
+
+function isNearName(
+  target: string,
+  candidates: ReadonlySet<string>,
+  maxDistance: number,
+): boolean {
+  const lower = target.toLowerCase();
+  for (const candidate of candidates) {
+    if (Math.abs(candidate.length - lower.length) > maxDistance) continue;
+    if (editDistance(lower, candidate.toLowerCase()) <= maxDistance) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isRootFilePointer(
+  target: string,
+  trackedIndex: TrackedRepoIndex,
+): boolean {
+  if (!rootFileShape.test(target)) return false;
+  if (trackedIndex.rootFiles.has(target)) return true;
+  if (trackedIndex.nestedBaseNames.has(target)) return false;
+  return isNearName(target, trackedIndex.rootFiles, 2);
 }
 
 function slugOf(heading: string): string {
@@ -211,7 +269,11 @@ function looksLikeRepositoryPath(target: string): boolean {
   return pathOnly.split("/").filter(Boolean).length >= 3;
 }
 
-function isRepositoryPath(repoRoot: string, target: string): boolean {
+function isRepositoryPath(
+  repoRoot: string,
+  target: string,
+  trackedIndex: TrackedRepoIndex,
+): boolean {
   if (isConsumerWikiPath(target)) return false;
   if (
     target.startsWith("@") ||
@@ -220,7 +282,9 @@ function isRepositoryPath(repoRoot: string, target: string): boolean {
   ) {
     return false;
   }
-  if (rootAnchorShape.test(target) || isRootFilePointer(target)) return true;
+  if (rootAnchorShape.test(target) || isRootFilePointer(target, trackedIndex)) {
+    return true;
+  }
   if (!pathShape.test(target)) return false;
   const firstSegment = target.split("/")[0] ?? "";
   if (firstSegment === "." || firstSegment === "..") return false;
@@ -229,10 +293,14 @@ function isRepositoryPath(repoRoot: string, target: string): boolean {
   );
 }
 
-function pathTargets(repoRoot: string, text: string): readonly string[] {
+function pathTargets(
+  repoRoot: string,
+  text: string,
+  trackedIndex: TrackedRepoIndex,
+): readonly string[] {
   return [...text.replace(inlineLinkPattern, "").matchAll(backtickPattern)]
     .map((match) => match[1] ?? "")
-    .filter((target) => isRepositoryPath(repoRoot, target));
+    .filter((target) => isRepositoryPath(repoRoot, target, trackedIndex));
 }
 
 function isSkippedBlockName(name: string): boolean {
@@ -273,6 +341,7 @@ function linePointers(options: {
   readonly text: string;
   readonly inOwnedBlock: boolean;
   readonly refDefs: ReadonlyMap<string, string>;
+  readonly trackedIndex: TrackedRepoIndex;
 }): readonly DocPointer[] {
   const links: DocPointer[] = linkTargets(options.text, options.refDefs).map(
     (target) => ({
@@ -283,14 +352,16 @@ function linePointers(options: {
     }),
   );
   if (options.inOwnedBlock) return links;
-  const paths: DocPointer[] = pathTargets(options.repoRoot, options.text).map(
-    (target) => ({
-      file: options.file,
-      line: options.line,
-      kind: "path",
-      target,
-    }),
-  );
+  const paths: DocPointer[] = pathTargets(
+    options.repoRoot,
+    options.text,
+    options.trackedIndex,
+  ).map((target) => ({
+    file: options.file,
+    line: options.line,
+    kind: "path",
+    target,
+  }));
   return [...links, ...paths];
 }
 
@@ -298,6 +369,7 @@ export function pointersInText(
   repoRoot: string,
   file: string,
   content: string,
+  trackedIndex: TrackedRepoIndex,
 ): readonly DocPointer[] {
   const lines = content.split(/\r?\n/);
   const ownedLines = skippedBlockLines(lines);
@@ -312,6 +384,7 @@ export function pointersInText(
         text,
         inOwnedBlock: ownedLines.has(index),
         refDefs,
+        trackedIndex,
       }),
     );
   }

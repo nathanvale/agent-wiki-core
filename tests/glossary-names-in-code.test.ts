@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { glossaryFilesFor, mapFile } from "../scripts/glossary-map.ts";
 import { readOptionalUtf8, trackedFiles } from "../scripts/glossary.ts";
+import { createTrackedRepoIndex } from "./support/doc-pointer-rules.ts";
 import {
   type CodeSearchIndex,
   createCodeSearchIndex,
@@ -15,6 +16,7 @@ import { root } from "./support/wiki.ts";
 
 describe("glossary Names in code", () => {
   const repoTracked = trackedFiles(root);
+  const repoTrackedIndex = createTrackedRepoIndex(repoTracked);
   const repoIndex = createCodeSearchIndex(root, repoTracked);
 
   test("every path and symbol a Names in code table names exists in code, apart from active recorded misses", () => {
@@ -23,7 +25,7 @@ describe("glossary Names in code", () => {
       ...glossaryFilesFor((path) => readOptionalUtf8(join(root, path))),
     ];
     const rows = glossaries.flatMap((path) =>
-      namesInCodeRows(path, readRepoText(root, path)),
+      namesInCodeRows(path, readRepoText(root, path), repoTrackedIndex),
     );
     const tokenCount = rows.reduce((sum, row) => sum + row.tokens.length, 0);
     const recorded = readRecordedDocPointers(root, "names-in-code");
@@ -42,6 +44,7 @@ describe("glossary Names in code", () => {
     const noteContractRows = namesInCodeRows(
       mapFile,
       readRepoText(root, mapFile),
+      repoTrackedIndex,
     ).filter((row) => row.term === "Note contract");
     expect(noteContractRows).toHaveLength(1);
     expect(noteContractRows[0]?.tokens).toContain("BaseFieldFinding");
@@ -64,7 +67,7 @@ describe("glossary Names in code", () => {
     ].join("\n");
     const problems = evaluateNamesInCode({
       repoRoot: root,
-      rows: namesInCodeRows("GLOSSARY-MAP.md", seededTable),
+      rows: namesInCodeRows("GLOSSARY-MAP.md", seededTable, repoTrackedIndex),
       index: repoIndex,
       recorded: [],
     });
@@ -84,7 +87,11 @@ describe("glossary Names in code", () => {
     expect(
       evaluateNamesInCode({
         repoRoot: root,
-        rows: namesInCodeRows("GLOSSARY-MAP.md", testRowTable),
+        rows: namesInCodeRows(
+          "GLOSSARY-MAP.md",
+          testRowTable,
+          repoTrackedIndex,
+        ),
         index: repoIndex,
         recorded: [],
       }),
@@ -98,7 +105,11 @@ describe("glossary Names in code", () => {
       "| --- | --- | --- |",
       "| Public surface | `recorded-surface.json` |  |",
     ].join("\n");
-    const validRows = namesInCodeRows("GLOSSARY-MAP.md", validRootTable);
+    const validRows = namesInCodeRows(
+      "GLOSSARY-MAP.md",
+      validRootTable,
+      repoTrackedIndex,
+    );
     expect(validRows[0]?.paths).toEqual(["recorded-surface.json"]);
     expect(
       evaluateNamesInCode({
@@ -113,17 +124,21 @@ describe("glossary Names in code", () => {
       "## Names in code",
       "| Term | Folder or file | Symbols, routes and causes |",
       "| --- | --- | --- |",
-      "| Public surface | `missing-surface.json` |  |",
+      "| Public surface | `recorded-surfae.json` |  |",
     ].join("\n");
     const problems = evaluateNamesInCode({
       repoRoot: root,
-      rows: namesInCodeRows("GLOSSARY-MAP.md", missingRootTable),
+      rows: namesInCodeRows(
+        "GLOSSARY-MAP.md",
+        missingRootTable,
+        repoTrackedIndex,
+      ),
       index: repoIndex,
       recorded: [],
     });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(
-      'GLOSSARY-MAP.md:4 names path missing-surface.json under "Names in code"',
+      'GLOSSARY-MAP.md:4 names path recorded-surfae.json under "Names in code"',
     );
     expect(problems[0]).toContain("Repair:");
   });
@@ -145,7 +160,11 @@ describe("glossary Names in code", () => {
     expect(
       evaluateNamesInCode({
         repoRoot: root,
-        rows: namesInCodeRows("docs/sample/GLOSSARY.md", validTable),
+        rows: namesInCodeRows(
+          "docs/sample/GLOSSARY.md",
+          validTable,
+          repoTrackedIndex,
+        ),
         index: sampleIndex,
         recorded: [],
       }),
