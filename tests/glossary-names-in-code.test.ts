@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { glossaryFilesFor, mapFile } from "../scripts/glossary-map.ts";
 import { readOptionalUtf8, trackedFiles } from "../scripts/glossary.ts";
@@ -12,6 +13,7 @@ import {
   tokensInText,
 } from "./support/glossary-names-in-code.ts";
 import { readRecordedDocPointers } from "./support/recorded-doc-pointers.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { root } from "./support/wiki.ts";
 
 describe("glossary Names in code", () => {
@@ -286,5 +288,41 @@ describe("glossary Names in code", () => {
       "docs/sample/GLOSSARY.md:20 recorded miss SampleValue no longer matches in names-in-code (removed, repaired or moved).",
     );
     expect(staleProblems[0]).toContain("Repair: update or delete");
+  });
+
+  test("refuses literal row paths that escape the repository root even when the target exists outside", () => {
+    const outer = testFolder("wcore-481b-escape-");
+    try {
+      const repoDir = join(outer, "repo");
+      mkdirSync(join(repoDir, "src"), { recursive: true });
+      writeFileSync(join(outer, "escape.ts"), "export const escaped = 1;\n");
+      const emptyIndex: CodeSearchIndex = {
+        baseTokens: new Set(),
+        tracked: [],
+        readFileTokens: () => new Set(),
+      };
+      const problems = evaluateNamesInCode({
+        repoRoot: repoDir,
+        rows: [
+          {
+            glossary: "GLOSSARY-MAP.md",
+            line: 10,
+            term: "Escape",
+            paths: ["src/../../escape.ts"],
+            rootFiles: [],
+            tokens: ["src/../../escape.ts"],
+          },
+        ],
+        index: emptyIndex,
+        recorded: [],
+      });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain(
+        'GLOSSARY-MAP.md:10 names path src/../../escape.ts under "Names in code", and it does not exist.',
+      );
+      expect(problems[0]).toContain("Repair:");
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
   });
 });

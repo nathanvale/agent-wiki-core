@@ -287,14 +287,7 @@ function isRepositoryPath(
   target: string,
   trackedIndex: TrackedRepoIndex,
 ): boolean {
-  if (isConsumerWikiPath(target)) return false;
-  if (
-    target.startsWith("@") ||
-    target.startsWith("./") ||
-    target.startsWith("../")
-  ) {
-    return false;
-  }
+  if (isConsumerWikiPath(target) || target.startsWith("@")) return false;
   if (rootAnchorShape.test(target) || isRootFilePointer(target, trackedIndex)) {
     return true;
   }

@@ -26,6 +26,12 @@ function withTempRepo<T>(run: (dir: string) => T): T {
 
 describe("agent doc pointers", () => {
   const repoTrackedIndex = createTrackedRepoIndex(trackedFiles(root));
+  const evalDoc = (file: string, text: string) =>
+    evaluatePointers({
+      repoRoot: root,
+      pointers: pointersInText(root, file, text, repoTrackedIndex),
+      recorded: [],
+    });
 
   test("every relative link, anchor and backticked path in agent-facing docs resolves, apart from active recorded misses", () => {
     const files = listAgentDocs(root);
@@ -92,18 +98,7 @@ describe("agent doc pointers", () => {
       "```",
       "Consumer paths `wiki/people/ada.md` and `templates/person.md` stay consumer-owned.",
     ].join("\n");
-    expect(
-      evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(
-          root,
-          "AGENTS.md",
-          skippedDoc,
-          repoTrackedIndex,
-        ),
-        recorded: [],
-      }),
-    ).toEqual([]);
+    expect(evalDoc("AGENTS.md", skippedDoc)).toEqual([]);
 
     const badDocs = [
       {
@@ -167,16 +162,7 @@ describe("agent doc pointers", () => {
       },
     ];
     for (const badDoc of badDocs) {
-      const problems = evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(
-          root,
-          badDoc.file,
-          badDoc.text,
-          repoTrackedIndex,
-        ),
-        recorded: [],
-      });
+      const problems = evalDoc(badDoc.file, badDoc.text);
       expect(problems).toHaveLength(1);
       expect(problems[0]).toContain(badDoc.expected);
       expect(problems[0]).toContain("Repair:");
@@ -204,33 +190,25 @@ describe("agent doc pointers", () => {
 
   test("refuses misspelt first-folder backticked paths while allowing non-repository slash text, scoped packages and consumer wiki paths", () => {
     const allowed =
-      "Use `and/or`, `@scope/name`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, `nathanvale/agent-wiki-core#481`, `github.com/x/y`, `a/b/c`, `0.5/1.0/2.0`, `agent-cli-kernel/addons/`, and `./notes`.";
-    expect(
-      evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(root, "AGENTS.md", allowed, repoTrackedIndex),
-        recorded: [],
-      }),
-    ).toEqual([]);
+      "Use `and/or`, `@scope/name`, `@src/rules.ts`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, `nathanvale/agent-wiki-core#481`, `github.com/x/y`, `a/b/c`, `0.5/1.0/2.0`, `agent-cli-kernel/addons/`, `./missing.ts`, `../missing.ts`, and `srrc/note`.";
+    expect(evalDoc("AGENTS.md", allowed)).toEqual([]);
 
     const misspelt =
-      "Read `srrc/note/rules.ts`, `tets/support/x.ts`, and `srrc/note/`.";
-    const problems = evaluatePointers({
-      repoRoot: root,
-      pointers: pointersInText(root, "AGENTS.md", misspelt, repoTrackedIndex),
-      recorded: [],
-    });
-    expect(problems).toHaveLength(3);
-    expect(problems[0]).toContain(
-      "AGENTS.md:1 srrc/note/rules.ts does not exist.",
-    );
-    expect(problems[0]).toContain("Repair:");
+      "Read `srrc/rules.ts`, `tets/support/x.ts`, `srrc/note/`, `srrc/notes#x`, and `srrc/note/rules`.";
+    const problems = evalDoc("AGENTS.md", misspelt);
+    expect(problems).toHaveLength(5);
+    expect(problems[0]).toContain("AGENTS.md:1 srrc/rules.ts does not exist.");
     expect(problems[1]).toContain(
       "AGENTS.md:1 tets/support/x.ts does not exist.",
     );
-    expect(problems[1]).toContain("Repair:");
     expect(problems[2]).toContain("AGENTS.md:1 srrc/note/ does not exist.");
-    expect(problems[2]).toContain("Repair:");
+    expect(problems[3]).toContain("AGENTS.md:1 srrc/notes#x does not exist.");
+    expect(problems[4]).toContain(
+      "AGENTS.md:1 srrc/note/rules does not exist.",
+    );
+    for (const problem of problems) {
+      expect(problem).toContain("Repair:");
+    }
   });
 
   test("checks backticked root files without anchors while allowing consumer wiki and other non-root filenames", () => {
@@ -256,11 +234,7 @@ describe("agent doc pointers", () => {
     ).toEqual([]);
 
     const missing = "Read `GLOSARY-MAP.md` and `recorded-surfae.json`.";
-    const problems = evaluatePointers({
-      repoRoot: root,
-      pointers: pointersInText(root, "AGENTS.md", missing, repoTrackedIndex),
-      recorded: [],
-    });
+    const problems = evalDoc("AGENTS.md", missing);
     expect(problems).toHaveLength(2);
     expect(problems[0]).toContain("AGENTS.md:1 GLOSARY-MAP.md does not exist.");
     expect(problems[0]).toContain("Repair:");
@@ -371,29 +345,27 @@ describe("agent doc pointers", () => {
     ).toEqual([]);
 
     const bad = [
-      'Broken [titled](NOPE-TITLED.md "Missing") and [ref][broken-ref].',
+      'Broken [titled](NOPE-TITLED.md "Missing"), [ref][broken-ref], and [case][My  Map].',
+      "Code span `[code-ref]` and first-wins [dup][first-wins] stay valid.",
       "",
       "[broken-ref]: NOPE-REF.md",
+      "[my map]: NOPE-CASE.md",
+      "[code-ref]: NOPE-CODE-SPAN.md",
+      "[first-wins]: GLOSSARY-MAP.md",
+      "[first-wins]: NOPE-SECOND.md",
+      '[unused]: GLOSSARY-MAP.md "[broken](NOPE-IN-TITLE.md)"',
     ].join("\n");
-    const problems = evaluatePointers({
-      repoRoot: root,
-      pointers: pointersInText(root, "AGENTS.md", bad, repoTrackedIndex),
-      recorded: [],
-    });
-    expect(problems).toHaveLength(2);
+    const problems = evalDoc("AGENTS.md", bad);
+    expect(problems).toHaveLength(3);
     expect(problems[0]).toContain("AGENTS.md:1 NOPE-TITLED.md does not exist.");
-    expect(problems[0]).toContain("Repair:");
     expect(problems[1]).toContain("AGENTS.md:1 NOPE-REF.md does not exist.");
-    expect(problems[1]).toContain("Repair:");
+    expect(problems[2]).toContain("AGENTS.md:1 NOPE-CASE.md does not exist.");
+    for (const problem of problems) {
+      expect(problem).toContain("Repair:");
+    }
 
     const footnote = ["A claim[^note].", "", "[^note]: Ibid."].join("\n");
-    expect(
-      evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(root, "AGENTS.md", footnote, repoTrackedIndex),
-        recorded: [],
-      }),
-    ).toEqual([]);
+    expect(evalDoc("AGENTS.md", footnote)).toEqual([]);
   });
 
   test("tracks fence character and length across generated openers of length 3 to 6", () => {
@@ -413,9 +385,10 @@ describe("agent doc pointers", () => {
         const doc = [
           `${opener}md`,
           ...innerLines,
+          `${opener}js`,
           `${otherChar.repeat(length)}`,
           "[still-inside](NOPE-STILL-INSIDE.md)",
-          opener,
+          char.repeat(length + 1),
           "[after-fence](GLOSSARY-MAP.md)",
         ].join("\n");
         const pointers = pointersInText(
@@ -432,6 +405,12 @@ describe("agent doc pointers", () => {
         ).toEqual([]);
       }
     }
+    const inlineTicks = ["```inline```", "[after](NOPE-INLINE.md)"].join("\n");
+    const inlineProblems = evalDoc("AGENTS.md", inlineTicks);
+    expect(inlineProblems).toHaveLength(1);
+    expect(inlineProblems[0]).toContain(
+      "AGENTS.md:2 NOPE-INLINE.md does not exist.",
+    );
   });
 
   test("duplicate headings produce -1 and -2 anchors and refuse missing suffix", () => {
@@ -504,21 +483,14 @@ describe("agent doc pointers", () => {
       }),
     ).toEqual([]);
 
-    const badPointers = pointersInText(
-      root,
+    const badProblems = evalDoc(
       "docs/agents/domain.md",
       "Read [missing](/NOPE-ROOT.md).",
-      repoTrackedIndex,
     );
-    const problems = evaluatePointers({
-      repoRoot: root,
-      pointers: badPointers,
-      recorded: [],
-    });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(
+    expect(badProblems).toHaveLength(1);
+    expect(badProblems[0]).toContain(
       "docs/agents/domain.md:1 /NOPE-ROOT.md does not exist.",
     );
-    expect(problems[0]).toContain("Repair:");
+    expect(badProblems[0]).toContain("Repair:");
   });
 });
