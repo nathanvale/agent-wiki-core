@@ -73,11 +73,20 @@ The lint rule files in config/ are the template's. Change a lint rule in the tem
 
 ## Agent skills
 
-- Issue, spec, ticket or label work on GitHub: read `docs/agents/issue-tracker.md`.
-- Problem found outside your task (defect, weak test, stale doc, missing gate), here or upstream in the kernel or template: read `docs/agents/support-tracker.md`.
-- Wayfinder map, frontier or claim: read `docs/agents/issue-tracker.md#wayfinding-operations`.
-- Triage role named by a skill: read `docs/agents/triage-labels.md`.
-- Exploring an area before changing it (its glossaries and decision records): read `docs/agents/domain.md`.
+### Issue tracker
+
+Issues, specs, tickets and labels live in GitHub Issues on this repository. See `docs/agents/issue-tracker.md`.
+
+- Wayfinder map, frontier or claim: see `docs/agents/issue-tracker.md#wayfinding-operations`.
+- Problem found outside your task (defect, weak test, stale doc, missing gate), here or upstream in the kernel or template: see `docs/agents/support-tracker.md`.
+
+### Triage labels
+
+Each of the five triage roles uses its own name as its label. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context: `GLOSSARY-MAP.md` names the glossary that owns each word, starting with `GLOSSARY.md`, and `docs/adr/` holds the decision records. Read them before exploring an area. See `docs/agents/domain.md`.
 
 <!-- BEGIN:agent-repo-template-upgrade-routes -->
 
