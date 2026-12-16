@@ -10,15 +10,29 @@
     {
       "file": "docs/contacts/GLOSSARY.md",
       "line": 63,
-      "targets": ["src/contacts/adapters/", "ContactAdapter"],
+      "targets": ["src/contacts/adapters/"],
       "scopes": ["names-in-code", "agent-doc-pointers"],
       "reason": "Contact adapters are not built yet; owner decision to keep or rewrite the glossary row."
     },
     {
       "file": "docs/contacts/GLOSSARY.md",
+      "line": 63,
+      "targets": ["ContactAdapter"],
+      "scopes": ["names-in-code"],
+      "reason": "Contact adapters are not built yet; owner decision to keep or rewrite the glossary row."
+    },
+    {
+      "file": "docs/contacts/GLOSSARY.md",
       "line": 64,
-      "targets": ["src/contacts/", "Resolution"],
+      "targets": ["src/contacts/"],
       "scopes": ["names-in-code", "agent-doc-pointers"],
+      "reason": "Contacts resolution is not built yet; owner decision to keep or rewrite the glossary row."
+    },
+    {
+      "file": "docs/contacts/GLOSSARY.md",
+      "line": 64,
+      "targets": ["Resolution"],
+      "scopes": ["names-in-code"],
       "reason": "Contacts resolution is not built yet; owner decision to keep or rewrite the glossary row."
     },
     {
