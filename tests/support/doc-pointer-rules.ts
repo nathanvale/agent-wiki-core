@@ -224,6 +224,7 @@ function referenceDefinitionsOf(
     const target = match?.[2] ?? match?.[3];
     if (label === undefined || target === undefined) continue;
     const normalized = normalizeRefLabel(label);
+    if (normalized.startsWith("^")) continue;
     if (!definitions.has(normalized)) definitions.set(normalized, target);
   }
   return definitions;

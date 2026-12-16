@@ -385,6 +385,15 @@ describe("agent doc pointers", () => {
     expect(problems[0]).toContain("Repair:");
     expect(problems[1]).toContain("AGENTS.md:1 NOPE-REF.md does not exist.");
     expect(problems[1]).toContain("Repair:");
+
+    const footnote = ["A claim[^note].", "", "[^note]: Ibid."].join("\n");
+    expect(
+      evaluatePointers({
+        repoRoot: root,
+        pointers: pointersInText(root, "AGENTS.md", footnote, repoTrackedIndex),
+        recorded: [],
+      }),
+    ).toEqual([]);
   });
 
   test("tracks fence character and length across generated openers of length 3 to 6", () => {
