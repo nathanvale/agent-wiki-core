@@ -202,9 +202,9 @@ describe("agent doc pointers", () => {
     expect(staleProblems[0]).toContain("Repair: update or delete");
   });
 
-  test("refuses misspelt first-folder backticked paths while allowing prose, scoped packages and consumer wiki paths", () => {
+  test("refuses misspelt first-folder backticked paths while allowing non-repository slash text, scoped packages and consumer wiki paths", () => {
     const allowed =
-      "Use `and/or`, `@scope/name`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, and `./notes`.";
+      "Use `and/or`, `@scope/name`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, `nathanvale/agent-wiki-core#481`, `github.com/x/y`, `a/b/c`, `0.5/1.0/2.0`, `agent-cli-kernel/addons/`, and `./notes`.";
     expect(
       evaluatePointers({
         repoRoot: root,
@@ -213,19 +213,24 @@ describe("agent doc pointers", () => {
       }),
     ).toEqual([]);
 
-    const misspelt = "Read `srrc/note/rules.ts` and `srrc/note/`.";
+    const misspelt =
+      "Read `srrc/note/rules.ts`, `tets/support/x.ts`, and `srrc/note/`.";
     const problems = evaluatePointers({
       repoRoot: root,
       pointers: pointersInText(root, "AGENTS.md", misspelt, repoTrackedIndex),
       recorded: [],
     });
-    expect(problems).toHaveLength(2);
+    expect(problems).toHaveLength(3);
     expect(problems[0]).toContain(
       "AGENTS.md:1 srrc/note/rules.ts does not exist.",
     );
     expect(problems[0]).toContain("Repair:");
-    expect(problems[1]).toContain("AGENTS.md:1 srrc/note/ does not exist.");
+    expect(problems[1]).toContain(
+      "AGENTS.md:1 tets/support/x.ts does not exist.",
+    );
     expect(problems[1]).toContain("Repair:");
+    expect(problems[2]).toContain("AGENTS.md:1 srrc/note/ does not exist.");
+    expect(problems[2]).toContain("Repair:");
   });
 
   test("checks backticked root files without anchors while allowing consumer wiki and other non-root filenames", () => {

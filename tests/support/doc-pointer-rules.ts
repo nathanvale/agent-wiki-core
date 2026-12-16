@@ -77,6 +77,7 @@ export function listAgentDocs(repoRoot: string): readonly string[] {
 export type TrackedRepoIndex = {
   readonly rootFiles: ReadonlySet<string>;
   readonly nestedBaseNames: ReadonlySet<string>;
+  readonly topLevelFolders: ReadonlySet<string>;
 };
 
 export function createTrackedRepoIndex(
@@ -84,14 +85,17 @@ export function createTrackedRepoIndex(
 ): TrackedRepoIndex {
   const rootFiles = new Set<string>();
   const nestedBaseNames = new Set<string>();
+  const topLevelFolders = new Set<string>();
   for (const file of tracked) {
-    if (file.includes("/")) {
-      nestedBaseNames.add(basename(file));
-    } else {
+    const slashIndex = file.indexOf("/");
+    if (slashIndex === -1) {
       rootFiles.add(file);
+    } else {
+      topLevelFolders.add(file.slice(0, slashIndex));
+      nestedBaseNames.add(basename(file));
     }
   }
-  return { rootFiles, nestedBaseNames };
+  return { rootFiles, nestedBaseNames, topLevelFolders };
 }
 
 function editDistance(first: string, second: string): number {
@@ -269,6 +273,14 @@ function looksLikeRepositoryPath(target: string): boolean {
   return pathOnly.split("/").filter(Boolean).length >= 3;
 }
 
+function isMisspeltTopLevelFolder(
+  firstSegment: string,
+  topLevelFolders: ReadonlySet<string>,
+): boolean {
+  if (topLevelFolders.has(firstSegment)) return false;
+  return isNearName(firstSegment, topLevelFolders, 2);
+}
+
 function isRepositoryPath(
   repoRoot: string,
   target: string,
@@ -288,8 +300,10 @@ function isRepositoryPath(
   if (!pathShape.test(target)) return false;
   const firstSegment = target.split("/")[0] ?? "";
   if (firstSegment === "." || firstSegment === "..") return false;
+  if (existsSync(join(repoRoot, firstSegment))) return true;
   return (
-    existsSync(join(repoRoot, firstSegment)) || looksLikeRepositoryPath(target)
+    isMisspeltTopLevelFolder(firstSegment, trackedIndex.topLevelFolders) &&
+    looksLikeRepositoryPath(target)
   );
 }
 
