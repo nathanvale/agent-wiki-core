@@ -1,263 +1,50 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { trackedFiles } from "../scripts/glossary.ts";
 import {
-  type DocPointerFailure,
-  type RecordedDocPointerEntry,
+  createTrackedRepoIndex,
+  evaluatePointers,
+  listAgentDocs,
+  pointersInText,
+} from "./support/doc-pointer-rules.ts";
+import {
   readRecordedDocPointers,
-  reconcileRecordedDocPointers,
+  recordedDocPointersFile,
 } from "./support/recorded-doc-pointers.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { root } from "./support/wiki.ts";
 
-const agentDocGlobs = [
-  "AGENTS.md",
-  "CODING_STANDARDS.md",
-  "GLOSSARY.md",
-  "GLOSSARY-MAP.md",
-  "docs/**/*.md",
-  ".agents/skills/maintain-agent-wiki-core/**/*.md",
-] as const;
-
-const consumerWikiPrefixes = ["wiki/", "templates/"] as const;
-const linkPattern = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
-const backtickPattern = /`([^`\n]+)`/g;
-const pathShape = /^[\w.@-]+(?:\/[\w.@-]+)+\/?(?:#[\w-]+)?$/;
-const rootAnchorShape = /^[\w.-]+\.md#[\w-]+$/;
-const beginBlockPattern = /^<!--\s*BEGIN:([^\s>]+)\s*-->$/;
-const endBlockPattern = /^<!--\s*END:([^\s>]+)\s*-->$/;
-
-type DocPointer = {
-  readonly file: string;
-  readonly line: number;
-  readonly kind: "link" | "path";
-  readonly target: string;
-};
-
-function listAgentDocs(repoRoot: string): readonly string[] {
-  const found = new Set<string>();
-  for (const pattern of agentDocGlobs) {
-    for (const match of new Bun.Glob(pattern).scanSync({ cwd: repoRoot })) {
-      found.add(match);
-    }
+function withTempRepo<T>(run: (dir: string) => T): T {
+  const dir = testFolder("wcore-481b-");
+  try {
+    return run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return [...found].sort();
-}
-
-function slugOf(heading: string): string {
-  return heading
-    .trim()
-    .toLowerCase()
-    .replace(/`/g, "")
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
-}
-
-function isFenceLine(line: string): boolean {
-  return line.startsWith("```") || line.startsWith("~~~");
-}
-
-function headingSlugsOf(text: string): ReadonlySet<string> {
-  const slugs = new Set<string>();
-  let fenced = false;
-  for (const line of text.split(/\r?\n/)) {
-    if (isFenceLine(line)) fenced = !fenced;
-    const heading = /^#{1,6}\s+(.*?)\s*#*$/.exec(line);
-    if (!fenced && heading?.[1] !== undefined) slugs.add(slugOf(heading[1]));
-  }
-  return slugs;
-}
-
-function linkTargets(text: string): readonly string[] {
-  return [...text.matchAll(linkPattern)]
-    .map((match) => match[1] ?? "")
-    .filter((target) => !/^(?:[a-z]+:|\/\/|#\^)/i.test(target));
-}
-
-function isConsumerWikiPath(target: string): boolean {
-  return consumerWikiPrefixes.some((prefix) => target.startsWith(prefix));
-}
-
-function isRepositoryPath(repoRoot: string, target: string): boolean {
-  if (isConsumerWikiPath(target)) return false;
-  if (rootAnchorShape.test(target)) return true;
-  const firstSegment = target.split("/")[0] ?? "";
-  return (
-    pathShape.test(target) &&
-    firstSegment !== "." &&
-    firstSegment !== ".." &&
-    existsSync(join(repoRoot, firstSegment))
-  );
-}
-
-function pathTargets(repoRoot: string, text: string): readonly string[] {
-  return [...text.replace(linkPattern, "").matchAll(backtickPattern)]
-    .map((match) => match[1] ?? "")
-    .filter((target) => isRepositoryPath(repoRoot, target));
-}
-
-function isSkippedBlockName(name: string): boolean {
-  return (
-    name.startsWith("agent-repo-template-") || name === "turborepo-agent-rules"
-  );
-}
-
-function skippedBlockLines(lines: readonly string[]): ReadonlySet<number> {
-  const skipped = new Set<number>();
-  let index = 0;
-  while (index < lines.length) {
-    const match = beginBlockPattern.exec((lines[index] ?? "").trim());
-    const name = match?.[1];
-    if (name !== undefined && isSkippedBlockName(name)) {
-      const endIndex = lines.findIndex((line, candidate) => {
-        if (candidate <= index) return false;
-        const close = endBlockPattern.exec(line.trim());
-        return close?.[1] === name;
-      });
-      if (endIndex !== -1) {
-        for (let lineIndex = index; lineIndex <= endIndex; lineIndex += 1) {
-          skipped.add(lineIndex);
-        }
-        index = endIndex + 1;
-        continue;
-      }
-    }
-    index += 1;
-  }
-  return skipped;
-}
-
-function linePointers(options: {
-  readonly repoRoot: string;
-  readonly file: string;
-  readonly line: number;
-  readonly text: string;
-  readonly inOwnedBlock: boolean;
-}): readonly DocPointer[] {
-  const links: DocPointer[] = linkTargets(options.text).map((target) => ({
-    file: options.file,
-    line: options.line,
-    kind: "link",
-    target,
-  }));
-  if (options.inOwnedBlock) return links;
-  const paths: DocPointer[] = pathTargets(options.repoRoot, options.text).map(
-    (target) => ({
-      file: options.file,
-      line: options.line,
-      kind: "path",
-      target,
-    }),
-  );
-  return [...links, ...paths];
-}
-
-function pointersInText(
-  repoRoot: string,
-  file: string,
-  content: string,
-): readonly DocPointer[] {
-  const lines = content.split(/\r?\n/);
-  const ownedLines = skippedBlockLines(lines);
-  const pointers: DocPointer[] = [];
-  let fenced = false;
-  for (const [index, text] of lines.entries()) {
-    if (isFenceLine(text)) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced) continue;
-    pointers.push(
-      ...linePointers({
-        repoRoot,
-        file,
-        line: index + 1,
-        text,
-        inOwnedBlock: ownedLines.has(index),
-      }),
-    );
-  }
-  return pointers;
-}
-
-function insideRoot(realRoot: string, candidate: string): string | undefined {
-  if (!existsSync(candidate)) return undefined;
-  const realTarget = realpathSync(candidate);
-  const rel = relative(realRoot, realTarget);
-  if (rel.startsWith("..") || isAbsolute(rel)) return undefined;
-  return realTarget;
-}
-
-function problemWith(
-  realRoot: string,
-  pointer: DocPointer,
-  slugCache: Map<string, ReadonlySet<string>>,
-): DocPointerFailure | undefined {
-  const [pathPart = "", anchor] = pointer.target.split("#");
-  const from = dirname(join(realRoot, pointer.file));
-  const candidates =
-    pointer.kind === "link"
-      ? [
-          pathPart === ""
-            ? resolve(realRoot, pointer.file)
-            : resolve(from, pathPart),
-        ]
-      : [resolve(realRoot, pathPart), resolve(from, pathPart)];
-  const target = candidates
-    .map((candidate) => insideRoot(realRoot, candidate))
-    .find((resolved) => resolved !== undefined);
-  if (target === undefined) {
-    return {
-      file: pointer.file,
-      line: pointer.line,
-      target: pointer.target,
-      message: `${pointer.file}:${String(pointer.line)} ${pointer.target} does not exist. Repair: fix the path or remove the pointer.`,
-    };
-  }
-  if (anchor !== undefined && target.endsWith(".md")) {
-    const rel = relative(realRoot, target);
-    let slugs = slugCache.get(rel);
-    if (slugs === undefined) {
-      slugs = headingSlugsOf(readFileSync(target, "utf8"));
-      slugCache.set(rel, slugs);
-    }
-    if (!slugs.has(anchor)) {
-      return {
-        file: pointer.file,
-        line: pointer.line,
-        target: pointer.target,
-        message: `${pointer.file}:${String(pointer.line)} ${pointer.target} has no heading anchor #${anchor}. Repair: use a heading that exists in ${rel}.`,
-      };
-    }
-  }
-  return undefined;
-}
-
-function evaluatePointers(options: {
-  readonly repoRoot: string;
-  readonly pointers: readonly DocPointer[];
-  readonly recorded: readonly RecordedDocPointerEntry[];
-}): readonly string[] {
-  const realRoot = realpathSync(options.repoRoot);
-  const slugCache = new Map<string, ReadonlySet<string>>();
-  const findings = options.pointers.flatMap((pointer) => {
-    const finding = problemWith(realRoot, pointer, slugCache);
-    return finding === undefined ? [] : [finding];
-  });
-  return reconcileRecordedDocPointers({
-    scope: "agent-doc-pointers",
-    findings,
-    recorded: options.recorded,
-  });
 }
 
 describe("agent doc pointers", () => {
+  const repoTrackedIndex = createTrackedRepoIndex(trackedFiles(root));
+  const evalDoc = (file: string, text: string) =>
+    evaluatePointers({
+      repoRoot: root,
+      pointers: pointersInText(root, file, text, repoTrackedIndex),
+      recorded: [],
+    });
+
   test("every relative link, anchor and backticked path in agent-facing docs resolves, apart from active recorded misses", () => {
     const files = listAgentDocs(root);
     expect(files).toContain("AGENTS.md");
     expect(files).toContain("CODING_STANDARDS.md");
     expect(files).toContain(".agents/skills/maintain-agent-wiki-core/SKILL.md");
     const pointers = files.flatMap((file) =>
-      pointersInText(root, file, readFileSync(join(root, file), "utf8")),
+      pointersInText(
+        root,
+        file,
+        readFileSync(join(root, file), "utf8"),
+        repoTrackedIndex,
+      ),
     );
     expect(pointers.length).toBeGreaterThan(50);
     const recorded = readRecordedDocPointers(root, "agent-doc-pointers");
@@ -272,7 +59,12 @@ describe("agent doc pointers", () => {
       "Read `docs/agents/issue-tracker.md#wayfinding-operations`.",
       "Read `AGENTS.md#words`.",
     ].join("\n");
-    const pointers = pointersInText(root, "AGENTS.md", sample);
+    const pointers = pointersInText(
+      root,
+      "AGENTS.md",
+      sample,
+      repoTrackedIndex,
+    );
     expect(pointers).toHaveLength(3);
     expect(
       evaluatePointers({ repoRoot: root, pointers, recorded: [] }),
@@ -281,6 +73,7 @@ describe("agent doc pointers", () => {
       root,
       "docs/agents/issue-tracker.md",
       "Jump to [wayfinding](#wayfinding-operations).",
+      repoTrackedIndex,
     );
     expect(subdirSameFile).toHaveLength(1);
     expect(
@@ -305,13 +98,7 @@ describe("agent doc pointers", () => {
       "```",
       "Consumer paths `wiki/people/ada.md` and `templates/person.md` stay consumer-owned.",
     ].join("\n");
-    expect(
-      evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(root, "AGENTS.md", skippedDoc),
-        recorded: [],
-      }),
-    ).toEqual([]);
+    expect(evalDoc("AGENTS.md", skippedDoc)).toEqual([]);
 
     const badDocs = [
       {
@@ -375,11 +162,7 @@ describe("agent doc pointers", () => {
       },
     ];
     for (const badDoc of badDocs) {
-      const problems = evaluatePointers({
-        repoRoot: root,
-        pointers: pointersInText(root, badDoc.file, badDoc.text),
-        recorded: [],
-      });
+      const problems = evalDoc(badDoc.file, badDoc.text);
       expect(problems).toHaveLength(1);
       expect(problems[0]).toContain(badDoc.expected);
       expect(problems[0]).toContain("Repair:");
@@ -403,5 +186,311 @@ describe("agent doc pointers", () => {
       "CODING_STANDARDS.md:55 recorded miss tests/template/bootstrap no longer matches in agent-doc-pointers (removed, repaired or moved).",
     );
     expect(staleProblems[0]).toContain("Repair: update or delete");
+  });
+
+  test("refuses misspelt first-folder backticked paths while allowing non-repository slash text, scoped packages and consumer wiki paths", () => {
+    const allowed =
+      "Use `and/or`, `@scope/name`, `@src/rules.ts`, `wiki/people/ada.md`, `templates/person.md`, `nathanvale/agent-wiki-core`, `nathanvale/agent-wiki-core#481`, `github.com/x/y`, `a/b/c`, `0.5/1.0/2.0`, `agent-cli-kernel/addons/`, `./missing.ts`, `../missing.ts`, and `srrc/note`.";
+    expect(evalDoc("AGENTS.md", allowed)).toEqual([]);
+
+    const misspelt =
+      "Read `srrc/rules.ts`, `tets/support/x.ts`, `srrc/note/`, `srrc/notes#x`, and `srrc/note/rules`.";
+    const problems = evalDoc("AGENTS.md", misspelt);
+    expect(problems).toHaveLength(5);
+    expect(problems[0]).toContain("AGENTS.md:1 srrc/rules.ts does not exist.");
+    expect(problems[1]).toContain(
+      "AGENTS.md:1 tets/support/x.ts does not exist.",
+    );
+    expect(problems[2]).toContain("AGENTS.md:1 srrc/note/ does not exist.");
+    expect(problems[3]).toContain("AGENTS.md:1 srrc/notes#x does not exist.");
+    expect(problems[4]).toContain(
+      "AGENTS.md:1 srrc/note/rules does not exist.",
+    );
+    for (const problem of problems) {
+      expect(problem).toContain("Repair:");
+    }
+  });
+
+  test("checks backticked root files without anchors while allowing consumer wiki and other non-root filenames", () => {
+    const allowed =
+      "Read `AGENTS.md`, `GLOSSARY-MAP.md`, `recorded-surface.json`, `index.md`, `log.md`, `wiki.config.json`, `family-table.json`, `SKILL.md`, `app.json`, `workspace.json`, `templates.json`, `verify.ts`, `weekly-log.tsv`, and `data.entry`.";
+    const allowedPointers = pointersInText(
+      root,
+      "AGENTS.md",
+      allowed,
+      repoTrackedIndex,
+    );
+    expect(allowedPointers.map((pointer) => pointer.target)).toEqual([
+      "AGENTS.md",
+      "GLOSSARY-MAP.md",
+      "recorded-surface.json",
+    ]);
+    expect(
+      evaluatePointers({
+        repoRoot: root,
+        pointers: allowedPointers,
+        recorded: [],
+      }),
+    ).toEqual([]);
+
+    const missing = "Read `GLOSARY-MAP.md` and `recorded-surfae.json`.";
+    const problems = evalDoc("AGENTS.md", missing);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain("AGENTS.md:1 GLOSARY-MAP.md does not exist.");
+    expect(problems[0]).toContain("Repair:");
+    expect(problems[1]).toContain(
+      "AGENTS.md:1 recorded-surfae.json does not exist.",
+    );
+    expect(problems[1]).toContain("Repair:");
+  });
+
+  test("keeps root-file targets in recorded agent-doc entries so they match and go stale", () => {
+    const entry = {
+      file: "AGENTS.md",
+      line: 1,
+      targets: ["GLOSARY-MAP.md"],
+      scopes: ["agent-doc-pointers" as const],
+      reason: "seeded root-file recorded miss",
+    };
+    const activeProblems = evaluatePointers({
+      repoRoot: root,
+      pointers: pointersInText(
+        root,
+        "AGENTS.md",
+        "See `GLOSARY-MAP.md`.",
+        repoTrackedIndex,
+      ),
+      recorded: [entry],
+    });
+    expect(activeProblems).toEqual([]);
+
+    const staleProblems = evaluatePointers({
+      repoRoot: root,
+      pointers: [],
+      recorded: [entry],
+    });
+    expect(staleProblems).toHaveLength(1);
+    expect(staleProblems[0]).toContain(
+      "AGENTS.md:1 recorded miss GLOSARY-MAP.md no longer matches in agent-doc-pointers",
+    );
+    expect(staleProblems[0]).toContain("Repair:");
+  });
+
+  test("malformed or missing recorded-doc-pointers.json names file, cause and Repair", () => {
+    withTempRepo((dir) => {
+      expect(() => readRecordedDocPointers(dir, "agent-doc-pointers")).toThrow(
+        /tests\/recorded-doc-pointers\.json.*could not be read.*Repair:/,
+      );
+
+      mkdirSync(join(dir, "tests"), { recursive: true });
+      writeFileSync(join(dir, recordedDocPointersFile), "{ not valid json");
+      expect(() => readRecordedDocPointers(dir, "agent-doc-pointers")).toThrow(
+        /tests\/recorded-doc-pointers\.json.*not valid JSON.*Repair:/,
+      );
+
+      writeFileSync(
+        join(dir, recordedDocPointersFile),
+        JSON.stringify({ entries: [{ file: "AGENTS.md" }] }),
+      );
+      expect(() => readRecordedDocPointers(dir, "agent-doc-pointers")).toThrow(
+        /tests\/recorded-doc-pointers\.json.*schema.*Repair:/,
+      );
+
+      writeFileSync(
+        join(dir, recordedDocPointersFile),
+        JSON.stringify({
+          entries: [
+            {
+              file: "AGENTS.md",
+              line: 1,
+              targets: ["MISSING-ROOT.md"],
+              scopes: ["agent-doc-pointers"],
+              reason: "valid entry",
+            },
+          ],
+        }),
+      );
+      expect(readRecordedDocPointers(dir, "agent-doc-pointers")).toHaveLength(
+        1,
+      );
+    });
+  });
+
+  test("reads titled links and reference-style links while skipping image references", () => {
+    const good = [
+      "See [glossary](GLOSSARY-MAP.md \"Glossary map\"), [single](<GLOSSARY-MAP.md> 'Single'), [paren](GLOSSARY-MAP.md (Paren)), [ref][map], [map][], [map], and ![img][map].",
+      "",
+      '[map]: GLOSSARY-MAP.md "Map title"',
+    ].join("\n");
+    const goodPointers = pointersInText(
+      root,
+      "AGENTS.md",
+      good,
+      repoTrackedIndex,
+    );
+    expect(goodPointers.map((pointer) => pointer.target)).toEqual([
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
+      "GLOSSARY-MAP.md",
+    ]);
+    expect(
+      evaluatePointers({
+        repoRoot: root,
+        pointers: goodPointers,
+        recorded: [],
+      }),
+    ).toEqual([]);
+
+    const bad = [
+      'Broken [titled](NOPE-TITLED.md "Missing"), [ref][broken-ref], and [case][My  Map].',
+      "Code span `[code-ref]` and first-wins [dup][first-wins] stay valid.",
+      "",
+      "[broken-ref]: NOPE-REF.md",
+      "[my map]: NOPE-CASE.md",
+      "[code-ref]: NOPE-CODE-SPAN.md",
+      "[first-wins]: GLOSSARY-MAP.md",
+      "[first-wins]: NOPE-SECOND.md",
+      '[unused]: GLOSSARY-MAP.md "[broken](NOPE-IN-TITLE.md)"',
+    ].join("\n");
+    const problems = evalDoc("AGENTS.md", bad);
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toContain("AGENTS.md:1 NOPE-TITLED.md does not exist.");
+    expect(problems[1]).toContain("AGENTS.md:1 NOPE-REF.md does not exist.");
+    expect(problems[2]).toContain("AGENTS.md:1 NOPE-CASE.md does not exist.");
+    for (const problem of problems) {
+      expect(problem).toContain("Repair:");
+    }
+
+    const footnote = ["A claim[^note].", "", "[^note]: Ibid."].join("\n");
+    expect(evalDoc("AGENTS.md", footnote)).toEqual([]);
+  });
+
+  test("tracks fence character and length across generated openers of length 3 to 6", () => {
+    for (const char of ["`", "~"] as const) {
+      const otherChar = char === "`" ? "~" : "`";
+      for (let length = 3; length <= 6; length += 1) {
+        const opener = char.repeat(length);
+        const shorter = char.repeat(length - 1);
+        const innerLines =
+          length > 3
+            ? [
+                `${shorter}md`,
+                "[inside](NOPE-INSIDE.md) `srrc/inside.ts`",
+                shorter,
+              ]
+            : [];
+        const doc = [
+          `${opener}md`,
+          ...innerLines,
+          `${opener}js`,
+          `${otherChar.repeat(length)}`,
+          "[still-inside](NOPE-STILL-INSIDE.md)",
+          char.repeat(length + 1),
+          "[after-fence](GLOSSARY-MAP.md)",
+        ].join("\n");
+        const pointers = pointersInText(
+          root,
+          "AGENTS.md",
+          doc,
+          repoTrackedIndex,
+        );
+        expect(pointers.map((pointer) => pointer.target)).toEqual([
+          "GLOSSARY-MAP.md",
+        ]);
+        expect(
+          evaluatePointers({ repoRoot: root, pointers, recorded: [] }),
+        ).toEqual([]);
+      }
+    }
+    const inlineTicks = ["```inline```", "[after](NOPE-INLINE.md)"].join("\n");
+    const inlineProblems = evalDoc("AGENTS.md", inlineTicks);
+    expect(inlineProblems).toHaveLength(1);
+    expect(inlineProblems[0]).toContain(
+      "AGENTS.md:2 NOPE-INLINE.md does not exist.",
+    );
+  });
+
+  test("duplicate headings produce -1 and -2 anchors and refuse missing suffix", () => {
+    withTempRepo((dir) => {
+      writeFileSync(
+        join(dir, "GUIDE.md"),
+        [
+          "# Guide",
+          "",
+          "## Setup",
+          "First setup.",
+          "",
+          "## Setup",
+          "Second setup.",
+          "",
+          "Links: [first](#setup) and [second](#setup-1).",
+        ].join("\n"),
+      );
+      const guideTracked = createTrackedRepoIndex(["GUIDE.md"]);
+      const goodPointers = pointersInText(
+        dir,
+        "GUIDE.md",
+        readFileSync(join(dir, "GUIDE.md"), "utf8"),
+        guideTracked,
+      );
+      expect(goodPointers.map((pointer) => pointer.target)).toEqual([
+        "#setup",
+        "#setup-1",
+      ]);
+      expect(
+        evaluatePointers({
+          repoRoot: dir,
+          pointers: goodPointers,
+          recorded: [],
+        }),
+      ).toEqual([]);
+
+      const badPointers = pointersInText(
+        dir,
+        "GUIDE.md",
+        "Bad third link: [third](#setup-2).",
+        guideTracked,
+      );
+      const problems = evaluatePointers({
+        repoRoot: dir,
+        pointers: badPointers,
+        recorded: [],
+      });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain(
+        "GUIDE.md:1 #setup-2 has no heading anchor #setup-2.",
+      );
+      expect(problems[0]).toContain("Repair:");
+    });
+  });
+
+  test("links starting with / resolve from the repository root", () => {
+    const goodPointers = pointersInText(
+      root,
+      "docs/agents/domain.md",
+      "Read [agents](/AGENTS.md#words).",
+      repoTrackedIndex,
+    );
+    expect(goodPointers).toHaveLength(1);
+    expect(
+      evaluatePointers({
+        repoRoot: root,
+        pointers: goodPointers,
+        recorded: [],
+      }),
+    ).toEqual([]);
+
+    const badProblems = evalDoc(
+      "docs/agents/domain.md",
+      "Read [missing](/NOPE-ROOT.md).",
+    );
+    expect(badProblems).toHaveLength(1);
+    expect(badProblems[0]).toContain(
+      "docs/agents/domain.md:1 /NOPE-ROOT.md does not exist.",
+    );
+    expect(badProblems[0]).toContain("Repair:");
   });
 });
