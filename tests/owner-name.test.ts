@@ -106,6 +106,34 @@ function isBinaryBuffer(bytes: Uint8Array): boolean {
   return false;
 }
 
+type WordPattern = {
+  readonly word: string;
+  readonly pattern: RegExp;
+};
+
+function scanFileForHolderWords(
+  root: string,
+  relativeFile: string,
+  wordPatterns: readonly WordPattern[],
+): readonly OwnerNameFinding[] {
+  const fullPath = join(root, relativeFile);
+  if (!existsSync(fullPath) || !lstatSync(fullPath).isFile()) return [];
+  const rawBytes = readFileSync(fullPath);
+  if (isBinaryBuffer(rawBytes)) return [];
+  const findings: OwnerNameFinding[] = [];
+  const lines = rawBytes.toString("utf8").split(/\r?\n/u);
+  for (const [index, line] of lines.entries()) {
+    const lineNumber = index + 1;
+    for (const { word, pattern } of wordPatterns) {
+      pattern.lastIndex = 0;
+      if (pattern.test(line)) {
+        findings.push({ file: relativeFile, line: lineNumber, word });
+      }
+    }
+  }
+  return findings;
+}
+
 function scanRepositoryForOwnerName(root: string): OwnerNameScanResult {
   const licensePath = join(root, "LICENSE");
   if (!existsSync(licensePath)) {
@@ -119,7 +147,7 @@ function scanRepositoryForOwnerName(root: string): OwnerNameScanResult {
   if (!parsed.ok) {
     return parsed;
   }
-  const wordPatterns = parsed.words.map((word) => ({
+  const wordPatterns: readonly WordPattern[] = parsed.words.map((word) => ({
     word,
     pattern: new RegExp(
       `${notPrecededByWord}${escapeRegExp(word)}${notFollowedByWord}`,
@@ -129,21 +157,7 @@ function scanRepositoryForOwnerName(root: string): OwnerNameScanResult {
   const findings: OwnerNameFinding[] = [];
   for (const relativeFile of trackedFilesIn(root)) {
     if (skippedTrackedFiles.has(relativeFile)) continue;
-    const fullPath = join(root, relativeFile);
-    if (!existsSync(fullPath)) continue;
-    if (!lstatSync(fullPath).isFile()) continue;
-    const rawBytes = readFileSync(fullPath);
-    if (isBinaryBuffer(rawBytes)) continue;
-    const lines = rawBytes.toString("utf8").split(/\r?\n/u);
-    for (const [index, line] of lines.entries()) {
-      const lineNumber = index + 1;
-      for (const { word, pattern } of wordPatterns) {
-        pattern.lastIndex = 0;
-        if (pattern.test(line)) {
-          findings.push({ file: relativeFile, line: lineNumber, word });
-        }
-      }
-    }
+    findings.push(...scanFileForHolderWords(root, relativeFile, wordPatterns));
   }
   return { ok: true, findings };
 }
