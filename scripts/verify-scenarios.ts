@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
+import { runEntry } from "./refusal-entry.ts";
 
 const verifyHelper = join(
   "node_modules",
@@ -12,7 +13,7 @@ const verifyHelper = join(
 );
 const settingsPath = join("verify", "scenario-settings.json");
 
-if (import.meta.main) {
+async function main(): Promise<number> {
   const configuredFolder = process.env.VERIFY_RUNS_FOLDER?.trim();
   const runsFolder =
     configuredFolder && configuredFolder.length > 0
@@ -45,8 +46,17 @@ if (import.meta.main) {
 
   if (finished.kind === "stream-error") {
     process.stderr.write(`${streamErrorMessage(finished)}\n`);
-    process.exitCode = 1;
-  } else {
-    process.exitCode = finished.exitCode;
+    return 1;
   }
+  return finished.exitCode;
 }
+
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "verify",
+      repair:
+        "run bun install and then bun run verify from the repository root.",
+    },
+    main,
+  );

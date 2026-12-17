@@ -5,6 +5,7 @@ import {
   noteEditJsonSchemaFile,
   noteEditSchemaId,
 } from "../src/note/edit/parse/rules.ts";
+import { runEntry } from "./refusal-entry.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export function generatedNoteEditJsonSchema(): Record<string, unknown> {
@@ -19,10 +20,18 @@ export function generatedNoteEditJsonSchema(): Record<string, unknown> {
   };
 }
 
-if (import.meta.main) {
-  writeFormattedJson(
-    resolve(import.meta.dir, ".."),
-    noteEditJsonSchemaFile,
-    generatedNoteEditJsonSchema(),
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "generate-note-edit-json-schema",
+      repair: "run bun run regenerate again from the repository root.",
+    },
+    () => {
+      writeFormattedJson(
+        resolve(import.meta.dir, ".."),
+        noteEditJsonSchemaFile,
+        generatedNoteEditJsonSchema(),
+      );
+      return 0;
+    },
   );
-}

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { archetypeTableShape } from "../src/relationship/archetypes/table/rules.ts";
+import { runEntry } from "./refusal-entry.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export const archetypeJsonSchemaFile =
@@ -52,8 +53,17 @@ export function generatedArchetypeJsonSchema(): Record<string, unknown> {
 }
 
 if (import.meta.main)
-  writeFormattedJson(
-    resolve(import.meta.dir, ".."),
-    archetypeJsonSchemaFile,
-    generatedArchetypeJsonSchema(),
+  await runEntry(
+    {
+      check: "generate-archetype-json-schema",
+      repair: "run bun run regenerate again from the repository root.",
+    },
+    () => {
+      writeFormattedJson(
+        resolve(import.meta.dir, ".."),
+        archetypeJsonSchemaFile,
+        generatedArchetypeJsonSchema(),
+      );
+      return 0;
+    },
   );
