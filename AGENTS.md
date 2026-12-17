@@ -15,7 +15,7 @@ Names check: bun run check:names --staged, or --against <base> for a pull reques
 
 Check command: bun run check
 PR check, before handing back or pushing: bun run check:pr (override the base with BASE=<commit>).
-Every pull request that changes the package needs a changeset: run bunx changeset add (or --empty).
+Every pull request that changes the package needs a changeset with a version level: run bun run --bun changeset add (an empty changeset passes only when only package.json changes).
 Smoke: bun run start --help
 Source packet: https://github.com/nathanvale/agent-wiki-core
 
@@ -60,23 +60,6 @@ Lint refuses a comment in code, so say it in a name, a type or a test title.
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in config/ are the template's. Change a lint rule in the template, not here.
-
-## Agent skills
-
-### Issue tracker
-
-Issues, specs, tickets and labels live in GitHub Issues on this repository. See `docs/agents/issue-tracker.md`.
-
-- Wayfinder map, frontier or claim: see `docs/agents/issue-tracker.md#wayfinding-operations`.
-- Problem found outside your task (defect, weak test, stale doc, missing gate), here or upstream in the kernel or template: see `docs/agents/support-tracker.md`.
-
-### Triage labels
-
-Each of the five triage roles uses its own name as its label. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Multi-context: `GLOSSARY-MAP.md` names the glossary that owns each word, starting with `GLOSSARY.md`, and `docs/adr/` holds the decision records. Read them before exploring an area. See `docs/agents/domain.md`.
 
 <!-- BEGIN:agent-repo-template-upgrade-routes -->
 

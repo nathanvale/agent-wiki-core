@@ -1,11 +1,10 @@
 # Domain docs
 
-Read the repository's words and decisions before exploring the code, so your names and proposals match them.
+Repository-specific rules:
 
-- **Words**: start at [GLOSSARY-MAP.md](../../GLOSSARY-MAP.md). It names the glossary that owns each word, and its "Names in code" section gives the spelling for files, folders and symbols. [GLOSSARY.md](../../GLOSSARY.md) owns this repository's own words and wins where glossaries overlap. Read every glossary the map lists for your topic.
-- **Decisions**: read each record in [docs/adr/](../adr/) that touches the area you will change.
-- **Conflict**: when your output contradicts a decision record, name the record and your reason, for example: _Contradicts ADR 0002 (the wiki core is mechanism, not policy), because..._
-- **Gap**: a concept with no glossary word is invented language or a real gap. Run `domain-modeling`; `AGENTS.md`, Words, says where the new word lands.
+- **Names in code**: [GLOSSARY-MAP.md](../../GLOSSARY-MAP.md) has a "Names in code" section for files, folders and symbols, and [GLOSSARY.md](../../GLOSSARY.md) wins where glossaries overlap.
+- **Decisions**: decision records live in [docs/adr/](../adr/). Example conflict wording: _Contradicts ADR 0002 (the wiki core is mechanism, not policy), because..._
+- **New words**: [AGENTS.md](../../AGENTS.md), Words, says where a new domain word lands.
 
 <!-- BEGIN:agent-repo-template-domain-docs -->
 

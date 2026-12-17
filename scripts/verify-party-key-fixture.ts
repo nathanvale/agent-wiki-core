@@ -233,7 +233,7 @@ const fixtureActions = new Map<string, (scratch: string) => void>([
           interaction("verify-h3-before-1", "2025-10-10T09:00:00Z", {
             party: partyA,
           }),
-          interaction("verify-h3-exact-2", "2025-11-15T09:00:00Z", {
+          interaction("verify-h3-exact-2", "2025-11-15T00:00:00Z", {
             party: partyA,
           }),
           interaction("verify-h3-after-3", "2025-12-05T09:00:00Z", {
