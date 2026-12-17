@@ -8,11 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { gitEnvironment } from "../scripts/git-environment.ts";
 import { git, gitFixture } from "./support/git-fixture.ts";
 
 const repoRoot = join(import.meta.dir, "..");
-const gitTimeoutMilliseconds = 4_000;
 const skippedTrackedFiles = new Set<string>(["LICENSE", "bun.lock"]);
 const repairLine =
   'Repair: write "owner" or rephrase; the GitHub owner slug in URLs is allowed';
@@ -71,29 +69,7 @@ function parseCopyrightHolderWords(licenseText: string): HolderWordsResult {
 }
 
 function trackedFilesIn(root: string): readonly string[] {
-  const result = Bun.spawnSync(["git", "ls-files", "-z"], {
-    cwd: root,
-    env: gitEnvironment(process.env),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: gitTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (result.exitedDueToTimeout) {
-    throw new Error(
-      `git ls-files -z did not exit within ${String(gitTimeoutMilliseconds)} ms.`,
-    );
-  }
-  if (result.signalCode !== undefined && result.signalCode !== null) {
-    throw new Error(`git ls-files -z stopped on signal ${result.signalCode}.`);
-  }
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `git ls-files -z failed (${String(result.exitCode)}): ${result.stderr.toString()}`,
-    );
-  }
-  return result.stdout
-    .toString("utf8")
+  return git(root, "ls-files", "-z")
     .split("\0")
     .filter((entry) => entry.length > 0);
 }
