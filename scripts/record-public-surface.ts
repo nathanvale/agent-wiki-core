@@ -276,7 +276,7 @@ function filterDiscoveryToCoreMounted(
 function readEnvironmentVariables(): readonly string[] {
   return [
     ...Object.values(noteCheckEnvironmentVariables),
-    ...stateFolderEnvironmentVariables,
+    ...stateFolderEnvironmentVariables("agent-wiki-core"),
     unattendedEnvironmentVariable,
   ].toSorted(compareCodepoints);
 }

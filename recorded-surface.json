@@ -7460,6 +7460,7 @@
     "variant": "string"
   },
   "environmentVariables": [
+    "AGENT_WIKI_CORE_STATE_DIR",
     "HOME",
     "WIKI_NOTES_CHECK_BUDGET_MS",
     "WIKI_NOTES_CHECK_TIMEOUT_MS",

@@ -5,16 +5,31 @@ import {
   dirname,
   isAbsolute,
   join,
+  normalize,
   relative,
   resolve,
   sep,
 } from "node:path";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
 
-export const stateFolderEnvironmentVariables = [
-  "XDG_STATE_HOME",
-  "HOME",
-] as const;
+function stateFolderOverrideVariable(cli: string): string {
+  const normalizedCli = cli
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `${normalizedCli}_STATE_DIR`;
+}
+
+export function stateFolderEnvironmentVariables(
+  cli: string,
+): readonly [string, "XDG_STATE_HOME", "HOME"] {
+  return [stateFolderOverrideVariable(cli), "XDG_STATE_HOME", "HOME"];
+}
+
+type OverrideFolderOutcome =
+  | { readonly kind: "absent" }
+  | { readonly kind: "resolved"; readonly folder: string }
+  | { readonly kind: "invalid"; readonly message: string };
 
 type WikiStateFolders =
   | {
@@ -141,11 +156,61 @@ function unresolvedFolders(cli: string, message: string): WikiStateFolders {
   };
 }
 
+function resolveOverrideFolder(
+  overrideVariable: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): OverrideFolderOutcome {
+  if (!Object.hasOwn(environment, overrideVariable)) {
+    return { kind: "absent" };
+  }
+  const raw = environment[overrideVariable];
+  if (raw === undefined) {
+    return { kind: "absent" };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return {
+      kind: "invalid",
+      message: `The state folder cannot be resolved: ${overrideVariable} is empty and must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+    };
+  }
+  if (!isAbsolute(trimmed)) {
+    return {
+      kind: "invalid",
+      message: `The state folder cannot be resolved: ${overrideVariable} must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+    };
+  }
+  return { kind: "resolved", folder: normalize(trimmed) };
+}
+
 export function wikiStateFolders(
   cli: string,
   environment: Readonly<Record<string, string | undefined>>,
   wikiRoot?: string,
 ): WikiStateFolders {
+  const overrideVariable = stateFolderOverrideVariable(cli);
+  const override = resolveOverrideFolder(overrideVariable, environment);
+  switch (override.kind) {
+    case "invalid":
+      return unresolvedFolders(cli, override.message);
+    case "resolved": {
+      const state = join(override.folder, "state");
+      const itemStore = join(override.folder, "item-store");
+      if (landsInsideWikiRoot([override.folder, state, itemStore], wikiRoot)) {
+        return unresolvedFolders(
+          cli,
+          `The state folder cannot be inside a wiki root. Repair: set ${overrideVariable} to an absolute folder outside the wiki, or unset it, and run the command again.`,
+        );
+      }
+      return { resolved: true, state, itemStore };
+    }
+    case "absent":
+      break;
+    default: {
+      const unhandled: never = override;
+      return unhandled;
+    }
+  }
   const base = xdgBaseFolder(environment, "state");
   if (base === undefined) {
     return unresolvedFolders(
