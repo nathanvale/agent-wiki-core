@@ -8,12 +8,12 @@
     {
       "word": "0019",
       "reason": "the number of ADR 0019, which starts its file name as every ADR's number does",
-      "approved": "#321: Nathan 8 Dec 2026 18:48 AEDT pre-approved 0019 for ADR 0019"
+      "approved": "#321: owner 8 Dec 2026 18:48 AEDT pre-approved 0019 for ADR 0019"
     },
     {
       "word": "0020",
       "reason": "the number of ADR 0020, which starts its file name as every ADR's number does",
-      "approved": "#438: Nathan 12 Dec 2026 22:22 AEDT approved 0020 for ADR 0020"
+      "approved": "#438: owner 12 Dec 2026 22:22 AEDT approved 0020 for ADR 0020"
     },
     {
       "word": "4",
@@ -33,12 +33,12 @@
     {
       "word": "domain",
       "reason": "fixed file name docs/agents/domain.md, which the installed engineering skills read",
-      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
+      "approved": "owner 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     },
     {
       "word": "greptile",
       "reason": "Greptile's name and its fixed configuration folder, .greptile",
-      "approved": "Nathan 17 Dec 2026 12:46 AEDT: \"Yes, add greptile\""
+      "approved": "owner 17 Dec 2026 12:46 AEDT: \"Yes, add greptile\""
     },
     {
       "word": "license",
@@ -53,12 +53,12 @@
     {
       "word": "tracker",
       "reason": "fixed file name docs/agents/issue-tracker.md, which the installed engineering skills read",
-      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
+      "approved": "owner 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     },
     {
       "word": "triage",
       "reason": "fixed file name docs/agents/triage-labels.md, which the installed engineering skills read",
-      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
+      "approved": "owner 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     }
   ]
 }
