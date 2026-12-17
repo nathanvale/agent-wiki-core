@@ -36,6 +36,11 @@
       "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     },
     {
+      "word": "greptile",
+      "reason": "Greptile's name and its fixed configuration folder, .greptile",
+      "approved": "Nathan 17 Dec 2026 12:46 AEDT: \"Yes, add greptile\""
+    },
+    {
       "word": "license",
       "reason": "Standard root file name for the repository's open source licence (LICENSE); a fixed convention, not a domain term.",
       "approved": "PR #189: Owner, 3 December 2026 09:10: allow license now and queue the template fix (rules v101)"
