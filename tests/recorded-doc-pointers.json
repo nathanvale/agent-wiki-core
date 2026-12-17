@@ -34,13 +34,6 @@
       "targets": ["Resolution"],
       "scopes": ["names-in-code"],
       "reason": "Contacts resolution is not built yet; owner decision to keep or rewrite the glossary row."
-    },
-    {
-      "file": "CODING_STANDARDS.md",
-      "line": 55,
-      "targets": ["tests/template/bootstrap"],
-      "scopes": ["agent-doc-pointers"],
-      "reason": "Template-owned Marked block links to a folder that exists in agent-repo-template, not here."
     }
   ]
 }

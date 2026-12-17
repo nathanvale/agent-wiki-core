@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { partyKey } from "agent-wiki-core/ingestion";
 import type { PartyKeyOptions } from "agent-wiki-core/ingestion";
 import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
+import { runEntry } from "./refusal-entry.ts";
 
 const exampleSecretHex =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -134,6 +135,12 @@ function runPartyKeyExample(argv: readonly string[]): number {
   return 0;
 }
 
-if (import.meta.main) {
-  process.exitCode = runPartyKeyExample(process.argv.slice(2));
-}
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "verify-party-key-example",
+      repair:
+        "pass secret file, handle kind, handle and optional default calling code, then rerun scripts/verify-party-key-example.ts.",
+    },
+    () => runPartyKeyExample(process.argv.slice(2)),
+  );

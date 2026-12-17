@@ -14,8 +14,7 @@ const coreCauses = {
   ...wikiCoreCauses,
 } as const satisfies CauseTable;
 
-if (import.meta.main) {
-  const argv = process.argv.slice(2);
+function buildContract() {
   const contract = contractFor({
     cli: "agent-wiki-core",
     help: wikiHelpFor("agent-wiki-core", { commands }),
@@ -25,16 +24,19 @@ if (import.meta.main) {
     state: coreState.descriptor,
   });
   usePathParser(contract.boundary.path);
+  return contract;
+}
 
-  await runProcess(contract, {
+if (import.meta.main) {
+  await runProcess(buildContract(), {
     addons: {
       programs: programsAddon(),
       diagnostics: diagnosticsAddon({
         cli: "agent-wiki-core",
         environment: process.env,
-        argv,
+        argv: process.argv.slice(2),
       }),
     },
     emergencyRecord: coreState.emergencyRecord,
-  })(argv);
+  })(process.argv.slice(2));
 }

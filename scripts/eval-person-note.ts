@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { runEntry } from "./refusal-entry.ts";
 import { stopProcess } from "./test-run.ts";
 
 type EvalQuestion = {
@@ -328,4 +329,12 @@ async function main(): Promise<number> {
   return mean >= minimumMeanScore ? 0 : 1;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "eval:person-note",
+      repair:
+        "set WIKI_EVAL_MODEL_COMMAND and run bun run eval:person-note again from the repository root.",
+    },
+    main,
+  );

@@ -5,6 +5,7 @@ import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts"
 import { baseFields } from "../src/shared/rules.ts";
 import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
 import { unattendedEnvironmentVariable } from "../src/shared/unattended/rules.ts";
+import { runEntry } from "./refusal-entry.ts";
 import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
@@ -323,6 +324,14 @@ function writePublicSurface(repoRoot: string): void {
   writeFormattedJson(repoRoot, publicSurfaceFile, buildPublicSurface(repoRoot));
 }
 
-if (import.meta.main) {
-  writePublicSurface(resolve(import.meta.dir, ".."));
-}
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "surface:record",
+      repair: "run bun run surface:record again from the repository root.",
+    },
+    () => {
+      writePublicSurface(resolve(import.meta.dir, ".."));
+      return 0;
+    },
+  );

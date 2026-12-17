@@ -16,6 +16,7 @@ const externalToolFlags = new Set<string>([
   "--no-env-file",
   "--fix-dry-run",
   "--remove-label",
+  "--admin",
 ]);
 const cliNamePrefixes = new Set<string>(["agent-wiki-core", "<cli>"]);
 const exampleDocValues = new Set<string>(["meeting-notes", "msg-global-4812"]);

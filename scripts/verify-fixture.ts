@@ -1,9 +1,10 @@
 import { cpSync, lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { runEntry } from "./refusal-entry.ts";
 
-function fail(message: string, exitCode: number): void {
+function fail(message: string, exitCode: number): number {
   process.stderr.write(`${message}\n`);
-  process.exitCode = exitCode;
+  return exitCode;
 }
 
 function findSymbolicLink(folder: string): string | undefined {
@@ -59,27 +60,35 @@ function copyFixtureEntries(
   return undefined;
 }
 
-function main(): void {
+function main(): number {
   const [fixtureFolder, scratchFolder] = process.argv.slice(2);
   if (fixtureFolder === undefined || scratchFolder === undefined) {
-    fail(
+    return fail(
       "usage: bun run scripts/verify-fixture.ts <fixture folder> <scratch folder>. Repair: pass both the source fixture folder and the empty scratch destination folder.",
       2,
     );
-    return;
   }
   try {
     const problem =
       validateFixtureFolder(fixtureFolder) ??
       copyFixtureEntries(fixtureFolder, scratchFolder);
-    if (problem !== undefined) fail(problem, 3);
+    if (problem !== undefined) return fail(problem, 3);
+    return 0;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    fail(
+    return fail(
       `Failed to copy fixture ${fixtureFolder} to ${scratchFolder}: ${detail}. Repair: check paths, permissions, and free space on the fixture and scratch folders, then rerun the scenario.`,
       3,
     );
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "verify:fixture",
+      repair:
+        "pass both the source fixture folder and the empty scratch destination folder, then rerun the scenario.",
+    },
+    main,
+  );
