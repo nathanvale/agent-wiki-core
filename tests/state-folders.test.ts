@@ -131,6 +131,24 @@ describe("wikiStateFolders per-CLI override", () => {
     ]);
   });
 
+  test("pins agent-wiki-cli to AGENT_WIKI_CLI_STATE_DIR through wikiStateFolders", () => {
+    const overrideFolder = createTempFolder("wcore-agent-wiki-cli-override-");
+    expect(
+      wikiStateFolders("agent-wiki-cli", {
+        AGENT_WIKI_CLI_STATE_DIR: overrideFolder,
+      }),
+    ).toEqual({
+      resolved: true,
+      state: join(overrideFolder, "state"),
+      itemStore: join(overrideFolder, "item-store"),
+    });
+    expect(stateFolderEnvironmentVariables("agent-wiki-cli")).toEqual([
+      "AGENT_WIKI_CLI_STATE_DIR",
+      "XDG_STATE_HOME",
+      "HOME",
+    ]);
+  });
+
   test("uses normalized override folder for state and itemStore even when XDG_STATE_HOME and HOME are unset or relative", () => {
     const base = createTempFolder("wcore-state-override-");
     const unnormalized = `${base}/nested/../chosen/./folder/`;
