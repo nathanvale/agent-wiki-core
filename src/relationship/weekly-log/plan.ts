@@ -25,6 +25,7 @@ import { auditWeeklyLogDraftInContext } from "./plan-audit.ts";
 import { weeklyLogPlanPlainLines } from "./plain/rules.ts";
 import type { WeeklyLogDraftAuditAnswer } from "./plan/draft-audit/rules.ts";
 import { type WeeklyLogPlan, buildWeeklyLogPlan } from "./plan/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -239,8 +240,11 @@ export function weeklyLogPlanFor<const Cli extends string>(
       if (mode === null) {
         return {
           kind: "refused",
-          message:
-            "Choose either --record <ID> or --check-in. Repair: pass --record <record_id> to plan one record, or --check-in to run a weekly check-in.",
+          message: refusalLine({
+            problem: "Choose either --record <ID> or --check-in.",
+            repair:
+              "pass --record <record_id> to plan one record, or --check-in to run a weekly check-in.",
+          }),
         };
       }
       switch (mode.kind) {

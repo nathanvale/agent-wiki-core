@@ -22,6 +22,7 @@ import {
   morningLineFallback,
   oneLineOf,
 } from "./morning-line/rules.ts";
+import { refusalLine, splitRepair } from "../../shared/refusal-line.ts";
 
 const problemLineLimit = 120;
 
@@ -279,8 +280,7 @@ export function familyCheckProblemsOf(
 }
 
 export function refusalCauseOf(detail: string): string {
-  const repairAt = detail.indexOf(" Repair:");
-  return repairAt === -1 ? detail : detail.slice(0, repairAt);
+  return splitRepair(detail)?.problem ?? detail;
 }
 
 export const missedNightAgeMilliseconds = 36 * 60 * 60 * 1000;
@@ -302,7 +302,10 @@ export function missedNightProblemsOf(
   return [
     storeProblemOf(
       "no-recent-push",
-      `The newest push receipt arrived at ${latest.arrivedAt}. Repair: check that the nightly run ran, then push its batches.`,
+      refusalLine({
+        problem: `The newest push receipt arrived at ${latest.arrivedAt}.`,
+        repair: "check that the nightly run ran, then push its batches.",
+      }),
     ),
   ];
 }
@@ -411,7 +414,11 @@ export function rhythmStatusReplyOf(
             {
               raisedBy: "rhythm-status",
               kind: "morning-line-over-limit",
-              detail: `The morning line came to ${String(answer.length)} code points, over its limit. Repair: run rhythm status --wiki <root> --json and read the lists.`,
+              detail: refusalLine({
+                problem: `The morning line came to ${String(answer.length)} code points, over its limit.`,
+                repair:
+                  "run rhythm status --wiki <root> --json and read the lists.",
+              }),
               line: morningLineFallback,
             },
           ],

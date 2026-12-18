@@ -60,6 +60,7 @@ import {
 } from "./plan-prepare/inputs.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
 
@@ -307,8 +308,11 @@ function recordHeadOf(request: RelationshipPlanRequest):
   if (recordId === "") {
     return {
       ok: false,
-      message:
-        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
+      message: refusalLine({
+        problem: "Record ID cannot be blank.",
+        repair:
+          "pass --record a non-empty record_id and run the command again.",
+      }),
     };
   }
   if (request.draftMode.kind !== "audit-draft") return { ok: true, recordId };
@@ -385,8 +389,11 @@ export async function preparePlanCommandContext(
     case "weekly-log-problem":
       return {
         kind: "refused",
-        message:
-          "Weekly log cannot be used. Repair: run `family check --wiki <root>` and fix the weekly-log finding before retrying.",
+        message: refusalLine({
+          problem: "Weekly log cannot be used.",
+          repair:
+            "run `family check --wiki <root>` and fix the weekly-log finding before retrying.",
+        }),
       };
     default: {
       const unhandled: never = prepared;

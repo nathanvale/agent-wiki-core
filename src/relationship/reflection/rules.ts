@@ -4,6 +4,7 @@ import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { parseLocalDay } from "../../shared/local-day/rules.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export const reflectionTextLimitBytes = 16 * 1024;
 
@@ -34,8 +35,11 @@ export function parseRefersToOption(raw: string): RefersToParseOutcome {
     if (parts.length !== 2) {
       return {
         ok: false,
-        message:
-          "Invalid --refers-to span. Repair: pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD, then run reflection add again.",
+        message: refusalLine({
+          problem: "Invalid --refers-to span.",
+          repair:
+            "pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD, then run reflection add again.",
+        }),
       };
     }
     const from = parseLocalDay(parts[0] ?? "");
@@ -43,15 +47,22 @@ export function parseRefersToOption(raw: string): RefersToParseOutcome {
     if (from === null || through === null) {
       return {
         ok: false,
-        message:
-          "Invalid --refers-to date in span. Repair: pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD with real calendar dates, then run reflection add again.",
+        message: refusalLine({
+          problem: "Invalid --refers-to date in span.",
+          repair:
+            "pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD with real calendar dates, then run reflection add again.",
+        }),
       };
     }
     if (from > through) {
       return {
         ok: false,
-        message:
-          "Invalid --refers-to span: start date must not be after end date. Repair: pass --refers-to as YYYY-MM-DD..YYYY-MM-DD with the earlier date first, then run reflection add again.",
+        message: refusalLine({
+          problem:
+            "Invalid --refers-to span: start date must not be after end date.",
+          repair:
+            "pass --refers-to as YYYY-MM-DD..YYYY-MM-DD with the earlier date first, then run reflection add again.",
+        }),
       };
     }
     return { ok: true, span: { from, through } };
@@ -60,8 +71,11 @@ export function parseRefersToOption(raw: string): RefersToParseOutcome {
   if (day === null) {
     return {
       ok: false,
-      message:
-        "Invalid --refers-to date. Repair: pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD, then run reflection add again.",
+      message: refusalLine({
+        problem: "Invalid --refers-to date.",
+        repair:
+          "pass --refers-to as YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD, then run reflection add again.",
+      }),
     };
   }
   return { ok: true, span: { from: day, through: day } };

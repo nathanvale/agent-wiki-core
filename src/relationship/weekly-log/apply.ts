@@ -30,6 +30,7 @@ import {
 } from "./apply/transaction.ts";
 import type { LogRowId, WeeklyLogRelativePath } from "./rules.ts";
 import { wikiWriteCauseOf } from "../wiki-write-stations.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -225,7 +226,10 @@ function unconfirmedResultPayload(input: {
       ? "Weekly log apply started and did not confirm."
       : `Weekly log apply started and did not confirm: ${holder.writeFailure.message}`;
   return {
-    message: `${detail} Repair: run state report, inspect ${prepared.targetFile}, and run weekly-log apply again with the same draft (fix the draft first if it now refuses).`,
+    message: refusalLine({
+      problem: `${detail}`,
+      repair: `run state report, inspect ${prepared.targetFile}, and run weekly-log apply again with the same draft (fix the draft first if it now refuses).`,
+    }),
     data: null,
   };
 }
@@ -323,7 +327,10 @@ export function weeklyLogApplyFor<const Cli extends string>(
         return context.result(
           { commandIdentity: identity, causeCode },
           {
-            message: `Weekly log apply refused (${txOutcome.kind}). Repair: run state report and retry.`,
+            message: refusalLine({
+              problem: `Weekly log apply refused (${txOutcome.kind}).`,
+              repair: "run state report and retry.",
+            }),
             data:
               causeCode === "DOMAIN_WIKI_WRITE_UNAVAILABLE"
                 ? { retryAfterMs: null }

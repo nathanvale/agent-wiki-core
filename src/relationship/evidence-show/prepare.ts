@@ -48,6 +48,7 @@ import {
   indexChapterSummaries,
   indexEligibleRecordItems,
 } from "./resolve/rules.ts";
+import { hasRepair, refusalLine } from "../../shared/refusal-line.ts";
 
 export type EvidenceShowCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -84,9 +85,12 @@ function mapStoreRefusal(
 }
 
 function surfaceFaultRefusal(recordId: string, fault: SurfaceFault): string {
-  return fault.repair.includes("Repair:")
+  return hasRepair(fault.repair)
     ? `Record "${recordId}" could not be read: ${fault.repair}`
-    : `Record "${recordId}" could not be read. Repair: ${fault.repair}`;
+    : refusalLine({
+        problem: `Record "${recordId}" could not be read.`,
+        repair: `${fault.repair}`,
+      });
 }
 
 async function readRecordNoteForEvidence(input: {

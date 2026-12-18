@@ -12,6 +12,7 @@ import { parseClaimEvidence } from "../section/claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../section/claim-evidence/rules.ts";
 import type { ChapterClaimItem } from "../section/rules.ts";
 import { isValidMomentTitle } from "../section/title/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const volumeKeySchema = z
   .string()
@@ -272,7 +273,11 @@ function scanClaimEvidenceSegment(
   if (unknownRaw !== null) {
     state.faults.push({
       kind: "shape-provenance-malformed",
-      detail: `Provenance field "claim evidence" holds unrecognized reference "${unknownRaw}". Repair: cite a chapter key ("chapter yyyy-mm"), a weekly-log row ("log L<n>"), or a source locator ("<source>:<id>").`,
+      detail: refusalLine({
+        problem: `Provenance field "claim evidence" holds unrecognized reference "${unknownRaw}".`,
+        repair:
+          'cite a chapter key ("chapter yyyy-mm"), a weekly-log row ("log L<n>"), or a source locator ("<source>:<id>").',
+      }),
     });
     return;
   }

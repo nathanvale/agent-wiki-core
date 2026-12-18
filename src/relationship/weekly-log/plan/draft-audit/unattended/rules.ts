@@ -5,6 +5,7 @@ import {
   type WeeklyLogRow,
   isOwnerLogKind,
 } from "../../../rules.ts";
+import { refusalLine } from "../../../../../shared/refusal-line.ts";
 
 export type UnattendedRowFindingKind =
   | "owner-kind-unattended"
@@ -18,20 +19,32 @@ type UnattendedRowFinding = {
   readonly detail: string;
 };
 
-const acceptingRowDetail =
-  "This row accepts a suggestion, which makes it an owner-kind row. Repair: append it with the owner present.";
+const acceptingRowDetail = refusalLine({
+  problem: "This row accepts a suggestion, which makes it an owner-kind row.",
+  repair: "append it with the owner present.",
+});
 
-const nextTimeDetail =
-  'Row kind "next-time" is something for the owner to raise or do, not an event or a fact. Repair: write it as a suggestion, or append it with the owner present.';
+const nextTimeDetail = refusalLine({
+  problem:
+    'Row kind "next-time" is something for the owner to raise or do, not an event or a fact.',
+  repair: "write it as a suggestion, or append it with the owner present.",
+});
 
-const pushedEvidenceDetail =
-  "A row appended in unattended mode must cite pushed evidence that is not the owner's own words. Repair: cite the pushed item, or append it with the owner present.";
+const pushedEvidenceDetail = refusalLine({
+  problem:
+    "A row appended in unattended mode must cite pushed evidence that is not the owner's own words.",
+  repair: "cite the pushed item, or append it with the owner present.",
+});
 
 const emptyRowsById: ReadonlyMap<LogRowId, WeeklyLogRow> = new Map();
 
 function ownerKindDetail(row: WeeklyLogRow): string {
   return isOwnerLogKind(row.kind)
-    ? `Row kind "${row.kind.name}" is an owner kind. Repair: write it as a suggestion, or append it with the owner present.`
+    ? refusalLine({
+        problem: `Row kind "${row.kind.name}" is an owner kind.`,
+        repair:
+          "write it as a suggestion, or append it with the owner present.",
+      })
     : acceptingRowDetail;
 }
 

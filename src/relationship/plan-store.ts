@@ -49,6 +49,7 @@ import type {
 } from "./archetypes/table/rules.ts";
 import { wikiHighestLevelOf } from "./privacy/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
+import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
 
 export type LoadedPlanStore = {
   readonly selection: ItemStoreSelection;
@@ -212,8 +213,16 @@ export async function resolveRecordForPlan(
   }
   const message =
     resolution.kind === "shared"
-      ? `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`
-      : `Record "${recordId}" was not found among filed records of enabled families (${families.join(", ")}). Repair: pass --record the record_id of one filed record in an enabled family and run the command again.`;
+      ? refusalLine({
+          problem: `Record "${recordId}" is shared by more than one filed record.`,
+          repair:
+            "give each filed record a unique record_id, then run the command again.",
+        })
+      : refusalLine({
+          problem: `Record "${recordId}" was not found among filed records of enabled families (${families.join(", ")}).`,
+          repair:
+            "pass --record the record_id of one filed record in an enabled family and run the command again.",
+        });
   return { kind: "refused", message };
 }
 
@@ -232,12 +241,15 @@ export function readPlanTables(
     !familyTableOutcome.ok &&
     familyTableOutcome.detail !== "File does not exist."
   ) {
-    const repairSuffix = familyTableOutcome.detail.includes("Repair:")
-      ? ""
-      : ` Repair: Fix ${familyTableOutcome.path} and run again.`;
+    const problem = `${familyTableOutcome.path}: ${familyTableOutcome.detail}`;
     return {
       ok: false,
-      message: `${familyTableOutcome.path}: ${familyTableOutcome.detail}${repairSuffix}`,
+      message: hasRepair(familyTableOutcome.detail)
+        ? problem
+        : refusalLine({
+            problem,
+            repair: `Fix ${familyTableOutcome.path} and run again.`,
+          }),
     };
   }
   const familyTable = familyTableOutcome.ok ? familyTableOutcome.table : null;
@@ -252,7 +264,11 @@ export function readPlanTables(
   if (archetypeOutcome.kind === "invalid") {
     return {
       ok: false,
-      message: `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check --wiki <root> before retrying.`,
+      message: refusalLine({
+        problem: `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}).`,
+        repair:
+          "fix archetypes.json and run family check --wiki <root> before retrying.",
+      }),
     };
   }
   return {

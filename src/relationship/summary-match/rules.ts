@@ -16,6 +16,7 @@ import {
   type SummaryMatchFinding,
   titleAndWindowFindings,
 } from "./window/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type ValidSummaryLine = Extract<ParsedSummaryLine, { readonly ok: true }>;
 
@@ -90,11 +91,14 @@ function missingCountedPartFindings(
       ? "the recorded counted part"
       : formatCountedPart(expectedCountedPart(provenanceCounted));
   const repair = hasGapsPart
-    ? `Repair: include "${expectedText}" in the summary line.`
-    : `Repair: include "${expectedText}" and the gaps part in the summary line.`;
+    ? `include "${expectedText}" in the summary line.`
+    : `include "${expectedText}" and the gaps part in the summary line.`;
   return [
     mismatch(
-      `Chapter "${heading}" summary line omits the counted part (summary line has none; provenance fields expect "${expectedText}"). ${repair}`,
+      refusalLine({
+        problem: `Chapter "${heading}" summary line omits the counted part (summary line has none; provenance fields expect "${expectedText}").`,
+        repair,
+      }),
     ),
   ];
 }
@@ -109,7 +113,11 @@ function missingGapsPartFindings(
       : formatGapCount(provenanceGapCount);
   return [
     mismatch(
-      `Chapter "${heading}" summary line omits the gaps part (summary line has none; provenance fields expect "${expectedText}"). Repair: include the gaps part matching provenance coverage gaps in the summary line.`,
+      refusalLine({
+        problem: `Chapter "${heading}" summary line omits the gaps part (summary line has none; provenance fields expect "${expectedText}").`,
+        repair:
+          "include the gaps part matching provenance coverage gaps in the summary line.",
+      }),
     ),
   ];
 }
@@ -123,7 +131,11 @@ function compareNamedKinds(
   if (isKindOrderPermutation(actual, expected)) {
     return [
       mismatch(
-        `Chapter "${heading}" summary line kind order ("${formatKindList(actual)}") does not match provenance counted order ("${formatKindList(expected)}"). Repair: order the summary line's kinds to match the provenance counted field.`,
+        refusalLine({
+          problem: `Chapter "${heading}" summary line kind order ("${formatKindList(actual)}") does not match provenance counted order ("${formatKindList(expected)}").`,
+          repair:
+            "order the summary line's kinds to match the provenance counted field.",
+        }),
       ),
     ];
   }
@@ -138,7 +150,11 @@ function compareNamedKinds(
     ) {
       findings.push(
         mismatch(
-          `Chapter "${heading}" summary line count ("${String(actualEntry.count)} ${actualEntry.name}") does not match provenance counted ("${String(expectedEntry.count)} ${expectedEntry.name}"). Repair: update the summary line count to match the provenance counted field.`,
+          refusalLine({
+            problem: `Chapter "${heading}" summary line count ("${String(actualEntry.count)} ${actualEntry.name}") does not match provenance counted ("${String(expectedEntry.count)} ${expectedEntry.name}").`,
+            repair:
+              "update the summary line count to match the provenance counted field.",
+          }),
         ),
       );
     } else if (
@@ -147,7 +163,11 @@ function compareNamedKinds(
     ) {
       findings.push(
         mismatch(
-          `Chapter "${heading}" summary line count name ("${actualEntry.name}") does not match provenance counted name ("${expectedEntry.name}"). Repair: update the summary line count name to match the provenance counted field.`,
+          refusalLine({
+            problem: `Chapter "${heading}" summary line count name ("${actualEntry.name}") does not match provenance counted name ("${expectedEntry.name}").`,
+            repair:
+              "update the summary line count name to match the provenance counted field.",
+          }),
         ),
       );
     } else if (
@@ -156,7 +176,11 @@ function compareNamedKinds(
     ) {
       findings.push(
         mismatch(
-          `Chapter "${heading}" summary line counted entry ("${String(actualEntry.count)} ${actualEntry.name}") does not match provenance counted entry ("${String(expectedEntry.count)} ${expectedEntry.name}"). Repair: update the summary line counted part to match the provenance counted field.`,
+          refusalLine({
+            problem: `Chapter "${heading}" summary line counted entry ("${String(actualEntry.count)} ${actualEntry.name}") does not match provenance counted entry ("${String(expectedEntry.count)} ${expectedEntry.name}").`,
+            repair:
+              "update the summary line counted part to match the provenance counted field.",
+          }),
         ),
       );
     }
@@ -173,7 +197,10 @@ function compareCountedParts(
   if (actual.kinds.length !== expected.kinds.length) {
     return [
       mismatch(
-        `Chapter "${heading}" summary line counted part ("${formatCountedPart(actual)}") does not match provenance counted ("${formatCountedPart(expected)}"). Repair: update the summary line counted part to "${formatCountedPart(expected)}".`,
+        refusalLine({
+          problem: `Chapter "${heading}" summary line counted part ("${formatCountedPart(actual)}") does not match provenance counted ("${formatCountedPart(expected)}").`,
+          repair: `update the summary line counted part to "${formatCountedPart(expected)}".`,
+        }),
       ),
     ];
   }
@@ -181,7 +208,11 @@ function compareCountedParts(
   if (actual.otherCount !== expected.otherCount) {
     findings.push(
       mismatch(
-        `Chapter "${heading}" summary line "other" sum (${String(actual.otherCount)}) does not match provenance counted remainder (${String(expected.otherCount)}). Repair: update the summary line "other" count to match the sum of the remaining provenance kinds.`,
+        refusalLine({
+          problem: `Chapter "${heading}" summary line "other" sum (${String(actual.otherCount)}) does not match provenance counted remainder (${String(expected.otherCount)}).`,
+          repair:
+            'update the summary line "other" count to match the sum of the remaining provenance kinds.',
+        }),
       ),
     );
   }
@@ -197,14 +228,22 @@ function dateFindings(
   if (summaryLine.firstLocalDate !== window.firstLocalDate) {
     findings.push(
       mismatch(
-        `Chapter "${heading}" summary line first date (${summaryLine.firstLocalDate}) does not match provenance window first date (${window.firstLocalDate}). Repair: update the summary line or provenance window so both name the same first local day.`,
+        refusalLine({
+          problem: `Chapter "${heading}" summary line first date (${summaryLine.firstLocalDate}) does not match provenance window first date (${window.firstLocalDate}).`,
+          repair:
+            "update the summary line or provenance window so both name the same first local day.",
+        }),
       ),
     );
   }
   if (summaryLine.lastLocalDate !== window.lastLocalDate) {
     findings.push(
       mismatch(
-        `Chapter "${heading}" summary line last date (${summaryLine.lastLocalDate}) does not match provenance window last date (${window.lastLocalDate}). Repair: update the summary line or provenance window so both name the same last local day.`,
+        refusalLine({
+          problem: `Chapter "${heading}" summary line last date (${summaryLine.lastLocalDate}) does not match provenance window last date (${window.lastLocalDate}).`,
+          repair:
+            "update the summary line or provenance window so both name the same last local day.",
+        }),
       ),
     );
   }
@@ -230,7 +269,10 @@ function revisionDateFindings(input: {
         case "revised":
           return [
             mismatch(
-              `Chapter "${heading}" provenance carries revised date (${provenanceRevision.revisedDate}) but its summary line has no revised part. Repair: append " · revised <day> <Mon> <year>" matching "${provenanceRevision.revisedDate}" to the summary line.`,
+              refusalLine({
+                problem: `Chapter "${heading}" provenance carries revised date (${provenanceRevision.revisedDate}) but its summary line has no revised part.`,
+                repair: `append " · revised <day> <Mon> <year>" matching "${provenanceRevision.revisedDate}" to the summary line.`,
+              }),
             ),
           ];
         default: {
@@ -243,7 +285,10 @@ function revisionDateFindings(input: {
         case "none":
           return [
             mismatch(
-              `Chapter "${heading}" summary line carries revised date (${summaryRevision.revisedDate}) but provenance has no revised field. Repair: add "revised ${summaryRevision.revisedDate}; replaces <seal>" to provenance or remove the revised part from the summary line.`,
+              refusalLine({
+                problem: `Chapter "${heading}" summary line carries revised date (${summaryRevision.revisedDate}) but provenance has no revised field.`,
+                repair: `add "revised ${summaryRevision.revisedDate}; replaces <seal>" to provenance or remove the revised part from the summary line.`,
+              }),
             ),
           ];
         case "revised":
@@ -251,7 +296,11 @@ function revisionDateFindings(input: {
             ? []
             : [
                 mismatch(
-                  `Chapter "${heading}" summary line revised date (${summaryRevision.revisedDate}) does not match provenance revised date (${provenanceRevision.revisedDate}). Repair: update the summary line or provenance revised field so both name the same local day.`,
+                  refusalLine({
+                    problem: `Chapter "${heading}" summary line revised date (${summaryRevision.revisedDate}) does not match provenance revised date (${provenanceRevision.revisedDate}).`,
+                    repair:
+                      "update the summary line or provenance revised field so both name the same local day.",
+                  }),
                 ),
               ];
         default: {
@@ -306,7 +355,11 @@ function summaryLineFindings(
   ) {
     findings.push(
       mismatch(
-        `Chapter "${block.heading}" summary line gap count (${formatGapCount(summaryLine.gapCount)}) does not match provenance coverage gaps (${formatGapCount(provenance.coverageGapCount)}). Repair: update the summary line gaps part to match the number of coverage gap entries.`,
+        refusalLine({
+          problem: `Chapter "${block.heading}" summary line gap count (${formatGapCount(summaryLine.gapCount)}) does not match provenance coverage gaps (${formatGapCount(provenance.coverageGapCount)}).`,
+          repair:
+            "update the summary line gaps part to match the number of coverage gap entries.",
+        }),
       ),
     );
   }
@@ -318,7 +371,11 @@ function summaryLineFindings(
   ) {
     findings.push(
       mismatch(
-        `Chapter "${block.heading}" summary line attribution ("${summaryLine.attribution}") does not match provenance approved attribution ("${provenance.attribution}"). Repair: update the summary line or provenance approved field so both name the same attribution.`,
+        refusalLine({
+          problem: `Chapter "${block.heading}" summary line attribution ("${summaryLine.attribution}") does not match provenance approved attribution ("${provenance.attribution}").`,
+          repair:
+            "update the summary line or provenance approved field so both name the same attribution.",
+        }),
       ),
     );
   }

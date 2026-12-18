@@ -7,6 +7,7 @@ import {
   patternDecisionKindOf,
   sightingEvidenceOf,
 } from "../rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 export type PatternDecisionFindingKind =
   | "pattern-kind-mixed"
@@ -38,21 +39,21 @@ function repairTextFor(
   switch (reason) {
     case "withheld":
       return mode === "audit"
-        ? `Repair: append a correction row withdrawing "${rowId}" and, if the pattern still holds, record a new decision citing only readable, non-withdrawn sightings.`
-        : "Repair: cite only readable, non-withdrawn sightings of this record at or below the active privacy level.";
+        ? `append a correction row withdrawing "${rowId}" and, if the pattern still holds, record a new decision citing only readable, non-withdrawn sightings.`
+        : "cite only readable, non-withdrawn sightings of this record at or below the active privacy level.";
     case "mixed":
       return mode === "audit"
-        ? `Repair: append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing sightings of one candidate-eligible log kind.`
-        : "Repair: cite only sightings of one candidate-eligible log kind in refs.";
+        ? `append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing sightings of one candidate-eligible log kind.`
+        : "cite only sightings of one candidate-eligible log kind in refs.";
     case "outside-span":
       return mode === "audit"
-        ? `Repair: append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing only sightings inside at least two non-overlapping detector spans.`
-        : "Repair: cite only sightings inside at least two non-overlapping chapter windows or spans.";
+        ? `append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing only sightings inside at least two non-overlapping detector spans.`
+        : "cite only sightings inside at least two non-overlapping chapter windows or spans.";
     case "one-window":
     case "empty":
       return mode === "audit"
-        ? `Repair: append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing sightings from at least two non-overlapping detector spans.`
-        : "Repair: cite sightings from at least two non-overlapping chapter windows or spans.";
+        ? `append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing sightings from at least two non-overlapping detector spans.`
+        : "cite sightings from at least two non-overlapping chapter windows or spans.";
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -88,23 +89,35 @@ export function patternDecisionFindingForRow(input: {
         case "withheld":
           return {
             kind: "row-withheld",
-            detail: `Pattern decision row "${input.row.id}" cites a withheld or withdrawn row; pattern decisions never release withheld rows. ${repair}`,
+            detail: refusalLine({
+              problem: `Pattern decision row "${input.row.id}" cites a withheld or withdrawn row; pattern decisions never release withheld rows.`,
+              repair,
+            }),
           };
         case "mixed":
           return {
             kind: "pattern-kind-mixed",
-            detail: `Pattern decision row "${input.row.id}" refs must all share one candidate-eligible log kind. ${repair}`,
+            detail: refusalLine({
+              problem: `Pattern decision row "${input.row.id}" refs must all share one candidate-eligible log kind.`,
+              repair,
+            }),
           };
         case "outside-span":
           return {
             kind: "pattern-refs-one-window",
-            detail: `Pattern decision row "${input.row.id}" cites a row that falls outside any detector span. ${repair}`,
+            detail: refusalLine({
+              problem: `Pattern decision row "${input.row.id}" cites a row that falls outside any detector span.`,
+              repair,
+            }),
           };
         case "one-window":
         case "empty":
           return {
             kind: "pattern-refs-one-window",
-            detail: `Pattern decision row "${input.row.id}" refs must span at least two non-overlapping detector spans. ${repair}`,
+            detail: refusalLine({
+              problem: `Pattern decision row "${input.row.id}" refs must span at least two non-overlapping detector spans.`,
+              repair,
+            }),
           };
         default: {
           const unhandled: never = outcome.reason;
@@ -140,7 +153,10 @@ function sightingEvidenceFindingForRow(input: {
   return {
     line: input.row.line,
     kind: "log-row-evidence",
-    detail: `Pattern decision row "${input.row.id}" evidence must copy the deduplicated evidence of its cited sightings. Repair: set evidence to "${expectedList}".`,
+    detail: refusalLine({
+      problem: `Pattern decision row "${input.row.id}" evidence must copy the deduplicated evidence of its cited sightings.`,
+      repair: `set evidence to "${expectedList}".`,
+    }),
   };
 }
 

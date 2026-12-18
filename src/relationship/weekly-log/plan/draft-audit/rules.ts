@@ -43,6 +43,7 @@ import {
   parseWeeklyLogRelativePath,
 } from "../../rules.ts";
 import type { UnattendedRowFindingKind } from "./unattended/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type WeeklyLogDraftAuditKind =
   | "row-id-gap"
@@ -142,7 +143,10 @@ function auditSingleDraftRow(input: {
       check: "draft-audit",
       kind: "log-row-kind",
       line: row.line,
-      detail: `Row "${row.id}" uses kind "owner-note", which cannot be drafted. Repair: owner-note rows are written only by brief refresh --rescue.`,
+      detail: refusalLine({
+        problem: `Row "${row.id}" uses kind "owner-note", which cannot be drafted.`,
+        repair: "owner-note rows are written only by brief refresh --rescue.",
+      }),
     });
   }
   if (row.record !== input.targetRecordId) {

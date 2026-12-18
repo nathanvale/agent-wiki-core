@@ -19,6 +19,7 @@ import {
   volumeOrderFindings,
   volumeShapeFindings,
 } from "../volume/shape/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type { ShapeFinding };
 
@@ -70,7 +71,11 @@ function chapterShapeFindings(block: ParsedChapterBlock): ShapeFinding[] {
   ) {
     findings.push({
       kind: "shape-revision-reason",
-      detail: `Chapter "${block.heading}" is revised and must carry a "Revised because: <reason>" line directly under its summary line. Repair: add "Revised because: <reason>" directly under the summary line.`,
+      detail: refusalLine({
+        problem: `Chapter "${block.heading}" is revised and must carry a "Revised because: <reason>" line directly under its summary line.`,
+        repair:
+          'add "Revised because: <reason>" directly under the summary line.',
+      }),
       isSummaryLine: true,
     });
   }
@@ -169,7 +174,10 @@ function draftKeyOrderFindings(
     )
     .map((draftEntry) => ({
       kind: "shape-chapter-order",
-      detail: `Draft chapter "${draftEntry.key}" must come after approved chapter "${latestApproved.key}" by key and non-overlapping window. Repair: start the draft chapter after approved chapter "${latestApproved.key}" ends.`,
+      detail: refusalLine({
+        problem: `Draft chapter "${draftEntry.key}" must come after approved chapter "${latestApproved.key}" by key and non-overlapping window.`,
+        repair: `start the draft chapter after approved chapter "${latestApproved.key}" ends.`,
+      }),
     }));
 }
 
@@ -212,10 +220,19 @@ function factTableOrderDetail(
   briefHeading: string,
 ): string {
   const details: Readonly<Record<FactTableBlockKind, string>> = {
-    "standing-facts": `Standing facts must appear once after "${briefHeading}" and before "Plans" and chapters. Repair: place "Standing facts" after "${briefHeading}" and before "Plans" and any chapter.`,
-    plans: `Plans must appear once after "Standing facts" (and "${briefHeading}") and before chapters. Repair: place "Plans" after "Standing facts" and before any chapter.`,
-    "superseded-facts":
-      'Superseded facts must appear once at the end of the relationship section after all chapters. Repair: place "Superseded facts" after all chapters.',
+    "standing-facts": refusalLine({
+      problem: `Standing facts must appear once after "${briefHeading}" and before "Plans" and chapters.`,
+      repair: `place "Standing facts" after "${briefHeading}" and before "Plans" and any chapter.`,
+    }),
+    plans: refusalLine({
+      problem: `Plans must appear once after "Standing facts" (and "${briefHeading}") and before chapters.`,
+      repair: 'place "Plans" after "Standing facts" and before any chapter.',
+    }),
+    "superseded-facts": refusalLine({
+      problem:
+        "Superseded facts must appear once at the end of the relationship section after all chapters.",
+      repair: 'place "Superseded facts" after all chapters.',
+    }),
   };
   return details[tableKind];
 }
@@ -261,7 +278,10 @@ function orderFindingForBlock(
   ) {
     return {
       kind: "fact-table-order",
-      detail: `Fact tables must appear after "${state.briefHeading}". Repair: move fact tables below "${state.briefHeading}".`,
+      detail: refusalLine({
+        problem: `Fact tables must appear after "${state.briefHeading}".`,
+        repair: `move fact tables below "${state.briefHeading}".`,
+      }),
     };
   }
   if (
@@ -270,8 +290,10 @@ function orderFindingForBlock(
   ) {
     return {
       kind: "fact-table-order",
-      detail:
-        'Superseded facts must appear after all chapters and volumes. Repair: move "Superseded facts" below the last chapter or volume.',
+      detail: refusalLine({
+        problem: "Superseded facts must appear after all chapters and volumes.",
+        repair: 'move "Superseded facts" below the last chapter or volume.',
+      }),
     };
   }
   if (
@@ -334,11 +356,21 @@ function knownBlockOrderFindings(
     ...findings,
     ...descendingKeyFindings(
       draftEntries,
-      "Draft chapters must appear in strictly descending key and non-overlapping window order. Repair: order draft chapters newest first with non-overlapping windows.",
+      refusalLine({
+        problem:
+          "Draft chapters must appear in strictly descending key and non-overlapping window order.",
+        repair:
+          "order draft chapters newest first with non-overlapping windows.",
+      }),
     ),
     ...descendingKeyFindings(
       approvedEntries,
-      "Approved chapters must appear in strictly descending key and non-overlapping window order. Repair: order approved chapters newest first with non-overlapping windows.",
+      refusalLine({
+        problem:
+          "Approved chapters must appear in strictly descending key and non-overlapping window order.",
+        repair:
+          "order approved chapters newest first with non-overlapping windows.",
+      }),
     ),
     ...draftKeyOrderFindings(draftEntries, approvedEntries),
     ...volumeOrderFindings(volumeBlocks),

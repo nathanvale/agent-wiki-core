@@ -24,6 +24,7 @@ import {
   captureSpanLabel,
   reflectionTextLimitBytes,
 } from "./rules.ts";
+import { refusalLine, splitRepair } from "../../shared/refusal-line.ts";
 
 export const reflectionWriteEffect = "item-store.write";
 
@@ -88,20 +89,19 @@ export type CaptureCommandOutcome =
 
 export function stripRepairSuffix(message: string): string {
   const clean = singleLine(message);
-  const repairIndex = clean.lastIndexOf("Repair:");
-  return repairIndex >= 0 ? clean.slice(0, repairIndex).trimEnd() : clean;
+  return splitRepair(clean)?.problem ?? clean;
 }
 
 function storeRepairOf(message: string): string | null {
   const clean = singleLine(message);
-  const repairIndex = clean.lastIndexOf("Repair:");
-  return repairIndex >= 0
-    ? clean.slice(repairIndex + "Repair:".length).trim()
-    : null;
+  return splitRepair(clean)?.repair ?? null;
 }
 
 export function captureRefusalLine(causeWords: string, repair: string): string {
-  return `${singleLine(causeWords)} Repair: ${singleLine(repair)}`;
+  return refusalLine({
+    problem: `${singleLine(causeWords)}`,
+    repair: `${singleLine(repair)}`,
+  });
 }
 
 export function preconditionRefusal(

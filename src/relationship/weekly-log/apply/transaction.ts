@@ -13,6 +13,7 @@ import type {
   WeeklyLogApplyCommandOptions,
 } from "./prepare.ts";
 import { type NonEmptyDraftLogRows, hasSealedLogTail } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export const weeklyLogWriteEffect = "weekly-log.append";
 
@@ -177,7 +178,10 @@ export function preEffectFailureAnswer(
     return {
       causeCode: "DOMAIN_WIKI_WRITE_REFUSED" as const,
       reason: "target-changed",
-      message: `${failure.path} changed on disk before weekly-log apply started. Repair: inspect ${failure.path} and run weekly-log apply again.`,
+      message: refusalLine({
+        problem: `${failure.path} changed on disk before weekly-log apply started.`,
+        repair: `inspect ${failure.path} and run weekly-log apply again.`,
+      }),
       data: null,
     };
   }
@@ -186,7 +190,10 @@ export function preEffectFailureAnswer(
     reason: "target-refused",
     message:
       failure?.message ??
-      `${fallbackFile} could not be checked before write. Repair: inspect ${fallbackFile} and run weekly-log apply again.`,
+      refusalLine({
+        problem: `${fallbackFile} could not be checked before write.`,
+        repair: `inspect ${fallbackFile} and run weekly-log apply again.`,
+      }),
     data: null,
   };
 }

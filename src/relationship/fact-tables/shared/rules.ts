@@ -9,6 +9,7 @@ import {
   type EvidenceEntry,
   parseEvidenceEntry,
 } from "../../section/claim-evidence/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 const tableRowNumberSchema = z.int().min(1).brand<"TableRowNumber">();
 
@@ -345,28 +346,36 @@ function parseOneClassifiedRowMetaSegment(input: {
   const groupResult = factGroupSchema.safeParse(rawGroup);
   const knownByResult = factKnownBySchema.safeParse(rawKnownBy);
   const evidence = parseNonEmptyEvidence(rawEvidence);
+  const addFault = (
+    kind: FactTableEntryFault["kind"],
+    problem: string,
+    repair: string,
+  ): void => {
+    input.faults.push({
+      kind,
+      rowNumber: parsedNumber,
+      detail: refusalLine({ problem, repair }),
+    });
+  };
 
-  if (!groupResult.success) {
-    input.faults.push({
-      kind: "fact-group-invalid",
-      rowNumber: parsedNumber,
-      detail: `${input.tableHeading} row ${String(parsedNumber)} has unknown fact group "${rawGroup}". Repair: use one of identity, people-and-animals, health, dates, situation, or preferences.`,
-    });
-  }
-  if (!knownByResult.success) {
-    input.faults.push({
-      kind: "fact-known-by-invalid",
-      rowNumber: parsedNumber,
-      detail: `${input.tableHeading} row ${String(parsedNumber)} has unknown known-by value "${rawKnownBy}". Repair: use said, observed, or document.`,
-    });
-  }
-  if (evidence === null) {
-    input.faults.push({
-      kind: "fact-evidence-empty",
-      rowNumber: parsedNumber,
-      detail: `${input.tableHeading} row ${String(parsedNumber)} must carry at least one evidence entry. Repair: cite a source locator, chapter reference, or weekly log reference.`,
-    });
-  }
+  if (!groupResult.success)
+    addFault(
+      "fact-group-invalid",
+      `${input.tableHeading} row ${String(parsedNumber)} has unknown fact group "${rawGroup}".`,
+      "use one of identity, people-and-animals, health, dates, situation, or preferences.",
+    );
+  if (!knownByResult.success)
+    addFault(
+      "fact-known-by-invalid",
+      `${input.tableHeading} row ${String(parsedNumber)} has unknown known-by value "${rawKnownBy}".`,
+      "use said, observed, or document.",
+    );
+  if (evidence === null)
+    addFault(
+      "fact-evidence-empty",
+      `${input.tableHeading} row ${String(parsedNumber)} must carry at least one evidence entry.`,
+      "cite a source locator, chapter reference, or weekly log reference.",
+    );
   if (!groupResult.success || !knownByResult.success) return;
 
   const classification = classifyStandingFact({
@@ -374,11 +383,11 @@ function parseOneClassifiedRowMetaSegment(input: {
     knownBy: knownByResult.data,
   });
   if (classification === null) {
-    input.faults.push({
-      kind: "health-fact-observed",
-      rowNumber: parsedNumber,
-      detail: `${input.tableHeading} row ${String(parsedNumber)} has fact group "health" with known-by "observed". Repair: record a health fact only with known-by "said" or "document" after owner confirmation.`,
-    });
+    addFault(
+      "health-fact-observed",
+      `${input.tableHeading} row ${String(parsedNumber)} has fact group "health" with known-by "observed".`,
+      'record a health fact only with known-by "said" or "document" after owner confirmation.',
+    );
     return;
   }
   if (evidence === null) return;
@@ -410,26 +419,19 @@ export function rowEntryMismatchList(input: {
     input.visibleRows.map((row) => row.rowNumber),
   );
   const metaRowNumbers = new Set<TableRowNumber>(input.metaRowKeys);
-  for (const fault of input.faults) {
-    if (fault.rowNumber !== null) {
-      metaRowNumbers.add(fault.rowNumber);
-    }
-  }
+  for (const fault of input.faults)
+    if (fault.rowNumber !== null) metaRowNumbers.add(fault.rowNumber);
   const mismatches: RowAlignmentMismatch[] = [];
-  for (const row of input.visibleRows) {
-    if (!metaRowNumbers.has(row.rowNumber)) {
+  for (const row of input.visibleRows)
+    if (!metaRowNumbers.has(row.rowNumber))
       mismatches.push({
         kind: "missing-meta",
         rowNumber: row.rowNumber,
         line: row.line,
       });
-    }
-  }
-  for (const rowNumber of metaRowNumbers) {
-    if (!visibleRowNumbers.has(rowNumber)) {
+  for (const rowNumber of metaRowNumbers)
+    if (!visibleRowNumbers.has(rowNumber))
       mismatches.push({ kind: "extra-meta", rowNumber });
-    }
-  }
   return mismatches;
 }
 
@@ -455,9 +457,7 @@ export function parseBlockEntryLines<TMeta>(input: {
   readonly faults: readonly FactTableEntryFault[];
 } {
   const trimmed = input.raw.trim();
-  if (trimmed === "none") {
-    return { rows: new Map(), faults: [] };
-  }
+  if (trimmed === "none") return { rows: new Map(), faults: [] };
   if (
     trimmed.length === 0 ||
     trimmed !== input.raw ||
@@ -476,9 +476,8 @@ export function parseBlockEntryLines<TMeta>(input: {
   }
   const rows = new Map<TableRowNumber, TMeta>();
   const faults: FactTableEntryFault[] = [];
-  for (const segment of trimmed.split(" | ")) {
+  for (const segment of trimmed.split(" | "))
     input.parseSegment(segment, rows, faults);
-  }
   return { rows, faults };
 }
 

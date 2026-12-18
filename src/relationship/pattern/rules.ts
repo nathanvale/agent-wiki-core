@@ -14,6 +14,7 @@ import type {
   ParsedRelationshipSection,
 } from "../section/rules.ts";
 import { chapterKeyOf } from "../section/title/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type PatternFinding = {
   readonly kind: string;
@@ -134,7 +135,10 @@ function findingsForPatternClaim(
   if (!claim.ownerConfirmed) {
     findings.push({
       kind: "pattern-unconfirmed",
-      detail: `A pattern line carries the owner's dated confirmation. Repair: add "${relationshipSectionWords.ownerConfirmed} <YYYY-MM-DD>" once the owner confirms it.`,
+      detail: refusalLine({
+        problem: "A pattern line carries the owner's dated confirmation.",
+        repair: `add "${relationshipSectionWords.ownerConfirmed} <YYYY-MM-DD>" once the owner confirms it.`,
+      }),
     });
   }
   return findings;

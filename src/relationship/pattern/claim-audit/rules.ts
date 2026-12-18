@@ -20,6 +20,7 @@ import {
   latestPatternDecisionByKind,
   patternDecisionKindOf,
 } from "../decisions/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type PatternClaimAuditFinding = {
   readonly check: "draft-audit";
@@ -202,14 +203,22 @@ function patternClaimFindingForLine(input: {
       check: "draft-audit",
       kind: "pattern-not-in-force",
       line,
-      detail: `Chapter "${input.chapter.heading}" pattern line ${String(position)} cites pattern-confirmed row "${invalidatedStatus.rowId}", which rested on chapter "${invalidatedStatus.revisedChapterKey}" revised on ${invalidatedStatus.revisedDate}. Repair: append a new pattern-confirmed weekly log row after the chapter revision via weekly-log apply and cite it in claim evidence, or remove the Pattern: claim.`,
+      detail: refusalLine({
+        problem: `Chapter "${input.chapter.heading}" pattern line ${String(position)} cites pattern-confirmed row "${invalidatedStatus.rowId}", which rested on chapter "${invalidatedStatus.revisedChapterKey}" revised on ${invalidatedStatus.revisedDate}.`,
+        repair:
+          "append a new pattern-confirmed weekly log row after the chapter revision via weekly-log apply and cite it in claim evidence, or remove the Pattern: claim.",
+      }),
     };
   }
   return {
     check: "draft-audit",
     kind: "pattern-not-in-force",
     line,
-    detail: `Chapter "${input.chapter.heading}" pattern line ${String(position)} has no in-force pattern-confirmed log row in claim evidence. Repair: append a pattern-confirmed weekly log row for this pattern via weekly-log apply and cite "log <id>" in claim evidence, or remove the Pattern: claim.`,
+    detail: refusalLine({
+      problem: `Chapter "${input.chapter.heading}" pattern line ${String(position)} has no in-force pattern-confirmed log row in claim evidence.`,
+      repair:
+        'append a pattern-confirmed weekly log row for this pattern via weekly-log apply and cite "log <id>" in claim evidence, or remove the Pattern: claim.',
+    }),
   };
 }
 

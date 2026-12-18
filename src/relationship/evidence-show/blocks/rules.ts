@@ -30,6 +30,7 @@ import {
   latestStoredBlockOrder,
   resolveEvidenceEntry,
 } from "../resolve/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type EvidenceShowBlock =
   | {
@@ -297,7 +298,11 @@ function locateBriefClaim(
   if (brief === undefined) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" cannot be resolved because record "${recordId}" has no brief block. Repair: check the record's Relationship section and run evidence show again.`,
+      message: refusalLine({
+        problem: `Claim address "${parsedAddress.address}" cannot be resolved because record "${recordId}" has no brief block.`,
+        repair:
+          "check the record's Relationship section and run evidence show again.",
+      }),
     };
   }
   const claimEvidence = brief.provenance?.claimEvidence ?? null;
@@ -310,7 +315,11 @@ function locateBriefClaim(
   ) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}". Repair: check the claim position with a whole-note evidence show run and try again.`,
+      message: refusalLine({
+        problem: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}".`,
+        repair:
+          "check the claim position with a whole-note evidence show run and try again.",
+      }),
     };
   }
   return {
@@ -338,7 +347,11 @@ function locateChapterClaim(
   if (matching.length > 1) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" is ambiguous because ${String(matching.length)} chapters in record "${recordId}" share chapter key "${parsedAddress.chapterKey}". Repair: fix the duplicate chapter key in the note before running evidence show.`,
+      message: refusalLine({
+        problem: `Claim address "${parsedAddress.address}" is ambiguous because ${String(matching.length)} chapters in record "${recordId}" share chapter key "${parsedAddress.chapterKey}".`,
+        repair:
+          "fix the duplicate chapter key in the note before running evidence show.",
+      }),
     };
   }
   const chapter =
@@ -347,7 +360,10 @@ function locateChapterClaim(
   if (chapter === null) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" cannot be resolved because no chapter "${parsedAddress.chapterKey}" exists for record "${recordId}". Repair: check the chapter key and run evidence show again.`,
+      message: refusalLine({
+        problem: `Claim address "${parsedAddress.address}" cannot be resolved because no chapter "${parsedAddress.chapterKey}" exists for record "${recordId}".`,
+        repair: "check the chapter key and run evidence show again.",
+      }),
     };
   }
   const claimEvidence = chapter.provenance?.claimEvidence ?? null;
@@ -360,7 +376,10 @@ function locateChapterClaim(
   ) {
     return {
       ok: false,
-      message: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}". Repair: check the claim position with evidence show --wiki <root> --record ${recordId} --reference ${parsedAddress.chapterKey} and try again.`,
+      message: refusalLine({
+        problem: `Claim address "${parsedAddress.address}" has no recorded claim evidence in record "${recordId}".`,
+        repair: `check the claim position with evidence show --wiki <root> --record ${recordId} --reference ${parsedAddress.chapterKey} and try again.`,
+      }),
     };
   }
   return {

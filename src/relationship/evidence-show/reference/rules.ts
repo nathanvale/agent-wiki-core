@@ -7,6 +7,7 @@ import {
   type EvidenceEntry,
   parseEvidenceEntry,
 } from "../../section/claim-evidence/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export { type ChapterKey, parseChapterKey };
 
@@ -103,14 +104,20 @@ export function parseEvidenceShowReference(
   if (trimmed === "") {
     return {
       ok: false,
-      message:
-        'Reference cannot be blank. Repair: omit --reference for a whole-note read, or pass a chapter key (yyyy-mm), claim address ("claim <yyyy-mm> <n>" or "brief <n>"), or evidence entry.',
+      message: refusalLine({
+        problem: "Reference cannot be blank.",
+        repair:
+          'omit --reference for a whole-note read, or pass a chapter key (yyyy-mm), claim address ("claim <yyyy-mm> <n>" or "brief <n>"), or evidence entry.',
+      }),
     };
   }
   if (isoDatePattern.test(trimmed)) {
     return {
       ok: false,
-      message: `Reference "${trimmed}" is a full date (yyyy-mm-dd), not a chapter key (yyyy-mm). Repair: pass a chapter key such as "${trimmed.slice(0, 7)}" instead of a full date.`,
+      message: refusalLine({
+        problem: `Reference "${trimmed}" is a full date (yyyy-mm-dd), not a chapter key (yyyy-mm).`,
+        repair: `pass a chapter key such as "${trimmed.slice(0, 7)}" instead of a full date.`,
+      }),
     };
   }
   const chapterKey = parseChapterKey(trimmed);
@@ -139,12 +146,20 @@ export function parseEvidenceShowReference(
     case "link-malformed":
       return {
         ok: false,
-        message: `Reference "${trimmed}" is a malformed link reference. Repair: pass a valid link reference ("link x<24hex>") and run evidence show again.`,
+        message: refusalLine({
+          problem: `Reference "${trimmed}" is a malformed link reference.`,
+          repair:
+            'pass a valid link reference ("link x<24hex>") and run evidence show again.',
+        }),
       };
     case "unknown":
       return {
         ok: false,
-        message: `Reference "${trimmed}" could not be parsed. Repair: pass a chapter key (yyyy-mm), a claim address ("claim <yyyy-mm> <n>" or "brief <n>"), or an evidence entry ("<source>:<reference>", "chapter <yyyy-mm>", "log L<n>", or "link x<24hex>").`,
+        message: refusalLine({
+          problem: `Reference "${trimmed}" could not be parsed.`,
+          repair:
+            'pass a chapter key (yyyy-mm), a claim address ("claim <yyyy-mm> <n>" or "brief <n>"), or an evidence entry ("<source>:<reference>", "chapter <yyyy-mm>", "log L<n>", or "link x<24hex>").',
+        }),
       };
     default: {
       const unhandled: never = entry;

@@ -26,6 +26,7 @@ import type {
   WeeklyLogRow,
 } from "../../rules.ts";
 import { type parseRowEvidenceField, rowFinding } from "../fields/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type OkResolvedLogKind = Extract<ResolvedLogKind, { readonly ok: true }>;
 
@@ -36,15 +37,27 @@ function kindFailureMessage(
 ): string {
   switch (reason) {
     case "archetype-kind-requires-archetype":
-      return `Log kind "${rawKind}" belongs to an archetype and cannot be used with archetype '-'. Repair: set the archetype column to the archetype that declares "${rawKind}", or use a core log kind.`;
+      return refusalLine({
+        problem: `Log kind "${rawKind}" belongs to an archetype and cannot be used with archetype '-'.`,
+        repair: `set the archetype column to the archetype that declares "${rawKind}", or use a core log kind.`,
+      });
     case "kind-not-defined-by-archetype":
       return archetype.kind === "named"
-        ? `Archetype "${archetype.name}" does not define log kind "${rawKind}". Repair: use a log kind declared by "${archetype.name}" in archetypes.json, or set archetype to '-' for a core log kind.`
+        ? refusalLine({
+            problem: `Archetype "${archetype.name}" does not define log kind "${rawKind}".`,
+            repair: `use a log kind declared by "${archetype.name}" in archetypes.json, or set archetype to '-' for a core log kind.`,
+          })
         : "Unknown log kind.";
     case "unknown-archetype":
       return archetype.kind === "named"
-        ? `Archetype "${archetype.name}" is not declared in archetypes.json, so log kind "${rawKind}" cannot be resolved. Repair: declare "${archetype.name}" in archetypes.json or use a declared archetype.`
-        : "Unknown archetype in archetypes.json. Repair: declare the archetype in archetypes.json or use '-'.";
+        ? refusalLine({
+            problem: `Archetype "${archetype.name}" is not declared in archetypes.json, so log kind "${rawKind}" cannot be resolved.`,
+            repair: `declare "${archetype.name}" in archetypes.json or use a declared archetype.`,
+          })
+        : refusalLine({
+            problem: "Unknown archetype in archetypes.json.",
+            repair: "declare the archetype in archetypes.json or use '-'.",
+          });
     case "unknown-kind":
       return "Unknown log kind.";
     default: {

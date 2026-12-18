@@ -48,6 +48,7 @@ import {
   isoWeekLocalDaySpan,
   seenRecordsForWeek,
 } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type WeeklyCheckInCommandOptions = RelationshipPlanCommandOptions & {
   readonly kinds: IngestionDeclarations["kinds"];
@@ -82,14 +83,21 @@ function resolveTargetWeek(
   if (week === null) {
     return {
       ok: false,
-      message: `Invalid ISO week "${rawWeek ?? ""}". Repair: pass --week in YYYY-Www format (for example, 2026-W20) and run the command again.`,
+      message: refusalLine({
+        problem: `Invalid ISO week "${rawWeek ?? ""}".`,
+        repair:
+          "pass --week in YYYY-Www format (for example, 2026-W20) and run the command again.",
+      }),
     };
   }
   const range = isoWeekLocalDaySpan(week);
   if (range === null) {
     return {
       ok: false,
-      message: `ISO week "${week}" does not exist in that calendar year. Repair: pass a valid YYYY-Www week and run the command again.`,
+      message: refusalLine({
+        problem: `ISO week "${week}" does not exist in that calendar year.`,
+        repair: "pass a valid YYYY-Www week and run the command again.",
+      }),
     };
   }
   return { ok: true, week, ...range };
@@ -207,8 +215,11 @@ function loadCheckInInputs(input: {
       ok: false,
       failure: {
         kind: "refused",
-        message:
-          "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
+        message: refusalLine({
+          problem: "Relationship reflectionSource is missing.",
+          repair:
+            "set relationship.reflectionSource and run the command again.",
+        }),
       },
     };
   }
@@ -306,7 +317,11 @@ function activeRecordListingFailure(
     if (resolution.kind === "shared") {
       return {
         kind: "refused",
-        message: `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`,
+        message: refusalLine({
+          problem: `Record "${recordId}" is shared by more than one filed record.`,
+          repair:
+            "give each filed record a unique record_id, then run the command again.",
+        }),
       };
     }
     if (resolution.kind === "refused") {

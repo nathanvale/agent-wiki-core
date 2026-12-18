@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const linkReferencePattern = /^x[0-9a-f]{24}$/;
 const wrappedWikilinkPattern = /!?\[\[[^\]]*\bx[0-9a-f]{24}\b[^\]]*\]\]/;
@@ -55,8 +56,12 @@ export function hasNoteLinkReference(text: string): boolean {
   );
 }
 
-export const noteLinkReferenceText =
-  'A link reference must not be wrapped in a wikilink ("[[...]]"), embed ("![[...]]"), or Markdown link ("[...](...)"). Repair: remove the wrapper or cite the link reference in provenance as "link x<24hex>".';
+export const noteLinkReferenceText = refusalLine({
+  problem:
+    'A link reference must not be wrapped in a wikilink ("[[...]]"), embed ("![[...]]"), or Markdown link ("[...](...)").',
+  repair:
+    'remove the wrapper or cite the link reference in provenance as "link x<24hex>".',
+});
 
 export function noteLinkReferenceFindings(
   items: readonly {
@@ -108,7 +113,11 @@ export function linkGuardTimeoutMsFault(timeoutMs: unknown): string | null {
 }
 
 export function linkUnavailableText(reference: LinkReference): string {
-  return `Link reference "${reference}" is ${unavailablePlaceholder}. Repair: obtain or renew the owner's approval for this cross-note link, or remove the link reference from the draft.`;
+  return refusalLine({
+    problem: `Link reference "${reference}" is ${unavailablePlaceholder}.`,
+    repair:
+      "obtain or renew the owner's approval for this cross-note link, or remove the link reference from the draft.",
+  });
 }
 
 function effectiveLinkGuardTimeoutMs(timeoutMs: number | undefined): number {

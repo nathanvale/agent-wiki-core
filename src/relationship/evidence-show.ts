@@ -39,6 +39,7 @@ import {
   matchingChaptersForKey,
   resolveEvidenceEntry,
 } from "./evidence-show/resolve/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -155,7 +156,11 @@ async function showChapter(
   if (matching.length > 1) {
     return {
       kind: "refused",
-      message: `Chapter key "${chapterKey}" is ambiguous because ${String(matching.length)} chapters in record "${prepared.recordId}" share that key. Repair: fix the duplicate chapter key in the note before running evidence show.`,
+      message: refusalLine({
+        problem: `Chapter key "${chapterKey}" is ambiguous because ${String(matching.length)} chapters in record "${prepared.recordId}" share that key.`,
+        repair:
+          "fix the duplicate chapter key in the note before running evidence show.",
+      }),
     };
   }
   const chapter =
@@ -163,7 +168,10 @@ async function showChapter(
   if (chapter === null) {
     return {
       kind: "refused",
-      message: `No chapter "${chapterKey}" exists for record "${prepared.recordId}". Repair: check the chapter key and run evidence show again.`,
+      message: refusalLine({
+        problem: `No chapter "${chapterKey}" exists for record "${prepared.recordId}".`,
+        repair: "check the chapter key and run evidence show again.",
+      }),
     };
   }
   const linkAnswers = await resolveLinksForShow({
@@ -245,8 +253,11 @@ async function runEvidenceShow(input: {
   if (recordId === "") {
     return {
       kind: "refused",
-      message:
-        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run evidence show again.",
+      message: refusalLine({
+        problem: "Record ID cannot be blank.",
+        repair:
+          "pass --record a non-empty record_id and run evidence show again.",
+      }),
     };
   }
   const targetOutcome = parseEvidenceShowReference(input.rawReference);
@@ -257,8 +268,11 @@ async function runEvidenceShow(input: {
   if (reflectionSource === undefined) {
     return {
       kind: "refused",
-      message:
-        "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run evidence show again.",
+      message: refusalLine({
+        problem: "Relationship reflectionSource is missing.",
+        repair:
+          "set relationship.reflectionSource and run evidence show again.",
+      }),
     };
   }
   const contextOutcome = await prepareEvidenceShowContext({
@@ -297,7 +311,11 @@ async function runEvidenceShow(input: {
       ) {
         return {
           kind: "refused",
-          message: `Chapter reference "${target.entry.raw}" is ambiguous because multiple chapters in record "${prepared.recordId}" share chapter key "${target.entry.key}". Repair: fix the duplicate chapter key before running evidence show.`,
+          message: refusalLine({
+            problem: `Chapter reference "${target.entry.raw}" is ambiguous because multiple chapters in record "${prepared.recordId}" share chapter key "${target.entry.key}".`,
+            repair:
+              "fix the duplicate chapter key before running evidence show.",
+          }),
         };
       }
       const linkAnswers = await resolveLinksForShow({
