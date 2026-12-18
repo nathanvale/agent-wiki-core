@@ -35,6 +35,7 @@ import {
 } from "./chapter-apply/transaction.ts";
 import { chapterApplyOwnerRequired } from "./chapter-apply/unattended.ts";
 import { wikiWriteCauseOf } from "./wiki-write-stations.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -341,7 +342,10 @@ export function chapterApplyFor<const Cli extends string>(
         return context.result(
           { commandIdentity: identity, causeCode },
           {
-            message: `Chapter apply refused (${txOutcome.kind}). Repair: run state report and retry.`,
+            message: refusalLine({
+              problem: `Chapter apply refused (${txOutcome.kind}).`,
+              repair: "run state report and retry.",
+            }),
             data:
               causeCode === "DOMAIN_WIKI_WRITE_UNAVAILABLE"
                 ? { retryAfterMs: null }
@@ -371,7 +375,10 @@ export function chapterApplyFor<const Cli extends string>(
             causeCode: "DOMAIN_WIKI_WRITE_UNCONFIRMED",
           },
           {
-            message: `Chapter apply started and did not confirm. Repair: ${unconfirmedRepairOf({ prepared, step })}`,
+            message: refusalLine({
+              problem: "Chapter apply started and did not confirm.",
+              repair: `${unconfirmedRepairOf({ prepared, step })}`,
+            }),
             data: null,
             transaction: txOutcome.proof,
           },

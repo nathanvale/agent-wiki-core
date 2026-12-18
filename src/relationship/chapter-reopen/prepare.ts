@@ -42,6 +42,7 @@ import {
   parseReopenReason,
   reasonFileLimitBytes,
 } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type ChapterReopenCommandOptions = Pick<
   ChapterApplyCommandOptions,
@@ -101,8 +102,10 @@ export function readNowIso(
   if (nowIso === null) {
     return {
       ok: false,
-      message:
-        "The wiki calendar did not return a valid ISO timestamp. Repair: check the wiki calendar and run chapter reopen again.",
+      message: refusalLine({
+        problem: "The wiki calendar did not return a valid ISO timestamp.",
+        repair: "check the wiki calendar and run chapter reopen again.",
+      }),
     };
   }
   return { ok: true, nowIso };
@@ -118,16 +121,21 @@ export function parseReopenInputs(params: {
   if (recordId === "") {
     return {
       ok: false,
-      message:
-        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run chapter reopen again.",
+      message: refusalLine({
+        problem: "Record ID cannot be blank.",
+        repair:
+          "pass --record a non-empty record_id and run chapter reopen again.",
+      }),
     };
   }
   const chapterKey = parseChapterKey(params.rawReference.trim());
   if (chapterKey === null) {
     return {
       ok: false,
-      message:
-        "Chapter reference must be a yyyy-mm chapter key. Repair: pass --reference <yyyy-mm> and run chapter reopen again.",
+      message: refusalLine({
+        problem: "Chapter reference must be a yyyy-mm chapter key.",
+        repair: "pass --reference <yyyy-mm> and run chapter reopen again.",
+      }),
     };
   }
   const clockOutcome = readNowIso(params.options.calendar);
@@ -144,8 +152,11 @@ export function parseReopenInputs(params: {
   if (rawPath === "") {
     return {
       ok: false,
-      message:
-        "Reason file path cannot be blank. Repair: pass --because-file one regular UTF-8 file and run chapter reopen again.",
+      message: refusalLine({
+        problem: "Reason file path cannot be blank.",
+        repair:
+          "pass --because-file one regular UTF-8 file and run chapter reopen again.",
+      }),
     };
   }
   const absolute = resolve(rawPath);
@@ -158,8 +169,15 @@ export function parseReopenInputs(params: {
   if (!read.ok) {
     const message =
       read.reason === "utf8-bom"
-        ? "The reopen reason file starts with a UTF-8 BOM. Repair: save the reason file as UTF-8 without a BOM and run chapter reopen again."
-        : `The reopen reason file cannot be read (${read.reason}). Repair: pass --because-file one regular UTF-8 file of at most ${String(reasonFileLimitBytes)} bytes and run chapter reopen again.`;
+        ? refusalLine({
+            problem: "The reopen reason file starts with a UTF-8 BOM.",
+            repair:
+              "save the reason file as UTF-8 without a BOM and run chapter reopen again.",
+          })
+        : refusalLine({
+            problem: `The reopen reason file cannot be read (${read.reason}).`,
+            repair: `pass --because-file one regular UTF-8 file of at most ${String(reasonFileLimitBytes)} bytes and run chapter reopen again.`,
+          });
     return { ok: false, message };
   }
   const reasonOutcome = parseReopenReason({
@@ -290,15 +308,32 @@ function approvedChapterRefusalMessage(
 ): string {
   switch (reason) {
     case "folded":
-      return `Chapter ${chapterKey} has been folded out of the note and cannot be reopened. Repair: choose an approved chapter still in the note.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has been folded out of the note and cannot be reopened.`,
+        repair: "choose an approved chapter still in the note.",
+      });
     case "draft":
-      return `Chapter ${chapterKey} is still a draft and needs no reopen. Repair: edit the draft directly and apply it with chapter apply --wiki <root> --record <id> --draft <path>.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is still a draft and needs no reopen.`,
+        repair:
+          "edit the draft directly and apply it with chapter apply --wiki <root> --record <id> --draft <path>.",
+      });
     case "hand-kept":
-      return `Chapter ${chapterKey} is a hand-kept chapter and needs no reopen. Repair: edit hand-kept chapters directly.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is a hand-kept chapter and needs no reopen.`,
+        repair: "edit hand-kept chapters directly.",
+      });
     case "unknown":
-      return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --reference <yyyy-mm> and run chapter reopen again.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} was not found as an approved chapter in this record.`,
+        repair: "check --reference <yyyy-mm> and run chapter reopen again.",
+      });
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has an invalid block entry in the item store.`,
+        repair:
+          "run family check --wiki <root> and inspect the item store before retrying.",
+      });
     default: {
       const unhandled: never = reason;
       return unhandled;

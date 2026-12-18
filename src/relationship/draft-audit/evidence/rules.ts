@@ -28,6 +28,7 @@ import {
 } from "../../section/rules.ts";
 import type { LogRowId } from "../../weekly-log/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type LocatorAuditFinding = {
   readonly check: "draft-audit";
@@ -68,7 +69,11 @@ function notHeldFindingsForEntries(
             check: "draft-audit",
             kind: "locator-not-held",
             line,
-            detail: `${locatorLabel} is not held as an eligible item for this record. Repair: cite a source locator from chapter plan or link the item's party key in people-list.json.`,
+            detail: refusalLine({
+              problem: `${locatorLabel} is not held as an eligible item for this record.`,
+              repair:
+                "cite a source locator from chapter plan or link the item's party key in people-list.json.",
+            }),
           });
         }
         break;
@@ -319,7 +324,10 @@ function withheldFindingsForEntries(
       check: "draft-audit",
       kind: "row-withheld",
       line,
-      detail: `Claim cites withheld log row "${entry.id}", which exceeds this note's privacy level "${noteLevel}". Repair: remove "log ${entry.id}" from claim evidence, raise the note's archetype privacy level, or draft a new weekly log row at "${noteLevel}" naming "${entry.id}" in refs.`,
+      detail: refusalLine({
+        problem: `Claim cites withheld log row "${entry.id}", which exceeds this note's privacy level "${noteLevel}".`,
+        repair: `remove "log ${entry.id}" from claim evidence, raise the note's archetype privacy level, or draft a new weekly log row at "${noteLevel}" naming "${entry.id}" in refs.`,
+      }),
     });
   }
   return findings;

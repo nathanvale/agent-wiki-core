@@ -59,6 +59,7 @@ import type { WithheldRowSummary } from "./privacy/rules.ts";
 import type { ReconfirmationItem } from "./revisions/reconfirmation/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import type { VolumeStem } from "./volume/plan/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -173,8 +174,10 @@ function parsePlanMode(
   if (chapterKey === null) {
     return {
       ok: false,
-      message:
-        "Chapter revision key must be a yyyy-mm chapter key. Repair: pass --revise <yyyy-mm> and run chapter plan again.",
+      message: refusalLine({
+        problem: "Chapter revision key must be a yyyy-mm chapter key.",
+        repair: "pass --revise <yyyy-mm> and run chapter plan again.",
+      }),
     };
   }
   return { ok: true, mode: { kind: "revise", chapterKey } };

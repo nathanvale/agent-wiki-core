@@ -11,6 +11,7 @@ import type {
   ArchetypeTableRead,
 } from "../table/rules.ts";
 import { parseArchetypeName } from "../table/text/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type ArchetypeSelectionSource = "note" | "relationship_types" | "none";
 
@@ -79,7 +80,10 @@ export function effectiveFamilyOf(
     return {
       kind: "unknown-family",
       familyName: explicitFamily,
-      detail: `Unknown family "${explicitFamily}" in note header. Repair: fix the family header or declare "${explicitFamily}" in family-table.json.`,
+      detail: refusalLine({
+        problem: `Unknown family "${explicitFamily}" in note header.`,
+        repair: `fix the family header or declare "${explicitFamily}" in family-table.json.`,
+      }),
     };
   }
   const placement = placementOf({ path: input.path, family: null }, table);
@@ -149,16 +153,24 @@ const archetypesListSpec: HeaderListSpec = {
   fieldName: "archetypes",
   memberLabel: "declared archetype name",
   duplicateLabel: "archetype name",
-  invalidListDetail:
-    'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.',
+  invalidListDetail: refusalLine({
+    problem:
+      'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings.',
+    repair:
+      'set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.',
+  }),
 };
 
 const relationshipTypesListSpec: HeaderListSpec = {
   fieldName: "relationship_types",
   memberLabel: "relationship type",
   duplicateLabel: "relationship type",
-  invalidListDetail:
-    'Header field "relationship_types" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "relationship_types" to a non-empty list of single-line strings or remove it from the note header.',
+  invalidListDetail: refusalLine({
+    problem:
+      'Header field "relationship_types" breaks rule valueType: expected non-empty list of unique single-line strings.',
+    repair:
+      'set "relationship_types" to a non-empty list of single-line strings or remove it from the note header.',
+  }),
 };
 
 function malformedMemberFinding(
@@ -170,7 +182,10 @@ function malformedMemberFinding(
     path,
     check: "base-fields",
     kind: "header-field-invalid",
-    detail: `Header field "${spec.fieldName}" breaks rule valueType: malformed member ${rendered}. Repair: replace ${rendered} with a ${spec.memberLabel} or remove it from the note's ${spec.fieldName} header.`,
+    detail: refusalLine({
+      problem: `Header field "${spec.fieldName}" breaks rule valueType: malformed member ${rendered}.`,
+      repair: `replace ${rendered} with a ${spec.memberLabel} or remove it from the note's ${spec.fieldName} header.`,
+    }),
   };
 }
 
@@ -198,7 +213,10 @@ function parseRestHeaderListItems(
         path,
         check: "base-fields",
         kind: "header-field-invalid",
-        detail: `Header field "${spec.fieldName}" breaks rule valueType: duplicate member "${text}". Repair: list each ${spec.duplicateLabel} once in the note's ${spec.fieldName} header.`,
+        detail: refusalLine({
+          problem: `Header field "${spec.fieldName}" breaks rule valueType: duplicate member "${text}".`,
+          repair: `list each ${spec.duplicateLabel} once in the note's ${spec.fieldName} header.`,
+        }),
       });
       continue;
     }
@@ -276,14 +294,20 @@ function resolveExplicitArchetypes(
         path,
         check: "archetype",
         kind: "archetype-unknown",
-        detail: `Archetype "${rawName}" is not declared in archetypes.json. Repair: declare "${rawName}" in archetypes.json or remove it from the note's archetypes header.`,
+        detail: refusalLine({
+          problem: `Archetype "${rawName}" is not declared in archetypes.json.`,
+          repair: `declare "${rawName}" in archetypes.json or remove it from the note's archetypes header.`,
+        }),
       });
     } else if (entry.retired === true) {
       findings.push({
         path,
         check: "archetype",
         kind: "archetype-retired",
-        detail: `Archetype "${rawName}" is retired and cannot be named on a note. Repair: replace "${rawName}" with an active archetype in the note's archetypes header.`,
+        detail: refusalLine({
+          problem: `Archetype "${rawName}" is retired and cannot be named on a note.`,
+          repair: `replace "${rawName}" with an active archetype in the note's archetypes header.`,
+        }),
       });
     } else {
       names.push(parsed);
@@ -365,7 +389,10 @@ export function selectRecordArchetypes(input: {
             path,
             check: "base-fields",
             kind: "header-field-invalid",
-            detail: `Header field "archetypes" breaks rule undeclared: key is not declared for ${familyLabel}. Repair: remove "archetypes" from the note header or declare "archetypes" on ${familyLabel} in family-table.json.`,
+            detail: refusalLine({
+              problem: `Header field "archetypes" breaks rule undeclared: key is not declared for ${familyLabel}.`,
+              repair: `remove "archetypes" from the note header or declare "archetypes" on ${familyLabel} in family-table.json.`,
+            }),
           },
         ],
       };
@@ -398,7 +425,10 @@ export function selectRecordChapterLength(input: {
       input.family === null ? "this note" : `family "${input.family.family}"`;
     return {
       kind: "malformed",
-      detail: `Header field "chapter_length" breaks rule undeclared: key is not declared for ${familyLabel}. Repair: remove "chapter_length" from the note header or declare "chapter_length" on ${familyLabel} in family-table.json.`,
+      detail: refusalLine({
+        problem: `Header field "chapter_length" breaks rule undeclared: key is not declared for ${familyLabel}.`,
+        repair: `remove "chapter_length" from the note header or declare "chapter_length" on ${familyLabel} in family-table.json.`,
+      }),
     };
   }
   const raw = input.headerFields["chapter_length"];
@@ -406,8 +436,12 @@ export function selectRecordChapterLength(input: {
   if (text === null) {
     return {
       kind: "malformed",
-      detail:
-        'Header field "chapter_length" breaks rule valueType: expected non-empty single-line text. Repair: set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
+      detail: refusalLine({
+        problem:
+          'Header field "chapter_length" breaks rule valueType: expected non-empty single-line text.',
+        repair:
+          'set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
+      }),
     };
   }
   if (text === "monthly" || text === "quarterly") {
@@ -415,8 +449,12 @@ export function selectRecordChapterLength(input: {
   }
   return {
     kind: "malformed",
-    detail:
-      'Header field "chapter_length" breaks rule values: expected one of monthly, quarterly. Repair: set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
+    detail: refusalLine({
+      problem:
+        'Header field "chapter_length" breaks rule values: expected one of monthly, quarterly.',
+      repair:
+        'set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
+    }),
   };
 }
 

@@ -11,6 +11,7 @@ import type {
 } from "../../section/claim-evidence/rules.ts";
 import { parseChapterProvenance } from "../../section/provenance/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type LinkAuditFinding = {
   readonly check: "draft-audit";
@@ -55,8 +56,12 @@ function claimLinkOnlyFinding(input: {
       check: "draft-audit",
       kind: "link-only-claim",
       line: input.line,
-      detail:
-        "A chapter claim cannot rest on a link-only or shown-to-owner link reference alone. Repair: cite held evidence alongside the link reference, or remove the claim.",
+      detail: refusalLine({
+        problem:
+          "A chapter claim cannot rest on a link-only or shown-to-owner link reference alone.",
+        repair:
+          "cite held evidence alongside the link reference, or remove the claim.",
+      }),
     };
   }
   const hasParaphrase = input.linkEntries.some(
@@ -76,8 +81,12 @@ function claimLinkOnlyFinding(input: {
     check: "draft-audit",
     kind: "link-only-claim",
     line: input.line,
-    detail:
-      'A chapter claim resting on a paraphrase link reference must open with "Owner\'s word:" and cite a held reflection. Repair: open the claim with "Owner\'s word:" and cite a held reflection locator alongside the link reference.',
+    detail: refusalLine({
+      problem:
+        'A chapter claim resting on a paraphrase link reference must open with "Owner\'s word:" and cite a held reflection.',
+      repair:
+        'open the claim with "Owner\'s word:" and cite a held reflection locator alongside the link reference.',
+    }),
   };
 }
 

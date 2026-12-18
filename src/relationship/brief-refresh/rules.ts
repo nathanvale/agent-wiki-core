@@ -1,4 +1,9 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import {
+  hasRepair,
+  refusalLine,
+  splitRepair,
+} from "../../shared/refusal-line.ts";
 import { hasWeeklyLogControlCharacter } from "../weekly-log/rules.ts";
 
 export type BriefRefreshMode =
@@ -113,19 +118,19 @@ export function planRescueBlock(input: {
 
 function findingLineOf(detail: string): string {
   const [firstLine = "", ...laterLines] = detail.split(/\r\n|\r|\n/);
-  if (firstLine.includes("Repair: ")) return firstLine;
-  const repairLine = laterLines
-    .map((line) => line.trim())
-    .find((line) => line.startsWith("Repair: "));
-  return repairLine === undefined
+  if (hasRepair(firstLine)) return firstLine;
+  const repairParts = laterLines
+    .map((line) => splitRepair(line.trim()))
+    .find((parts) => parts !== null && parts.problem === "");
+  return repairParts === undefined || repairParts === null
     ? firstLine
-    : `${firstLine.trimEnd()} ${repairLine}`;
+    : refusalLine({ problem: firstLine, repair: repairParts.repair });
 }
 
 export function oneLineFinding(detail: string): string {
   const line = findingLineOf(detail);
   const codePoints = [...line];
-  if (codePoints.length <= findingLineLimit || line.includes(" Repair: ")) {
+  if (codePoints.length <= findingLineLimit || hasRepair(line)) {
     return line;
   }
   return `${codePoints.slice(0, findingLineLimit - 3).join("")}...`;

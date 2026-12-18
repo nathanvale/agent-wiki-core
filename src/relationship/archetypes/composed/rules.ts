@@ -20,6 +20,7 @@ import type {
   ArchetypeTable,
   ArchetypeVersion,
 } from "../table/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export const sharedChapterQuestions = [
   "What changed?",
@@ -280,8 +281,12 @@ export function composedArchetypeFor(input: {
           path,
           check: "archetype",
           kind: "no-own-level",
-          detail:
-            'Composed archetypes all use privacyLevel "inherit" and provide no own privacy level. Repair: add at least one archetype with privacyLevel "normal" or "high" to the note.',
+          detail: refusalLine({
+            problem:
+              'Composed archetypes all use privacyLevel "inherit" and provide no own privacy level.',
+            repair:
+              'add at least one archetype with privacyLevel "normal" or "high" to the note.',
+          }),
         },
       ],
     };

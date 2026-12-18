@@ -12,6 +12,7 @@ import type {
 } from "../parse/rules.ts";
 import type { DraftAuditSection } from "../section/rules.ts";
 import { newChapterThroughLineFindings } from "../through-line/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type NewChapterAuditFindingKind =
   | "new-chapter-count"
@@ -53,7 +54,10 @@ function newChapterKeyFindings(
       auditFinding(
         "new-chapter-key",
         chapter.headingLine,
-        `New chapter key "${title.key ?? chapter.heading}" does not match the chapter plan's key "${plan.chapterKey}". Repair: use chapter key "${plan.chapterKey}" in the heading.`,
+        refusalLine({
+          problem: `New chapter key "${title.key ?? chapter.heading}" does not match the chapter plan's key "${plan.chapterKey}".`,
+          repair: `use chapter key "${plan.chapterKey}" in the heading.`,
+        }),
       ),
     ];
   }
@@ -65,7 +69,10 @@ function newChapterKeyFindings(
         auditFinding(
           "new-chapter-key",
           chapter.headingLine,
-          `New chapter title "${title.windowLabel}" is ${titleLength}, but the chapter plan is ${plan.chapterLength}. Repair: match the heading to the ${plan.chapterLength} window "${plan.chapterKey}".`,
+          refusalLine({
+            problem: `New chapter title "${title.windowLabel}" is ${titleLength}, but the chapter plan is ${plan.chapterLength}.`,
+            repair: `match the heading to the ${plan.chapterLength} window "${plan.chapterKey}".`,
+          }),
         ),
       ];
     }
@@ -89,7 +96,11 @@ function newChapterSummaryFindings(
     auditFinding(
       "summary-differs",
       chapter.summaryLineNumber ?? chapter.headingLine,
-      `New chapter summary line ("${chapter.summaryLineRaw}") does not match the chapter plan's summaryStem ("${summaryStem}"). Repair: copy summaryStem from chapter plan and append " · approved by <attribution>".`,
+      refusalLine({
+        problem: `New chapter summary line ("${chapter.summaryLineRaw}") does not match the chapter plan's summaryStem ("${summaryStem}").`,
+        repair:
+          'copy summaryStem from chapter plan and append " · approved by <attribution>".',
+      }),
     ),
   ];
 }
@@ -124,7 +135,10 @@ function chapterLinksProvenanceFindings(
       check: "draft-audit",
       kind: "provenance-differs",
       line: provenanceLine,
-      detail: `Provenance field "links" differs from the drafted chapter's distinct link references (draft has "${actualLinks ?? "none"}", claims cite "${expectedLinks ?? "none"}"). Repair: ${repair}.`,
+      detail: refusalLine({
+        problem: `Provenance field "links" differs from the drafted chapter's distinct link references (draft has "${actualLinks ?? "none"}", claims cite "${expectedLinks ?? "none"}").`,
+        repair: `${repair}.`,
+      }),
     },
   ];
 }
@@ -144,7 +158,10 @@ export function chapterProvenanceStemFindings(input: {
         check: "draft-audit",
         kind: "provenance-malformed",
         line: input.provenanceLine,
-        detail: `${input.label} provenance line is malformed: ${firstDetail} Repair: spell the provenance line from ${input.repairSource}.`,
+        detail: refusalLine({
+          problem: `${input.label} provenance line is malformed: ${firstDetail}`,
+          repair: `spell the provenance line from ${input.repairSource}.`,
+        }),
       },
     ];
   }
@@ -158,7 +175,10 @@ export function chapterProvenanceStemFindings(input: {
         check: "draft-audit",
         kind: "provenance-differs",
         line: input.provenanceLine,
-        detail: `Provenance field "${fieldKey}" differs from the chapter plan (draft has "${actual ?? "none"}", plan expects "${expected ?? "none"}"). Repair: copy provenanceStem from ${input.repairSource}.`,
+        detail: refusalLine({
+          problem: `Provenance field "${fieldKey}" differs from the chapter plan (draft has "${actual ?? "none"}", plan expects "${expected ?? "none"}").`,
+          repair: `copy provenanceStem from ${input.repairSource}.`,
+        }),
       });
     }
   }
@@ -178,7 +198,10 @@ function newChapterProvenanceFindings(
       auditFinding(
         "provenance-missing",
         chapter.headingLine,
-        `New chapter "${chapter.heading}" is missing its provenance: line. Repair: end the new chapter with "provenance: <provenanceStem>; claim evidence ...; approved ${today} by <attribution>".`,
+        refusalLine({
+          problem: `New chapter "${chapter.heading}" is missing its provenance: line.`,
+          repair: `end the new chapter with "provenance: <provenanceStem>; claim evidence ...; approved ${today} by <attribution>".`,
+        }),
       ),
     ];
   }
@@ -199,7 +222,10 @@ function newChapterProvenanceFindings(
       auditFinding(
         "approval-date",
         provenanceLine,
-        `Provenance approval date "${parsed.approvedDate}" does not match the closing day "${today}". Repair: set the provenance approved date to "${today}".`,
+        refusalLine({
+          problem: `Provenance approval date "${parsed.approvedDate}" does not match the closing day "${today}".`,
+          repair: `set the provenance approved date to "${today}".`,
+        }),
       ),
     );
   }
@@ -221,7 +247,11 @@ function newChapterHealthFindings(
       auditFinding(
         "inferred-health",
         claim.line,
-        `New chapter "${chapter.heading}" has an Inferred claim holding a health word. Repair: remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.`,
+        refusalLine({
+          problem: `New chapter "${chapter.heading}" has an Inferred claim holding a health word.`,
+          repair:
+            "remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.",
+        }),
       ),
     );
   }
@@ -249,7 +279,10 @@ export function newChapterFindings(input: {
         auditFinding(
           "new-chapter-too-soon",
           first?.headingLine ?? sectionHeadingLine,
-          `Chapter "${plan.chapterKey}" is not due until ${plan.dueOn}; a draft cannot add a chapter before the first due day. Repair: remove the new chapter from the draft or wait until ${plan.dueOn}.`,
+          refusalLine({
+            problem: `Chapter "${plan.chapterKey}" is not due until ${plan.dueOn}; a draft cannot add a chapter before the first due day.`,
+            repair: `remove the new chapter from the draft or wait until ${plan.dueOn}.`,
+          }),
         ),
       ];
     }
@@ -261,7 +294,10 @@ export function newChapterFindings(input: {
       auditFinding(
         "new-chapter-count",
         second?.headingLine ?? sectionHeadingLine,
-        `Draft adds ${String(spliced.newChapters.length)} new chapters; at most one new chapter is allowed per closing. Repair: keep only the single new chapter for "${plan.chapterKey}".`,
+        refusalLine({
+          problem: `Draft adds ${String(spliced.newChapters.length)} new chapters; at most one new chapter is allowed per closing.`,
+          repair: `keep only the single new chapter for "${plan.chapterKey}".`,
+        }),
       ),
     ];
   }
@@ -271,7 +307,10 @@ export function newChapterFindings(input: {
         auditFinding(
           "new-chapter-count",
           sectionHeadingLine,
-          `Chapter "${plan.chapterKey}" is due, but the draft adds no new chapter and changes no other block. Repair: add the new chapter for "${plan.chapterKey}" built from chapter plan's stems.`,
+          refusalLine({
+            problem: `Chapter "${plan.chapterKey}" is due, but the draft adds no new chapter and changes no other block.`,
+            repair: `add the new chapter for "${plan.chapterKey}" built from chapter plan's stems.`,
+          }),
         ),
       ];
     }

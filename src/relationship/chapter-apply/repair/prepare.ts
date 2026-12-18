@@ -12,6 +12,7 @@ import {
 import { surfaceFaultOutcome, unchangedApplyOutcome } from "../settle.ts";
 import { planChapterRepairSection } from "./rules.ts";
 import type { RepairApprovedEntry, RepairMatchedApproved } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export async function prepareChapterRepair(
   identity: string,
@@ -23,8 +24,11 @@ export async function prepareChapterRepair(
   if (recordId === "") {
     return {
       kind: "precondition",
-      message:
-        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
+      message: refusalLine({
+        problem: "Record ID cannot be blank.",
+        repair:
+          "pass --record a non-empty record_id and run the command again.",
+      }),
     };
   }
   const clockOutcome = options.calendar.read();
@@ -54,7 +58,10 @@ export async function prepareChapterRepair(
     const details = headerFindings.map((finding) => finding.detail).join(" ");
     return surfaceFaultOutcome({
       kind: "invalid-edit",
-      repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter apply --wiki <root> --record ${recordId} --repair again.`,
+      repair: refusalLine({
+        problem: `${details}`,
+        repair: `fix the note header fields in ${section.note.location.label} and run chapter apply --wiki <root> --record ${recordId} --repair again.`,
+      }),
     });
   }
   const matched = options.matchedEntriesOf(section);

@@ -31,6 +31,7 @@ import { comingUpHeading } from "../../shape/coming-up/rules.ts";
 import { type WeeklyLogRow, logRowNumberOf } from "../../weekly-log/rules.ts";
 import type { ChapterApplySectionPlan } from "../rules.ts";
 import { chapterLinksOf } from "./chapter-links/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type ViewFinding = {
   readonly path: string;
@@ -413,7 +414,10 @@ export function planGeneratedBlocksForApply(
       path: input.section.note.location.label,
       check: "view",
       kind: "birthdays-unavailable",
-      detail: `${input.birthdays.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${input.recordId}.`,
+      detail: refusalLine({
+        problem: `${input.birthdays.reason} Coming up was left without fresh birthday rows.`,
+        repair: `fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${input.recordId}.`,
+      }),
     });
   }
   return {

@@ -20,6 +20,7 @@ import {
   readExistingReopenRequest,
   readSectionAndChapter,
 } from "./prepare.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 function confirmReopenReadBack(
   selection: ItemStoreSelection,
@@ -78,7 +79,10 @@ export async function prepareOpenReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} has a broken seal. Repair: run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit first to preserve the edit and restore the sealed chapter.`,
+        message: refusalLine({
+          problem: `Chapter ${input.chapterKey} has a broken seal.`,
+          repair: `run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit first to preserve the edit and restore the sealed chapter.`,
+        }),
       },
     };
   }
@@ -87,7 +91,10 @@ export async function prepareOpenReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair first to restore the approved chapter.`,
+        message: refusalLine({
+          problem: `Chapter ${input.chapterKey} is missing from the note.`,
+          repair: `run chapter apply --wiki <root> --record ${input.recordId} --repair first to restore the approved chapter.`,
+        }),
       },
     };
   }
@@ -107,7 +114,10 @@ export async function prepareOpenReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Record ${input.recordId} already has an open reopen request for chapter ${openOther.value.chapterKey}. Repair: complete or dismiss that request before reopening chapter ${input.chapterKey}.`,
+        message: refusalLine({
+          problem: `Record ${input.recordId} already has an open reopen request for chapter ${openOther.value.chapterKey}.`,
+          repair: `complete or dismiss that request before reopening chapter ${input.chapterKey}.`,
+        }),
       },
     };
   }
@@ -133,7 +143,11 @@ export async function prepareOpenReopen(params: {
         ok: false,
         failure: {
           kind: "precondition",
-          message: `Chapter ${input.chapterKey} already has an open reopen request with a different reason. Repair: dismiss the open request with --dismiss before opening a new one.`,
+          message: refusalLine({
+            problem: `Chapter ${input.chapterKey} already has an open reopen request with a different reason.`,
+            repair:
+              "dismiss the open request with --dismiss before opening a new one.",
+          }),
         },
       };
     }
@@ -228,7 +242,11 @@ export function prepareCloseReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `No reopen request exists for record ${input.recordId} chapter ${input.chapterKey}. Repair: check --record and --reference and run chapter reopen again.`,
+        message: refusalLine({
+          problem: `No reopen request exists for record ${input.recordId} chapter ${input.chapterKey}.`,
+          repair:
+            "check --record and --reference and run chapter reopen again.",
+        }),
       },
     };
   }

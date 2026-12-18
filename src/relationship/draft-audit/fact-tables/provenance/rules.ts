@@ -5,7 +5,9 @@ import {
   type TableRowNumber,
   rowEntryMismatchList,
 } from "../../../fact-tables/shared/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 import type {
+  ParsedSupersededFactsBlock,
   SupersededFactRow,
   SupersededFactsBlockEntry,
 } from "../../../fact-tables/superseded/rules.ts";
@@ -54,13 +56,19 @@ function provenanceEntryFindings(input: {
           check: "draft-audit",
           kind: "provenance-malformed",
           line: mismatch.line,
-          detail: `${input.tableHeading} row ${String(mismatch.rowNumber)} is missing metadata in the provenance: line. Repair: include "row ${String(mismatch.rowNumber)}: ${input.rowExample}" aligned 1-to-1 with every visible row.`,
+          detail: refusalLine({
+            problem: `${input.tableHeading} row ${String(mismatch.rowNumber)} is missing metadata in the provenance: line.`,
+            repair: `include "row ${String(mismatch.rowNumber)}: ${input.rowExample}" aligned 1-to-1 with every visible row.`,
+          }),
         }
       : {
           check: "draft-audit",
           kind: "provenance-malformed",
           line: provenanceLine,
-          detail: `${input.tableHeading} provenance: line names row ${String(mismatch.rowNumber)}, which has no visible row in the table. Repair: remove row ${String(mismatch.rowNumber)} from the provenance: line or align row numbers 1-to-1 with the table.`,
+          detail: refusalLine({
+            problem: `${input.tableHeading} provenance: line names row ${String(mismatch.rowNumber)}, which has no visible row in the table.`,
+            repair: `remove row ${String(mismatch.rowNumber)} from the provenance: line or align row numbers 1-to-1 with the table.`,
+          }),
         },
   );
   return [...faultFindings, ...alignmentFindings];
@@ -90,7 +98,10 @@ export function factTableProvenanceFindings(input: {
         check: "draft-audit",
         kind: "provenance-missing",
         line: input.draftBlock.headingLine,
-        detail: `New ${input.tableHeading} block is missing its provenance: line. Repair: end the ${input.tableHeading} block with "provenance: row 1: ${input.rowExample}".`,
+        detail: refusalLine({
+          problem: `New ${input.tableHeading} block is missing its provenance: line.`,
+          repair: `end the ${input.tableHeading} block with "provenance: row 1: ${input.rowExample}".`,
+        }),
       },
     ];
   }
@@ -100,7 +111,10 @@ export function factTableProvenanceFindings(input: {
         check: "draft-audit",
         kind: "provenance-missing",
         line: input.draftBlock.headingLine,
-        detail: `${input.tableHeading} rows changed without an updated provenance: line. Repair: end the ${input.tableHeading} block with "provenance: row 1: ..." aligned 1-to-1 with every visible row.`,
+        detail: refusalLine({
+          problem: `${input.tableHeading} rows changed without an updated provenance: line.`,
+          repair: `end the ${input.tableHeading} block with "provenance: row 1: ..." aligned 1-to-1 with every visible row.`,
+        }),
       },
     ];
   }
@@ -245,7 +259,7 @@ function consumeSupersededSignature(
   return true;
 }
 
-export function missingSupersededNoteRows(input: {
+function missingSupersededNoteRows(input: {
   readonly noteRows: readonly SupersededFactRow[];
   readonly noteMeta: SupersededFactsBlockEntry | null;
   readonly draftRows: readonly SupersededFactRow[];
@@ -263,4 +277,43 @@ export function missingSupersededNoteRows(input: {
     }
   }
   return missing;
+}
+
+export function supersededFactChangedFindings(input: {
+  readonly noteSuperseded: ParsedSupersededFactsBlock | null;
+  readonly noteMeta: SupersededFactsBlockEntry | null;
+  readonly draftSuperseded: ParsedSupersededFactsBlock | null;
+  readonly draftMeta: SupersededFactsBlockEntry | null;
+  readonly fallbackLine: number;
+}): readonly {
+  readonly check: "draft-audit";
+  readonly kind: "superseded-fact-changed";
+  readonly line: number;
+  readonly detail: string;
+}[] {
+  if (input.noteSuperseded === null || input.noteSuperseded.rows.length === 0) {
+    return [];
+  }
+  const missingRows = missingSupersededNoteRows({
+    noteRows: input.noteSuperseded.rows,
+    noteMeta: input.noteMeta,
+    draftRows: input.draftSuperseded?.rows ?? [],
+    draftMeta: input.draftMeta,
+  });
+  return missingRows.map((noteRow) => {
+    const label =
+      noteRow.parsed.kind === "valid-shape"
+        ? noteRow.parsed.fact
+        : `row ${String(noteRow.rowNumber)}`;
+    return {
+      check: "draft-audit",
+      kind: "superseded-fact-changed",
+      line: input.fallbackLine,
+      detail: refusalLine({
+        problem: `Superseded fact "${label}" was edited or removed.`,
+        repair:
+          "keep every existing Superseded facts row unchanged; Superseded facts is append-only.",
+      }),
+    };
+  });
 }

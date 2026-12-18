@@ -18,6 +18,7 @@ import type {
 import type { WeeklyLogRowRecords } from "../../weekly-log/rules.ts";
 import { composedArchetypeFor } from "../composed/rules.ts";
 import type { ArchetypeSection, ArchetypeTableRead } from "../table/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type ArchetypeSectionFinding = {
   readonly kind: string;
@@ -101,7 +102,10 @@ function archetypeRowFindings(input: {
       ...contacts,
       {
         kind: "fact-row-shape",
-        detail: `${tableHeading} row ${String(raw.rowNumber)} has ${String(rawEntries.length)} entries; expected ${String(expectedHeader.length)} (${expectedHeader.join(" | ")}). Repair: keep exactly ${String(expectedHeader.length)} pipe-separated entries on one line.`,
+        detail: refusalLine({
+          problem: `${tableHeading} row ${String(raw.rowNumber)} has ${String(rawEntries.length)} entries; expected ${String(expectedHeader.length)} (${expectedHeader.join(" | ")}).`,
+          repair: `keep exactly ${String(expectedHeader.length)} pipe-separated entries on one line.`,
+        }),
         location: { blockHeading: tableHeading, line: raw.line },
       },
     ];
@@ -141,7 +145,10 @@ function archetypeRowFindings(input: {
   if (valueEntries.some((cell) => hasQuoteRun(cell))) {
     findings.push({
       kind: "quote-run",
-      detail: `${tableHeading} row ${String(raw.rowNumber)} carries a double-quoted run of four or more words. Repair: paraphrase the entry in plain words.`,
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(raw.rowNumber)} carries a double-quoted run of four or more words.`,
+        repair: "paraphrase the entry in plain words.",
+      }),
       location: { blockHeading: tableHeading, line: raw.line },
     });
   }
@@ -152,7 +159,11 @@ function archetypeRowFindings(input: {
   ) {
     findings.push({
       kind: "label-word",
-      detail: `${tableHeading} row ${String(raw.rowNumber)} carries a label word. Repair: describe the entry in plain words without labelling the person.`,
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(raw.rowNumber)} carries a label word.`,
+        repair:
+          "describe the entry in plain words without labelling the person.",
+      }),
       location: { blockHeading: tableHeading, line: raw.line },
     });
   }
@@ -165,7 +176,11 @@ function archetypeRowFindings(input: {
   if (evidence === null) {
     findings.push({
       kind: "fact-evidence-empty",
-      detail: `${tableHeading} row ${String(raw.rowNumber)} must carry at least one evidence entry in the Evidence column. Repair: cite a source locator, chapter reference, or weekly log reference.`,
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(raw.rowNumber)} must carry at least one evidence entry in the Evidence column.`,
+        repair:
+          "cite a source locator, chapter reference, or weekly log reference.",
+      }),
       location: { blockHeading: tableHeading, line: raw.line },
     });
     return findings;
@@ -264,7 +279,10 @@ function orderFindingsForComposedBox(input: {
   if (state.seenTitles.has(block.heading)) {
     findings.push({
       kind: "shape-block-order",
-      detail: `Composed archetype section "${block.heading}" appears more than once. Repair: keep only one "### ${block.heading}" block in the relationship section.`,
+      detail: refusalLine({
+        problem: `Composed archetype section "${block.heading}" appears more than once.`,
+        repair: `keep only one "### ${block.heading}" block in the relationship section.`,
+      }),
       location: { blockHeading: block.heading, line: block.headingLine },
     });
     return findings;
@@ -273,14 +291,21 @@ function orderFindingsForComposedBox(input: {
   if (state.seenAfterBox) {
     findings.push({
       kind: "shape-block-order",
-      detail: `Composed archetype section "${block.heading}" must appear before chapters, volumes, and "Superseded facts". Repair: move "### ${block.heading}" after "Standing facts" and "Plans" and before any chapter.`,
+      detail: refusalLine({
+        problem: `Composed archetype section "${block.heading}" must appear before chapters, volumes, and "Superseded facts".`,
+        repair: `move "### ${block.heading}" after "Standing facts" and "Plans" and before any chapter.`,
+      }),
       location: { blockHeading: block.heading, line: block.headingLine },
     });
   }
   if (index < state.maxComposedIndex) {
     findings.push({
       kind: "shape-block-order",
-      detail: `Composed archetype section "${block.heading}" is out of composed archetype order. Repair: order composed archetype sections to match the note's archetypes header.`,
+      detail: refusalLine({
+        problem: `Composed archetype section "${block.heading}" is out of composed archetype order.`,
+        repair:
+          "order composed archetype sections to match the note's archetypes header.",
+      }),
       location: { blockHeading: block.heading, line: block.headingLine },
     });
   }
@@ -298,7 +323,11 @@ function beforeBoxOrderFindings(
   const misplaced = state.pendingBeforeBoxes.splice(0);
   return misplaced.map((box) => ({
     kind: "shape-block-order",
-    detail: `Composed archetype section "${box.heading}" must appear after "${heading}" and before chapters. Repair: move composed archetype sections after "Standing facts" and "Plans" and before any chapter.`,
+    detail: refusalLine({
+      problem: `Composed archetype section "${box.heading}" must appear after "${heading}" and before chapters.`,
+      repair:
+        'move composed archetype sections after "Standing facts" and "Plans" and before any chapter.',
+    }),
     location: { blockHeading: box.heading, line: box.line },
   }));
 }

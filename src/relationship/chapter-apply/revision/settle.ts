@@ -43,6 +43,7 @@ import {
 } from "./outcomes.ts";
 import { isRevisionDraftLanded } from "./plan/rules.ts";
 import { hasAnyUnmarkedBlocks } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type LockedRevisionContextOutcome =
   | {
@@ -73,8 +74,10 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "unavailable",
-          message:
-            "The state add-on returned an invalid operation ID. Repair: check the state folder and run chapter apply again.",
+          message: refusalLine({
+            problem: "The state add-on returned an invalid operation ID.",
+            repair: "check the state folder and run chapter apply again.",
+          }),
           retryAfterMs: null,
         },
       },
@@ -98,8 +101,10 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message:
-            "The wiki calendar did not return a valid ISO timestamp. Repair: check the wiki calendar and run chapter apply again.",
+          message: refusalLine({
+            problem: "The wiki calendar did not return a valid ISO timestamp.",
+            repair: "check the wiki calendar and run chapter apply again.",
+          }),
         },
       },
     };
@@ -130,7 +135,10 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Open reopen request for chapter ${input.chapterKey} changed or was dismissed before chapter apply entered the lock. Repair: run chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} or reopen the chapter again before applying.`,
+          message: refusalLine({
+            problem: `Open reopen request for chapter ${input.chapterKey} changed or was dismissed before chapter apply entered the lock.`,
+            repair: `run chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} or reopen the chapter again before applying.`,
+          }),
         },
       },
     };
@@ -145,7 +153,10 @@ function readLockedRevisionCloseContext(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Open reopen request for chapter ${input.chapterKey} changed identity before chapter apply entered the lock. Repair: rerun chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} and run chapter apply --wiki <root> --record ${input.recordId} --draft <path> for the current reopen request.`,
+          message: refusalLine({
+            problem: `Open reopen request for chapter ${input.chapterKey} changed identity before chapter apply entered the lock.`,
+            repair: `rerun chapter plan --wiki <root> --record ${input.recordId} --revise ${input.chapterKey} and run chapter apply --wiki <root> --record ${input.recordId} --draft <path> for the current reopen request.`,
+          }),
         },
       },
     };
@@ -159,8 +170,11 @@ function readLockedRevisionCloseContext(input: {
       logOutcome.outcome.kind === "weekly-log-problem"
         ? {
             kind: "precondition" as const,
-            message:
-              "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
+            message: refusalLine({
+              problem: "Weekly log is invalid.",
+              repair:
+                "fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
+            }),
           }
         : logOutcome.outcome;
     return {
@@ -258,7 +272,10 @@ export async function preflightWrittenRevision(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Chapter ${prepared.chapterKey} is no longer available as a sealed approved chapter. Repair: inspect the note with family check before retrying.`,
+          message: refusalLine({
+            problem: `Chapter ${prepared.chapterKey} is no longer available as a sealed approved chapter.`,
+            repair: "inspect the note with family check before retrying.",
+          }),
         },
       },
     };
@@ -316,7 +333,10 @@ export async function preflightWrittenRevision(input: {
         kind: "prepared-refusal",
         refusal: {
           kind: "precondition",
-          message: `Chapter ${prepared.chapterKey} changed before the reopen request closed. Repair: inspect the note and pass the exact written draft again.`,
+          message: refusalLine({
+            problem: `Chapter ${prepared.chapterKey} changed before the reopen request closed.`,
+            repair: "inspect the note and pass the exact written draft again.",
+          }),
         },
       },
     };

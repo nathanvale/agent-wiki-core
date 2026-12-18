@@ -29,6 +29,7 @@ import type {
   PrepareApplyOutcome,
 } from "./prepare.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type UnchangedFaultReply =
   | {
@@ -58,8 +59,10 @@ export function unchangedFaultAnswer(
   if (fault === null) {
     return {
       causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-      message:
-        "Chapter apply stopped before recording an effect. Repair: check the state folder and run chapter apply again.",
+      message: refusalLine({
+        problem: "Chapter apply stopped before recording an effect.",
+        repair: "check the state folder and run chapter apply again.",
+      }),
       data: { retryAfterMs: null },
     };
   }
@@ -242,8 +245,11 @@ export async function readPlanContextForApply(input: {
         ok: false,
         outcome: {
           kind: "precondition",
-          message:
-            "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
+          message: refusalLine({
+            problem: "Weekly log is invalid.",
+            repair:
+              "fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
+          }),
         },
       };
     case "ok":

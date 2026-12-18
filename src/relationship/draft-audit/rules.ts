@@ -52,6 +52,7 @@ import {
   draftThroughLineChangeForSection,
   type DraftThroughLineChange,
 } from "./through-line/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type DraftAuditFindingKind =
   | "draft-without-section"
@@ -283,8 +284,14 @@ function evaluateHeaderOrSectionFailure(
         isHeader ? "header-field-invalid" : "draft-without-section",
         1,
         isHeader
-          ? `Draft front matter could not be parsed: ${parsedDraft.detail}. Repair: fix the YAML front matter at the top of the draft file.`
-          : `Draft file is missing the "## ${input.relationship.sectionHeading}" heading line. Repair: start the draft section with "## ${input.relationship.sectionHeading}" after any front matter.`,
+          ? refusalLine({
+              problem: `Draft front matter could not be parsed: ${parsedDraft.detail}.`,
+              repair: "fix the YAML front matter at the top of the draft file.",
+            })
+          : refusalLine({
+              problem: `Draft file is missing the "## ${input.relationship.sectionHeading}" heading line.`,
+              repair: `start the draft section with "## ${input.relationship.sectionHeading}" after any front matter.`,
+            }),
       ),
     ],
     changedLines: [],

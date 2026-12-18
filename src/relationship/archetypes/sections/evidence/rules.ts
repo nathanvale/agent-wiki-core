@@ -13,6 +13,7 @@ import type { EvidenceEntry } from "../../../section/claim-evidence/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../../../weekly-log/rules.ts";
 import type { ArchetypeSection } from "../../table/rules.ts";
 import { normalizedSectionTitle } from "../rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type ArchetypeSectionEvidenceRow = {
   readonly heading: string;
@@ -98,7 +99,11 @@ export function archetypeSectionPrivacyFindings(input: {
         check: "draft-audit",
         kind: "fact-privacy-exceeds-note",
         line: row.line,
-        detail: `${row.heading} row ${String(row.rowNumber)} cites log row "${entry.id}" (privacy level "${logRow.level}"), which exceeds this note's privacy level "${input.noteLevel}". Repair: remove the citation from this note or raise the note's archetype privacy level.`,
+        detail: refusalLine({
+          problem: `${row.heading} row ${String(row.rowNumber)} cites log row "${entry.id}" (privacy level "${logRow.level}"), which exceeds this note's privacy level "${input.noteLevel}".`,
+          repair:
+            "remove the citation from this note or raise the note's archetype privacy level.",
+        }),
       });
     }
   }

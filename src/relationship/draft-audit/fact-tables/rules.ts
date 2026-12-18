@@ -25,9 +25,7 @@ import type {
   TableRowNumber,
 } from "../../fact-tables/shared/rules.ts";
 import {
-  type ParsedSupersededFactsBlock,
   type SupersededFactRow,
-  type SupersededFactsBlockEntry,
   parseSupersededFactsBlock,
   parseSupersededFactsBlockEntry,
   supersededFactsHeading,
@@ -43,12 +41,27 @@ import type { LogRowId, WeeklyLogRow } from "../../weekly-log/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 import {
   factTableProvenanceFindings,
-  missingSupersededNoteRows,
   plansRowsChanged,
   standingFactsRowsChanged,
+  supersededFactChangedFindings,
   supersededFactsRowsChanged,
 } from "./provenance/rules.ts";
 import { staleFactDraftFindings } from "./stale/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
+
+function draftFinding(
+  kind: FactTableDraftAuditFinding["kind"],
+  line: number,
+  problem: string,
+  repair: string,
+): FactTableDraftAuditFinding {
+  return {
+    check: "draft-audit",
+    kind,
+    line,
+    detail: refusalLine({ problem, repair }),
+  };
+}
 
 type FactTableDraftAuditFinding = {
   readonly check: "draft-audit";
@@ -114,12 +127,14 @@ function droppedStandingFactFindings(input: {
     if (draftStandingKeys.has(key) || draftSupersededWithUntilKeys.has(key)) {
       continue;
     }
-    findings.push({
-      check: "draft-audit",
-      kind: "fact-dropped",
-      line: input.fallbackLine,
-      detail: `Standing fact "${noteRow.parsed.fact}" was removed without moving it to Superseded facts with an Until date. Repair: keep the row in Standing facts or add a matching Superseded facts row with Until.`,
-    });
+    findings.push(
+      draftFinding(
+        "fact-dropped",
+        input.fallbackLine,
+        `Standing fact "${noteRow.parsed.fact}" was removed without moving it to Superseded facts with an Until date.`,
+        "keep the row in Standing facts or add a matching Superseded facts row with Until.",
+      ),
+    );
   }
   return findings;
 }
@@ -145,44 +160,16 @@ function droppedPlanFindings(input: {
       continue;
     }
     if (draftPlanTexts.has(noteRow.parsed.plan.trim().toLowerCase())) continue;
-    findings.push({
-      check: "draft-audit",
-      kind: "fact-dropped",
-      line: input.fallbackLine,
-      detail: `Open plan row "${noteRow.parsed.plan}" was removed from Plans. Repair: keep open plans in Plans, or mark the plan "done" or "dropped" before removing it.`,
-    });
+    findings.push(
+      draftFinding(
+        "fact-dropped",
+        input.fallbackLine,
+        `Open plan row "${noteRow.parsed.plan}" was removed from Plans.`,
+        'keep open plans in Plans, or mark the plan "done" or "dropped" before removing it.',
+      ),
+    );
   }
   return findings;
-}
-
-function supersededImmutableFindings(input: {
-  readonly noteSuperseded: ParsedSupersededFactsBlock | null;
-  readonly noteMeta: SupersededFactsBlockEntry | null;
-  readonly draftSuperseded: ParsedSupersededFactsBlock | null;
-  readonly draftMeta: SupersededFactsBlockEntry | null;
-  readonly fallbackLine: number;
-}): readonly FactTableDraftAuditFinding[] {
-  if (input.noteSuperseded === null || input.noteSuperseded.rows.length === 0) {
-    return [];
-  }
-  const missingRows = missingSupersededNoteRows({
-    noteRows: input.noteSuperseded.rows,
-    noteMeta: input.noteMeta,
-    draftRows: input.draftSuperseded?.rows ?? [],
-    draftMeta: input.draftMeta,
-  });
-  return missingRows.map((noteRow) => {
-    const label =
-      noteRow.parsed.kind === "valid-shape"
-        ? noteRow.parsed.fact
-        : `row ${String(noteRow.rowNumber)}`;
-    return {
-      check: "draft-audit",
-      kind: "superseded-fact-changed",
-      line: input.fallbackLine,
-      detail: `Superseded fact "${label}" was edited or removed. Repair: keep every existing Superseded facts row unchanged; Superseded facts is append-only.`,
-    };
-  });
 }
 
 function privacyFindingsForTable(input: {
@@ -206,7 +193,11 @@ function privacyFindingsForTable(input: {
         check: "draft-audit",
         kind: "fact-privacy-exceeds-note",
         line,
-        detail: `${input.tableHeading} row ${String(rowNumber)} cites log row "${entry.id}" (privacy level "${logRow.level}"), which exceeds this note's privacy level "${input.noteLevel}". Repair: remove the citation from this note or raise the note's archetype privacy level.`,
+        detail: refusalLine({
+          problem: `${input.tableHeading} row ${String(rowNumber)} cites log row "${entry.id}" (privacy level "${logRow.level}"), which exceeds this note's privacy level "${input.noteLevel}".`,
+          repair:
+            "remove the citation from this note or raise the note's archetype privacy level.",
+        }),
       });
     }
   }
@@ -282,12 +273,14 @@ function uncitedFactRowFindings(input: {
   const findings: FactTableDraftAuditFinding[] = [];
   for (const row of input.uncitedFactRows) {
     if (citedInDraft.has(row.id)) continue;
-    findings.push({
-      check: "draft-audit",
-      kind: "fact-row-uncited",
-      line: input.singleNewChapter.headingLine,
-      detail: `Weekly log row "${row.id}" (${row.kind}) is not cited by any fact table row's block entry. Repair: cite "log ${row.id}" in a Standing facts, Plans, or Superseded facts row provenance line, or withdraw it with a correction log row.`,
-    });
+    findings.push(
+      draftFinding(
+        "fact-row-uncited",
+        input.singleNewChapter.headingLine,
+        `Weekly log row "${row.id}" (${row.kind}) is not cited by any fact table row's block entry.`,
+        `cite "log ${row.id}" in a Standing facts, Plans, or Superseded facts row provenance line, or withdraw it with a correction log row.`,
+      ),
+    );
   }
   return findings;
 }
@@ -468,7 +461,7 @@ export function factTableAuditFindings(input: {
       fallbackLine:
         resolved.plans.block?.headingLine ?? input.sectionHeadingLine,
     }),
-    ...supersededImmutableFindings({
+    ...supersededFactChangedFindings({
       noteSuperseded: resolved.noteSuperseded?.table ?? null,
       noteMeta: resolved.noteSuperseded?.blockEntry ?? null,
       draftSuperseded: resolved.superseded.table,

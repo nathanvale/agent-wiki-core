@@ -3,6 +3,7 @@ import {
   draftSummaryFromHeader,
   type ValidParsedDraftHeader,
 } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type DraftThroughLineChange =
   | {
@@ -77,7 +78,12 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-missing",
         1,
-        'Draft adds a chapter without header fields holding "summary". Repair: open the draft with YAML front matter holding only a single-line summary field.',
+        refusalLine({
+          problem:
+            'Draft adds a chapter without header fields holding "summary".',
+          repair:
+            "open the draft with YAML front matter holding only a single-line summary field.",
+        }),
       ),
     ];
   }
@@ -87,7 +93,11 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-missing",
         1,
-        'Draft header fields omit "summary". Repair: open the draft with YAML front matter holding only a single-line summary field.',
+        refusalLine({
+          problem: 'Draft header fields omit "summary".',
+          repair:
+            "open the draft with YAML front matter holding only a single-line summary field.",
+        }),
       ),
     ];
   }
@@ -96,7 +106,11 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-missing",
         line,
-        'Draft header fields must hold only "summary". Repair: remove every header field other than summary from the draft.',
+        refusalLine({
+          problem: 'Draft header fields must hold only "summary".',
+          repair:
+            "remove every header field other than summary from the draft.",
+        }),
       ),
     ];
   }
@@ -106,7 +120,11 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-missing",
         line,
-        'Draft "summary" header field is empty. Repair: write a non-empty single-line summary in the draft header fields.',
+        refusalLine({
+          problem: 'Draft "summary" header field is empty.',
+          repair:
+            "write a non-empty single-line summary in the draft header fields.",
+        }),
       ),
     ];
   }
@@ -119,7 +137,10 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-missing",
         line,
-        'Draft "summary" header field spans more than one line. Repair: write the proposed summary on one line.',
+        refusalLine({
+          problem: 'Draft "summary" header field spans more than one line.',
+          repair: "write the proposed summary on one line.",
+        }),
       ),
     ];
   }
@@ -129,7 +150,10 @@ export function newChapterThroughLineFindings(
       throughLineFinding(
         "through-line-too-long",
         line,
-        `Proposed summary is ${String(raw.length)} characters; the limit is ${String(summaryMaxLength)}. Repair: shorten the draft summary to at most ${String(summaryMaxLength)} characters.`,
+        refusalLine({
+          problem: `Proposed summary is ${String(raw.length)} characters; the limit is ${String(summaryMaxLength)}.`,
+          repair: `shorten the draft summary to at most ${String(summaryMaxLength)} characters.`,
+        }),
       ),
     );
   }
@@ -140,7 +164,10 @@ export function newChapterThroughLineFindings(
         throughLineFinding(
           "through-line-name",
           line,
-          `Proposed summary does not start with "${firstWord}". Repair: write the proposed summary in third person starting with "${firstWord}".`,
+          refusalLine({
+            problem: `Proposed summary does not start with "${firstWord}".`,
+            repair: `write the proposed summary in third person starting with "${firstWord}".`,
+          }),
         ),
       );
     }

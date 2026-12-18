@@ -1,6 +1,7 @@
 import type { BlockKey } from "../../../note-surface/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 import type { DraftAuditSection } from "../section/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type EarlierChapterFindingKind =
   | "earlier-chapter-changed"
@@ -38,7 +39,10 @@ function earlierChapterContentFindingOf(input: {
       return earlierFinding(
         "earlier-chapter-missing",
         sectionHeadingLine,
-        `Reopened chapter "${chapter.blockKey}" is missing from the revision draft. Repair: restore "${chapter.blockKey}" with the revision from chapter plan --revise.`,
+        refusalLine({
+          problem: `Reopened chapter "${chapter.blockKey}" is missing from the revision draft.`,
+          repair: `restore "${chapter.blockKey}" with the revision from chapter plan --revise.`,
+        }),
       );
     }
     const isFolded =
@@ -49,7 +53,10 @@ function earlierChapterContentFindingOf(input: {
       : earlierFinding(
           "earlier-chapter-missing",
           sectionHeadingLine,
-          `Earlier approved chapter "${chapter.blockKey}" is missing from the draft. Repair: include every earlier approved chapter unchanged.`,
+          refusalLine({
+            problem: `Earlier approved chapter "${chapter.blockKey}" is missing from the draft.`,
+            repair: "include every earlier approved chapter unchanged.",
+          }),
         );
   }
   if (isRevisedTarget) {
@@ -59,7 +66,10 @@ function earlierChapterContentFindingOf(input: {
     return earlierFinding(
       "earlier-chapter-changed",
       matched.headingLine,
-      `Earlier approved chapter "${chapter.blockKey}" differs from the note's plain form. Repair: keep earlier approved chapters byte for byte unchanged.`,
+      refusalLine({
+        problem: `Earlier approved chapter "${chapter.blockKey}" differs from the note's plain form.`,
+        repair: "keep earlier approved chapters byte for byte unchanged.",
+      }),
     );
   }
   if (
@@ -70,7 +80,11 @@ function earlierChapterContentFindingOf(input: {
     return earlierFinding(
       "earlier-chapter-changed",
       matched.provenanceLine ?? matched.headingLine,
-      `Earlier approved chapter "${chapter.blockKey}" carries a provenance line that differs from its recorded block entry. Repair: omit the provenance line on unchanged earlier chapters or match its recorded fields.`,
+      refusalLine({
+        problem: `Earlier approved chapter "${chapter.blockKey}" carries a provenance line that differs from its recorded block entry.`,
+        repair:
+          "omit the provenance line on unchanged earlier chapters or match its recorded fields.",
+      }),
     );
   }
   return null;
@@ -114,7 +128,11 @@ function earlierChapterOrderFindings(
         earlierFinding(
           "earlier-chapter-out-of-order",
           draftBlock?.headingLine ?? sectionHeadingLine,
-          `Earlier approved chapter "${blockKey}" appears out of order compared with the note. Repair: keep earlier approved chapters in the same order as the note.`,
+          refusalLine({
+            problem: `Earlier approved chapter "${blockKey}" appears out of order compared with the note.`,
+            repair:
+              "keep earlier approved chapters in the same order as the note.",
+          }),
         ),
       );
     } else {

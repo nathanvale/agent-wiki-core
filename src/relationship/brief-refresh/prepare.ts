@@ -22,6 +22,7 @@ import {
 } from "../reflection/rules.ts";
 import type { CaptureId } from "../reflection/rules.ts";
 import { type RescueKeptLines, planRescueBlock } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type BriefRefreshCommandOptions = ChapterApplyCommandOptions & {
   readonly cli: string;
@@ -126,7 +127,11 @@ function refusalOfFault(
     case "ready-repair":
       return refused(
         recordId,
-        "The note surface refused the write. Repair: run family check --wiki <root>, then run brief refresh again.",
+        refusalLine({
+          problem: "The note surface refused the write.",
+          repair:
+            "run family check --wiki <root>, then run brief refresh again.",
+        }),
       );
     default: {
       const unhandled: never = outcome;
@@ -167,7 +172,10 @@ function decideEditedBlock(
   if (!input.rescue) {
     return {
       kind: "refuse",
-      message: `${heading} was edited by hand. Repair: run ${repairCommand} --rescue`,
+      message: refusalLine({
+        problem: `${heading} was edited by hand.`,
+        repair: `run ${repairCommand} --rescue`,
+      }),
     };
   }
   const plan = planRescueBlock({
@@ -179,12 +187,18 @@ function decideEditedBlock(
     case "unreadable-plain":
       return {
         kind: "refuse",
-        message: `${heading} on ${noteLabelOf(context)} cannot be read as plain text. Repair: move its text under My notes, then run ${repairCommand}.`,
+        message: refusalLine({
+          problem: `${heading} on ${noteLabelOf(context)} cannot be read as plain text.`,
+          repair: `move its text under My notes, then run ${repairCommand}.`,
+        }),
       };
     case "over-limit":
       return {
         kind: "refuse",
-        message: `${heading} edit on ${noteLabelOf(context)} holds ${String(plan.characters)} characters, over the reflection limit of ${String(input.capture.maxCharacters)}. Repair: move the text under My notes, then run ${repairCommand}.`,
+        message: refusalLine({
+          problem: `${heading} edit on ${noteLabelOf(context)} holds ${String(plan.characters)} characters, over the reflection limit of ${String(input.capture.maxCharacters)}.`,
+          repair: `move the text under My notes, then run ${repairCommand}.`,
+        }),
       };
     case "clean":
     case "only-removed":
@@ -427,7 +441,10 @@ export async function planRecordRefresh(
   if (statesInput.birthdays.kind === "refused") {
     return refused(
       context.recordId,
-      `${statesInput.birthdays.reason} Nothing was written for ${noteLabelOf(context)}. Repair: fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${context.recordId}.`,
+      refusalLine({
+        problem: `${statesInput.birthdays.reason} Nothing was written for ${noteLabelOf(context)}.`,
+        repair: `fix the contacts birthdays reader, then run brief refresh --wiki <root> --record ${context.recordId}.`,
+      }),
     );
   }
   const { states, rebuiltAt } = generatedBlockStatesFor(statesInput);

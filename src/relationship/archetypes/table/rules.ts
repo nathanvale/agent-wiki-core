@@ -13,6 +13,7 @@ import {
   duplicateArchetypeKeyFindings,
   tableFinding,
 } from "./text/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export { archetypeTableFileName };
 export type { ArchetypeKindName, ArchetypeName };
@@ -227,7 +228,10 @@ export function parseArchetypeTable(input: {
       findings: [
         tableFinding(
           "shape",
-          "Invalid JSON in archetypes.json. Repair: fix the JSON syntax in archetypes.json and run again.",
+          refusalLine({
+            problem: "Invalid JSON in archetypes.json.",
+            repair: "fix the JSON syntax in archetypes.json and run again.",
+          }),
         ),
       ],
     };

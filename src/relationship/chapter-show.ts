@@ -39,6 +39,7 @@ import {
 } from "./section/rules.ts";
 import { chapterKeyOf } from "./section/title/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
+import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
 
 const chapterKeySchema = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
 
@@ -154,7 +155,11 @@ function readApprovedChapter(input: {
     return {
       kind: "refused",
       reason: "invalid-chapter-key",
-      message: `Chapter key "${input.rawChapterKey}" is not a valid chapter key (yyyy-mm). Repair: pass --chapter-key <yyyy-mm> (for example, 2025-07) and run chapter show again.`,
+      message: refusalLine({
+        problem: `Chapter key "${input.rawChapterKey}" is not a valid chapter key (yyyy-mm).`,
+        repair:
+          "pass --chapter-key <yyyy-mm> (for example, 2025-07) and run chapter show again.",
+      }),
     };
   }
   const chapterKey = parsedKey.data;
@@ -168,14 +173,21 @@ function readApprovedChapter(input: {
       return {
         kind: "refused",
         reason: "draft-chapter",
-        message: `Chapter "${chapterKey}" is a draft chapter and has not been approved. Repair: close and approve the chapter before running chapter show.`,
+        message: refusalLine({
+          problem: `Chapter "${chapterKey}" is a draft chapter and has not been approved.`,
+          repair: "close and approve the chapter before running chapter show.",
+        }),
       };
     }
     if (latest.plainText === null) {
       return {
         kind: "refused",
         reason: "plain-text-missing",
-        message: `Approved chapter "${chapterKey}" has no stored plain text in the item store (plain-text-missing). Repair: re-apply the chapter or restore the item store before running chapter show.`,
+        message: refusalLine({
+          problem: `Approved chapter "${chapterKey}" has no stored plain text in the item store (plain-text-missing).`,
+          repair:
+            "re-apply the chapter or restore the item store before running chapter show.",
+        }),
       };
     }
     return {
@@ -188,20 +200,30 @@ function readApprovedChapter(input: {
     return {
       kind: "refused",
       reason: "draft-chapter",
-      message: `Chapter "${chapterKey}" is a draft chapter and has not been approved. Repair: close and approve the chapter before running chapter show.`,
+      message: refusalLine({
+        problem: `Chapter "${chapterKey}" is a draft chapter and has not been approved.`,
+        repair: "close and approve the chapter before running chapter show.",
+      }),
     };
   }
   if (input.noteChapterState === "hand-kept") {
     return {
       kind: "refused",
       reason: "hand-kept-chapter",
-      message: `Chapter "${chapterKey}" is a hand-kept chapter with no approved block entry in the item store. Repair: read it in the note; chapter show prints only command-approved chapters.`,
+      message: refusalLine({
+        problem: `Chapter "${chapterKey}" is a hand-kept chapter with no approved block entry in the item store.`,
+        repair:
+          "read it in the note; chapter show prints only command-approved chapters.",
+      }),
     };
   }
   return {
     kind: "refused",
     reason: "unknown-chapter-key",
-    message: `No approved chapter "${chapterKey}" exists for record "${input.recordId}". Repair: check the chapter key and run chapter show again.`,
+    message: refusalLine({
+      problem: `No approved chapter "${chapterKey}" exists for record "${input.recordId}".`,
+      repair: "check the chapter key and run chapter show again.",
+    }),
   };
 }
 
@@ -253,10 +275,13 @@ function unavailableRecordMessage(
   recordId: string,
   fault: SurfaceFault,
 ): string {
-  if (fault.repair.includes("Repair:")) {
+  if (hasRepair(fault.repair)) {
     return `Record "${recordId}" could not be read: ${fault.repair}`;
   }
-  return `Record "${recordId}" could not be read. Repair: ${fault.repair}`;
+  return refusalLine({
+    problem: `Record "${recordId}" could not be read.`,
+    repair: `${fault.repair}`,
+  });
 }
 
 async function runChapterShow(input: {
@@ -270,15 +295,22 @@ async function runChapterShow(input: {
   if (recordId === "") {
     return {
       kind: "refused",
-      message:
-        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run chapter show again.",
+      message: refusalLine({
+        problem: "Record ID cannot be blank.",
+        repair:
+          "pass --record a non-empty record_id and run chapter show again.",
+      }),
     };
   }
   const parsedKey = chapterKeySchema.safeParse(input.rawChapterKey.trim());
   if (!parsedKey.success) {
     return {
       kind: "refused",
-      message: `Chapter key "${input.rawChapterKey}" is not a valid chapter key (yyyy-mm). Repair: pass --chapter-key <yyyy-mm> (for example, 2025-07) and run chapter show again.`,
+      message: refusalLine({
+        problem: `Chapter key "${input.rawChapterKey}" is not a valid chapter key (yyyy-mm).`,
+        repair:
+          "pass --chapter-key <yyyy-mm> (for example, 2025-07) and run chapter show again.",
+      }),
     };
   }
   const access = input.options.sectionAccessFor(input.wikiRoot);

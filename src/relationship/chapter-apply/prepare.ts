@@ -57,6 +57,7 @@ import {
   surfaceFaultOutcome,
   unchangedApplyOutcome,
 } from "./settle.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -215,7 +216,10 @@ export function auditRefusalText(
     first !== undefined &&
     isHeaderFieldInvalidFinding(first)
       ? first.detail
-      : `${head}. Repair: fix every finding in the draft and run chapter apply again.`;
+      : refusalLine({
+          problem: `${head}.`,
+          repair: "fix every finding in the draft and run chapter apply again.",
+        });
   return findingsRefusalText(head, findings, fallback);
 }
 
@@ -285,7 +289,11 @@ async function auditAndPlanApply(
       message: findingsRefusalText(
         `Approved chapter seal check refused with ${label}`,
         approvedSealFaults,
-        "An approved chapter no longer matches its seal. Repair: run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
+        refusalLine({
+          problem: "An approved chapter no longer matches its seal.",
+          repair:
+            "run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
+        }),
       ),
       data: { findings: approvedSealFaults },
     };
