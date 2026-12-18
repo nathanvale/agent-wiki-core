@@ -319,7 +319,7 @@ export async function fileAppears(
 }
 
 const namedThings: readonly RegExp[] = [
-  /\b(?:Ada|Grace|Mercer|Hopper|Bea|Quill|Nathan)\b/u,
+  /\b(?:Ada|Grace|Mercer|Hopper|Bea|Quill|Alden)\b/u,
   /\b(?:Obsidian|Claude|Codex|Copilot|ChatGPT|OpenAI|Anthropic)\b/iu,
   /\b(?:cron|crontab|launchd|systemd|launchctl)\b/iu,
   /\b(?:macOS|Mac|Mini|MacBook|laptop|Linux|Windows|iPhone|Android)\b/u,
