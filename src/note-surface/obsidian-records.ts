@@ -417,7 +417,7 @@ export function decodeObsidianNoteBytes(
 ):
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly fault: SurfaceFault } {
-  const decoded = decodeUtf8(bytes, { stripByteOrderMark: true });
+  const decoded = decodeUtf8(bytes);
   if (decoded.kind === "ok") return { ok: true, text: decoded.text };
   return { ok: false, fault: { kind, repair } };
 }

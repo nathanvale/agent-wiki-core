@@ -75,7 +75,9 @@ function parseYamlValue(rawValue: string): unknown {
   try {
     return Bun.YAML.parse(rawValue);
   } catch (error) {
-    if (error instanceof SyntaxError) return undefined;
+    if (error instanceof SyntaxError || error instanceof RangeError) {
+      return undefined;
+    }
     throw error;
   }
 }

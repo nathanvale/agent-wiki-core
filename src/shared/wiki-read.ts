@@ -17,6 +17,7 @@ import {
 import { relativeInsideRoot, resolveRootPair } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
+import { decodeUtf8 } from "./strict-text.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
 
@@ -42,8 +43,6 @@ export class WikiReadRefusal extends Error {
     this.reason = reason;
   }
 }
-
-import { decodeUtf8 } from "./strict-text.ts";
 
 const maxWikiReadBytes = 64 * 1024 * 1024;
 
