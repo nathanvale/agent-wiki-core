@@ -74,13 +74,13 @@ function parseBirthdayRowsOrRefuse(
 ): Promise<BirthdaysReadOutcome> {
   return Promise.resolve()
     .then(() => parseBirthdayRows(value, from, to))
-    .catch((error: unknown): BirthdaysReadOutcome => {
-      void error;
-      return {
+    .then(
+      (outcome) => outcome,
+      (): BirthdaysReadOutcome => ({
         kind: "refused",
         reason: "Birthdays reader returned rows that threw when read.",
-      };
-    });
+      }),
+    );
 }
 
 type RaceOutcome =

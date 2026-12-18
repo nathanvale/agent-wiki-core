@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 import { decodeStrict, readRootedText } from "./strict-text.ts";
+import { stopProcess } from "./test-run.ts";
 
 const evalDocs = refusalDocsUrl({ page: "entry-refusal" });
-import { stopProcess } from "./test-run.ts";
 
 type EvalQuestion = {
   readonly number: number;
@@ -361,7 +361,7 @@ if (import.meta.main)
       check: "eval:person-note",
       repair:
         "set WIKI_EVAL_MODEL_COMMAND and run bun run eval:person-note again from the repository root.",
-      docs: refusalDocsUrl({ page: "entry-refusal" }),
+      docs: evalDocs,
     },
     main,
   );

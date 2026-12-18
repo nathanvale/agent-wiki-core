@@ -76,10 +76,7 @@ function isExecutableFile(path: string): boolean {
     accessSync(path, constants.X_OK);
     return true;
   } catch (error) {
-    const code = errorCode(error);
-    if (code === "EACCES" || code === "EPERM" || code === "ENOENT") {
-      return false;
-    }
+    if (errorCode(error) !== undefined) return false;
     throw error;
   }
 }
