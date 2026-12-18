@@ -28,7 +28,7 @@ describe("a paused child that writes past the capture limit before its barrier i
           error instanceof Error ? error.message : String(error),
       );
       expect(failure).toBe(
-        'Probe shell passed the 1000000-byte capture limit before "paused". Repair: reduce what it writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.',
+        'Probe shell before "paused" failed while reading stderr: it passed the 1000000-byte output limit, so the child was stopped. Repair: make the child write less, or raise outputLimitBytes. Repair: rerun; if it repeats, check what holds or closes the child\'s pipes.',
       );
     },
     testTimeoutForCommands(1),

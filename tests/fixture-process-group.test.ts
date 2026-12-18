@@ -357,7 +357,7 @@ describe("the spawn owner stops a child at the capture limit, not at its timeout
           error instanceof Error ? error.message : String(error),
       );
       expect(failure).toBe(
-        "Probe shell stdout passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.",
+        "Probe shell failed while reading stdout: it passed the 1000000-byte output limit, so the child was stopped. Repair: make the child write less, or raise outputLimitBytes. Repair: rerun; if it repeats, check what holds or closes the child's pipes.",
       );
     },
     testTimeoutForCommands(1),
@@ -368,7 +368,9 @@ describe("the spawn owner stops a child at the capture limit, not at its timeout
     () => {
       expect(() =>
         captureProcess(shellCommand(pastCap, pastThisTestsTimeout)),
-      ).toThrow("Probe shell passed the 1000000-byte capture limit.");
+      ).toThrow(
+        "Probe shell failed while reading stdout: it passed the 1000000-byte output limit, so the child was stopped. Repair: make the child write less, or raise outputLimitBytes. Repair: rerun; if it repeats, check what holds or closes the child's pipes.",
+      );
     },
     testTimeoutForCommands(1),
   );

@@ -475,3 +475,25 @@ test("consumer guard refuses a directory or invalid UTF-8 at an installed packag
     expect(utf8Refusal.message).toContain("Repair:");
   });
 });
+
+test("consumer guard reports core-pin-missing instead of crashing when package.json makes Bun.JSONC.parse throw SyntaxError or RangeError", () => {
+  const malformedManifests = [
+    { label: "syntax error", content: '{"dependencies": {' },
+    {
+      label: "deep nesting range error",
+      content: `${"[".repeat(50_000)}${"]".repeat(50_000)}`,
+    },
+  ] as const;
+
+  for (const item of malformedManifests) {
+    withConsumerWiki({}, (wikiRoot) => {
+      writeFileSync(join(wikiRoot, "package.json"), item.content, "utf8");
+      const findings = installFindings(wikiRoot);
+      expect(
+        findings.map((finding) => finding.kind),
+        item.label,
+      ).toEqual(["core-pin-missing"]);
+      expect(findings[0]?.path).toBe("package.json");
+    });
+  }
+});
