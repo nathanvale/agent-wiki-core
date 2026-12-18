@@ -151,7 +151,7 @@ All examples below are fictional.
 ### Meeting notes with external note ID and transcript line block ID
 
 - Source: `meeting-notes`, scheme `{ "identity": "source-id", "versions": [1] }`.
-- Native identity: external note ID (`page-702`) and line block ID (`block-19`) joined as `page-702/block-19`.
+- Native identity: meeting-tool note ID and line block ID joined as `page-702/block-19`.
 - Locator: `meeting-notes:line/v1.bobqwozjng4ydel3cnrxwg2znge4q` (`opaqueCode` of the UTF-8 bytes of `page-702/block-19`).
 
 ### Calendar with event UID and repeating occurrence start
