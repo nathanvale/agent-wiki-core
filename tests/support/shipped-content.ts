@@ -96,6 +96,13 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export function wholeWordRegExp(word: string): RegExp {
+  return new RegExp(
+    `${notPrecededByWord}${escapeRegExp(word)}${notFollowedByWord}`,
+    "gu",
+  );
+}
+
 function isReservedEmailDomain(domain: string): boolean {
   const lower = domain.toLowerCase();
   return (
@@ -187,13 +194,7 @@ export function scanShippedContent(
   allowList: readonly AllowEntry[] = allowedShippedContentMatches,
 ): ScanResult {
   const files = collectShippedFiles(root);
-  const authorPatterns = authorWords.map(
-    (word) =>
-      new RegExp(
-        `${notPrecededByWord}${escapeRegExp(word)}${notFollowedByWord}`,
-        "gu",
-      ),
-  );
+  const authorPatterns = authorWords.map(wholeWordRegExp);
   const findings: ShippedContentFinding[] = [];
   for (const file of files) {
     const lines = readFileSync(join(root, file), "utf8").split(/\r?\n/);

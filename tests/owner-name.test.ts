@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { git, gitFixture } from "./support/git-fixture.ts";
+import { wholeWordRegExp } from "./support/shipped-content.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const skippedTrackedFiles = new Set<string>(["LICENSE", "bun.lock"]);
@@ -18,9 +19,6 @@ const repairLine =
 const copyrightLinePattern =
   /^Copyright\s+\(c\)\s+\d{4}(?:\s*-\s*\d{4})?\s+(.+)$/mu;
 const capitalisedWordPattern = /\p{Lu}\p{L}+/gu;
-const wordCharacterClass = "\\p{L}\\p{N}";
-const notPrecededByWord = `(?<![${wordCharacterClass}])`;
-const notFollowedByWord = `(?![${wordCharacterClass}])`;
 
 type HolderWordsResult =
   | { readonly ok: true; readonly words: readonly [string, ...string[]] }
@@ -35,10 +33,6 @@ type OwnerNameFinding = {
 type OwnerNameScanResult =
   | { readonly ok: true; readonly findings: readonly OwnerNameFinding[] }
   | { readonly ok: false; readonly reason: string };
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function parseCopyrightHolderWords(licenseText: string): HolderWordsResult {
   const lineMatch = copyrightLinePattern.exec(licenseText);
@@ -125,10 +119,7 @@ function scanRepositoryForOwnerName(root: string): OwnerNameScanResult {
   }
   const wordPatterns: readonly WordPattern[] = parsed.words.map((word) => ({
     word,
-    pattern: new RegExp(
-      `${notPrecededByWord}${escapeRegExp(word)}${notFollowedByWord}`,
-      "gu",
-    ),
+    pattern: wholeWordRegExp(word),
   }));
   const findings: OwnerNameFinding[] = [];
   for (const relativeFile of trackedFilesIn(root)) {
