@@ -100,7 +100,7 @@
   },
   "refusalFiles": [
     "src/shared/refusal-line.ts",
-    "src/block-marker/rules.ts"
+    "src/block-marker/refusal-line.ts"
   ],
   "changesets": {
     "gatedPaths": [

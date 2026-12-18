@@ -170,6 +170,7 @@
         "name": "rules",
         "patterns": [
           "src/**/rules.ts",
+          "src/block-marker/refusal-line.ts",
           "src/shared/strict-text.ts",
           "src/shared/refusal-line.ts"
         ]
