@@ -24,7 +24,7 @@ export const expectedThreeStepsOracle: readonly string[] = [
 ];
 
 export const expectedRelationalAnglesOracle: readonly string[] = [
-  "the live dimension",
+  "the active dimension",
   "the pattern between us",
   "the owner's part",
   "verbs in motion",

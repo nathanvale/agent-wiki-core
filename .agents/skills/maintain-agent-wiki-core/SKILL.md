@@ -1,11 +1,11 @@
 ---
 name: maintain-agent-wiki-core
-description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when exposing a module to consumer wikis, moving the kernel Pin, changing the shipped pointer or anything under skills/, or when the File size gate refuses GLOSSARY.md.
+description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when exposing a subpath to consumer wikis, moving the kernel Pin, changing the shipped pointer or anything under skills/, or when the File size gate refuses GLOSSARY.md.
 ---
 
 # Maintaining the wiki core
 
-Project-only skill: it lives in `.agents/skills/` and is linked from `.claude/skills/`, outside `skills/`, so consumer wikis never install it.
+Project-only skill: it sits in `.agents/skills/` and is linked from `.claude/skills/`, outside `skills/`, so consumer wikis never install it.
 
 ## Public boundary before every push
 
@@ -15,13 +15,13 @@ Search the branch diff (`git diff origin/main...HEAD`), its commit messages and 
 
 Done when zero private matches remain outside dependency URLs.
 
-## Subpath exports
+## Package subpaths
 
-Fallow and `tests/public-surface.test.ts` hold them: expose a module only through a `package.json` `exports` entry, and the gates refuse the rest.
+Fallow and `tests/public-surface.test.ts` hold them: expose a file only through a `package.json` `exports` entry, and the gates refuse the rest.
 
 ## Shipped pointer and `skills/`
 
-`scripts/check-gated-paths.ts` demands a changeset for a change under `skills/`. Consumer wikis install that folder, so its changeset names a release, never `--empty`.
+`scripts/check-gated-paths.ts` demands a changeset for a change under `skills/`. Consumer wikis install that folder, so its changeset names a version level, never `--empty`.
 
 ## Kernel Pin
 

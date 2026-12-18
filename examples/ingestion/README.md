@@ -7,7 +7,7 @@ here is fictional.
   version 1 batch. `bun run regenerate` writes it from the core's batch
   contract; never edit it by hand. Its `$id` names the contract version and
   the contract addition. It holds no wiki's declared names, so one file fits
-  every wiki, and any draft 2020-12 validator can use it.
+  every wiki, and any draft 2020-12 checker can use it.
 - `declarations.json` is an example set of ingestion declarations: the
   sources, their channels, the item kinds and the enabled families that the
   fixtures use.
@@ -87,8 +87,8 @@ const contract = contractFor({
 });
 ```
 
-Store upgrades run automatically inside the first push after a core pin move.
-An upgrade is one-way: an older core pin refuses a store with a newer store
+Store format steps run automatically inside the first push after a core pin move.
+Moving to a newer store format version is one-way: an older core pin refuses a store with a newer store
 format version.
 
 ## Connector rules

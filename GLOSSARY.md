@@ -43,7 +43,7 @@ _Avoid_: upgrade, bump; Pin move (unqualified: the template owns Pin move)
 
 **Shared command**:
 A command the wiki core ships for consumer wikis to mount.
-_Avoid_: core command, generic command, plugin
+_Avoid_: core command, generic command; plugin (Obsidian's)
 
 **Mount**:
 To add a shared command to a consumer wiki's own command-line tool, under
@@ -53,7 +53,7 @@ _Avoid_: install (a pointer skill is installed), register, wire
 **Capability**:
 A named part of the wiki core that a consumer wiki switches on. A consumer
 that leaves it off gets none of its fields, rules or commands.
-_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on);
+_Avoid_: feature (verify-cli's); module; plugin (Obsidian's); add-on (the kernel owns Add-on);
 capabilities (a kernel command's list of the add-ons it uses)
 
 **Wiki skill**:
@@ -126,17 +126,17 @@ _Avoid_: installed family (that is a family whose template is in the wiki)
 
 **Wiki**:
 One domain's Markdown knowledge: its notes and its family templates.
-_Avoid_: vault, second brain, knowledge base
+_Avoid_: second brain, knowledge base; vault (Obsidian's)
 
 **Wiki root**:
 The folder that holds one wiki. A shared command's `--wiki` option takes a
 wiki root. Obsidian calls it a vault.
-_Avoid_: vault, repo, workspace
+_Avoid_: repo; vault (Obsidian's); workspace (Obsidian's)
 
 **Wiki folder**:
 The `wiki/` folder inside a wiki root. It holds the family folders and the
 family-free folders.
-_Avoid_: vault; wiki (for the folder: a wiki is the whole)
+_Avoid_: vault (Obsidian's); wiki (for the folder: a wiki is the whole)
 
 **Unfiled folder**:
 The one folder inside the wiki folder where notes wait before they are filed. A

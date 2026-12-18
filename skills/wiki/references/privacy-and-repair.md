@@ -28,7 +28,7 @@ A consumer wiki sets its **Wiki highest level** in `relationship.highestLevel` t
 
 - **`level-above-wiki`**: reported by `family check` when a note or weekly-log row carries a privacy level above the wiki highest level.
 - **Withheld row** (`row-withheld`): a weekly-log row whose privacy level exceeds the active reading or drafting level is omitted from plan output without revealing its text; draft audit reports `row-withheld` when a chapter claim cites a withheld row, and `fact-privacy-exceeds-note` when a fact table cites one.
-- **Strictest note** and **Locked storage**: a strictest note lives only in **Locked storage** outside every everyday wiki (for example, a separate encrypted repository opened only on purpose). No shipped note surface writes a strictest note.
+- **Strictest note** and **Locked storage**: a strictest note sits only in **Locked storage** outside every everyday wiki (for example, a separate encrypted repository opened only on purpose). No shipped note surface writes a strictest note.
 - **Cross-note link** and **Link guard**: an everyday wiki reaches a strictest note only via an owner-approved **Cross-note link** checked through the **Link guard**, which answers with the approved **Released form** or the single fixed **Unavailable placeholder** (`(unavailable)`).
 
 ## What blocks a commit
@@ -36,7 +36,7 @@ A consumer wiki sets its **Wiki highest level** in `relationship.highestLevel` t
 Keep the two commit layers distinct:
 
 - **Shipped by `agent-wiki-core`**: the **Agent guard** git pre-commit check (`examples/agent-guard/pre-commit` and `examples/agent-guard/pre-commit.ts`) refuses staged note or weekly-log edits whenever any agent harness marker (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `ANTIGRAVITY_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`) is set without `WIKI_COMMAND_WRITE`.
-- **Consumer-wired gate**: `agent-wiki-core` ships `note check` and `family check` (checking the note contract, note seals, weekly-log row seals, and `level-above-wiki`). Each consumer wiki wires those checks into its own commit check or Hosted check.
+- **Consumer check gate**: `agent-wiki-core` ships `note check` and `family check` (checking the note contract, note seals, weekly-log row seals, and `level-above-wiki`). Each consumer wiki connects those checks into its own commit check or Hosted check.
 
 ## Agent guard setup and limits
 

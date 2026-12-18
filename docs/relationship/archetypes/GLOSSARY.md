@@ -12,7 +12,7 @@ manager, neighbour or trip planner: the archetype sections, brief cues, log kind
 chapter questions, interview prompts, lens, front matter fields and privacy
 level it adds, and how long its chapters usually run. A record of any family names one or more: a person, a
 project or a trip.
-_Avoid_: adapter (a contact adapter is the core's), plugin, profile type,
+_Avoid_: adapter (a contact adapter is the core's); plugin (Obsidian's); profile type,
 manifest, persona; template (unqualified)
 
 **Archetype table**:

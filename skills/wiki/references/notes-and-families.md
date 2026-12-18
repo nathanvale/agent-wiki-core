@@ -18,7 +18,7 @@ Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant 
 
 Use the two-step plan and apply flow to change header fields or unsealed section lines on a filed note without editing the Markdown file directly:
 
-1. Run `note edit example` to print a valid `--edit-file` JSON document together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
+1. Run `note edit example` to print a valid `--edit-file` JSON file together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
 2. Write the intended `headerWrites` and/or `sectionLineEdits` to a UTF-8 JSON file, then run `note edit plan --wiki <root> --note <path> --edit-file <file>` (or pass `--record <record_id>` instead of `--note <path>`). `--note` and `--record` are mutually exclusive: use `--note` for any filed note addressed by wiki-relative path, or `--record` when addressing a note by its `record_id`. `note edit plan` writes nothing and returns `baseFingerprint`, `afterFingerprint`, and the planned changes.
 3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
 
@@ -83,12 +83,12 @@ By default on every filed note, `family`, `summary`, and `created` are required,
 
 ## Folders
 
-- Every filed record lives directly in its family folder; there are no subfolders (a hard rule in `table-settings.md`).
+- Every filed record sits directly in its family folder; there are no subfolders (a hard rule in `table-settings.md`).
 - Group notes across a family with relative Markdown links, the `variant` field, and saved views instead of nested folders.
 
 ## Required headings
 
-Each family's heading rule lives in `family-table.json`. Every heading the table does not mark `optional: true` is one of that family's required headings. Every required heading must appear in the record as `## <name>` and hold content beyond its hint comment.
+Each family's heading rule sits in `family-table.json`. Every heading the table does not mark `optional: true` is one of that family's required headings. Every required heading must appear in the record as `## <name>` and hold content beyond its hint comment.
 
 ## Variants
 

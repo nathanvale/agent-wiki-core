@@ -1,12 +1,12 @@
 # Relationships
 
-Guide for drafting, auditing, and closing a relationship section through the wiki commands. All judgment for writing chapters lives here; deterministic checks live in the commands.
+Guide for drafting, auditing, and closing a relationship section through the wiki commands. All judgment for writing chapters belongs here; deterministic checks stay in the commands.
 
 ## Relational angles
 
-Read the chapter window's evidence through nine relational angles, informed by Esther Perel's published work (used as analytical angles, never impersonating the author):
+Read the chapter window's evidence through nine relational angles, informed by Esther Perel's books (used as analytical angles, never impersonating the author):
 
-1. **The live dimension**: what feels active, changing, or tender between us right now.
+1. **The active dimension**: what feels active, changing, or tender between us right now.
 2. **The pattern between us**: the recurring loop we co-create, not a trait inside one person.
 3. **The owner's part**: what I brought, withheld, initiated, or avoided.
 4. **Verbs in motion**: what happened in concrete actions rather than fixed adjectives.
@@ -18,7 +18,7 @@ Read the chapter window's evidence through nine relational angles, informed by E
 
 ## Voice rules
 
-Write every chapter under eleven voice rules, informed by James Baldwin's published work (used as writing rules, never impersonating the author):
+Write every chapter under eleven voice rules, informed by James Baldwin's books (used as writing rules, never impersonating the author):
 
 1. **Reveal, do not categorise**: show what happened instead of attaching a label to a person.
 2. **Hold two truths**: keep tension visible instead of flattening it to one verdict.
@@ -80,7 +80,7 @@ This volume's chapters stay in full. From 1 January in the wiki's declared local
 2. **Ground each lens and draft in a scratch file outside the wiki.** Ground every declared lens using the archetype table's lens wording (three core ideas, one line each, in `recalled ideas`). Draft in a scratch file outside the wiki using the relational angles and voice rules, in the first person for the owner. Open with front matter holding only `summary`: the through-line (at most 200 characters, rewritten from `summaryNow` and all approved chapters/volumes, weighted towards this chapter; on a person record, third person starting with the person's first name). Title the chapter with the plan's window label and a suggested moment title: the period's biggest moment in sentence case, starting from the draft chapter's suggestion (a quiet period still gets one: `"A quiet, steady month"`). Copy `summaryStem` and `provenanceStem` verbatim. End the summary line with `approved by <attribution>`. Complete provenance in order: `claim evidence`, optional `recalled ideas`, then `approved <ISO date> by <attribution>`. Write `provenance: <fields>` under the chapter (scratch draft only; `chapter apply` stores it in the item store). **Done when** the scratch draft holds `summary`, the plain-form section, and `provenance: <fields>`.
 3. **Read the draft to the owner for context.** Read the draft to the owner for context every time before auditing; the owner keeps, edits, or replaces the moment title and adds missed meaning. Push added context via `ingestion-batch push` as a `reflection` batch, re-run `chapter plan`, and redraft with updated `summaryStem` and `provenanceStem`. **Done when** the owner has read the draft and any added context is reflected in a fresh plan and redraft.
 4. **Audit with `chapter plan --draft` until `awaiting-approval`.** Run `chapter plan --draft` on the scratch file and read the findings list, not the exit code. Fix every finding until `awaiting-approval` has zero findings. After pushing a reflection, hitting `provenance-differs`, or crossing local midnight, run a fresh `chapter plan` and redraft before auditing again. `awaiting-approval` means clean; only the owner's reading at closing is approval. **Done when** `chapter plan --draft` reports `awaiting-approval` with zero findings.
-5. **Close and verify.** When a chapter is due, show the owner only four things: the new chapter, its moment title, any changed lines in other blocks, and proposed `summary` beside current `summary`; the owner approves all four together. When no chapter is due, show only changed lines in other approved blocks and any proposed `summary` beside current `summary`. If `summary` changes, redraft and audit again. On approval, confirm the approver, run `chapter apply` on the audited scratch draft, then run `family check` and `note check` until both report zero findings. Never edit the note, wherever it lives; how a command-written block looks belongs to the note surface, and every finding is repaired only through the command it names. **Done when** `chapter apply` succeeds and `family check` and `note check` report zero findings.
+5. **Close and verify.** When a chapter is due, show the owner only four things: the new chapter, its moment title, any changed lines in other blocks, and proposed `summary` beside current `summary`; the owner approves all four together. When no chapter is due, show only changed lines in other approved blocks and any proposed `summary` beside current `summary`. If `summary` changes, redraft and audit again. On approval, confirm the approver, run `chapter apply` on the audited scratch draft, then run `family check` and `note check` until both report zero findings. Never edit the note, wherever it sits; how a command-written block looks belongs to the note surface, and every finding is repaired only through the command it names. **Done when** `chapter apply` succeeds and `family check` and `note check` report zero findings.
 
 ## Memo discipline
 

@@ -72,7 +72,7 @@ everyday-wiki tools cannot open, encrypted before it reaches version control
 and opened only on purpose. Such a wiki reaches it only through the link guard
 and holds at most cross-note links to it. See also Wiki highest level and
 Cross-note link.
-_Avoid_: vault, private vault, secure store, safe, holder; store (unqualified:
+_Avoid_: vault (Obsidian's); private vault, secure store, safe, holder; store (unqualified:
 an item store holds pushed evidence)
 
 **Claim address**:
