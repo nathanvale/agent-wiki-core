@@ -46,8 +46,9 @@ export function canonicalWikiRoot(path: string): string {
   const absolute = resolve(path);
   try {
     return realpathSync.native(absolute);
-  } catch {
-    return absolute;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return absolute;
+    throw error;
   }
 }
 
@@ -74,8 +75,12 @@ function isExecutableFile(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "EACCES" || code === "EPERM" || code === "ENOENT") {
+      return false;
+    }
+    throw error;
   }
 }
 

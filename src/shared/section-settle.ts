@@ -131,8 +131,9 @@ export function readPendingTargets(json: string): PendingTargets | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
   if (typeof parsed !== "object" || parsed === null) return null;
   const writtenAt = ownString(parsed, "writtenAt");
