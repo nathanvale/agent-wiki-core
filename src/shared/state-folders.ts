@@ -12,6 +12,7 @@ import {
 } from "node:path";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
 import { errorCode } from "./rumdl-config.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 function stateFolderOverrideVariable(cli: string): string {
   const normalizedCli = cli
@@ -174,13 +175,19 @@ function resolveOverrideFolder(
   if (raw.trim().length === 0) {
     return {
       kind: "invalid",
-      message: `The state folder cannot be resolved: ${overrideVariable} is empty and must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+      message: refusalLine({
+        problem: `The state folder cannot be resolved: ${overrideVariable} is empty and must be an absolute path.`,
+        repair: `set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+      }),
     };
   }
   if (!isAbsolute(raw)) {
     return {
       kind: "invalid",
-      message: `The state folder cannot be resolved: ${overrideVariable} must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+      message: refusalLine({
+        problem: `The state folder cannot be resolved: ${overrideVariable} must be an absolute path.`,
+        repair: `set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
+      }),
     };
   }
   return { kind: "resolved", folder: normalize(raw) };
@@ -202,7 +209,10 @@ export function wikiStateFolders(
       if (landsInsideWikiRoot([override.folder, state, itemStore], wikiRoot)) {
         return unresolvedFolders(
           cli,
-          `The state folder cannot be inside a wiki root. Repair: set ${overrideVariable} to an absolute folder outside the wiki, or unset it, and run the command again.`,
+          refusalLine({
+            problem: "The state folder cannot be inside a wiki root.",
+            repair: `set ${overrideVariable} to an absolute folder outside the wiki, or unset it, and run the command again.`,
+          }),
         );
       }
       return { resolved: true, state, itemStore };
@@ -218,7 +228,12 @@ export function wikiStateFolders(
   if (base === undefined) {
     return unresolvedFolders(
       cli,
-      "The state folder cannot be resolved: neither XDG_STATE_HOME nor HOME is an absolute path. Repair: set XDG_STATE_HOME to an absolute folder and run the command again.",
+      refusalLine({
+        problem:
+          "The state folder cannot be resolved: neither XDG_STATE_HOME nor HOME is an absolute path.",
+        repair:
+          "set XDG_STATE_HOME to an absolute folder and run the command again.",
+      }),
     );
   }
   const state = join(base, cli, "state");
@@ -226,7 +241,11 @@ export function wikiStateFolders(
   if (landsInsideWikiRoot([base, state, itemStore], wikiRoot)) {
     return unresolvedFolders(
       cli,
-      "The state folder cannot be inside a wiki root. Repair: set XDG_STATE_HOME to an absolute folder outside the wiki and run the command again.",
+      refusalLine({
+        problem: "The state folder cannot be inside a wiki root.",
+        repair:
+          "set XDG_STATE_HOME to an absolute folder outside the wiki and run the command again.",
+      }),
     );
   }
   return { resolved: true, state, itemStore };

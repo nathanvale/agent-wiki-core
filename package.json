@@ -98,6 +98,9 @@
   "testRun": {
     "testTimeoutMilliseconds": 15000
   },
+  "refusalFiles": [
+    "src/shared/refusal-line.ts"
+  ],
   "changesets": {
     "gatedPaths": [
       "recorded-surface.json",

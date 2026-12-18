@@ -168,7 +168,11 @@
       },
       {
         "name": "rules",
-        "patterns": ["src/**/rules.ts", "src/shared/strict-text.ts"]
+        "patterns": [
+          "src/**/rules.ts",
+          "src/shared/strict-text.ts",
+          "src/shared/refusal-line.ts"
+        ]
       },
       {
         "name": "shared",

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { readBoundedUtf8File } from "../bounded-file.ts";
+import { refusalLine } from "../refusal-line.ts";
 
 const itemStoreIdentityFile = "item-store-id.json";
 const identityLimitBytes = 4096;
@@ -16,7 +17,7 @@ type ItemStoreSelected =
   | { readonly ok: true; readonly selection: ItemStoreSelection }
   | { readonly ok: false; readonly reason: string; readonly message: string };
 
-const identityRepair = `Repair: create ${itemStoreIdentityFile} beside family-table.json, holding exactly "version": 1 and "storeId" (a lower-case UUID version 4). Never overwrite an existing one: a kept ID means the same store.`;
+const identityRepair = `create ${itemStoreIdentityFile} beside family-table.json, holding exactly "version": 1 and "storeId" (a lower-case UUID version 4). Never overwrite an existing one: a kept ID means the same store.`;
 
 function unusable(reason: string): {
   readonly ok: false;
@@ -26,7 +27,10 @@ function unusable(reason: string): {
   return {
     ok: false,
     reason,
-    message: `${itemStoreIdentityFile} cannot be used (${reason}). ${identityRepair}`,
+    message: refusalLine({
+      problem: `${itemStoreIdentityFile} cannot be used (${reason}).`,
+      repair: identityRepair,
+    }),
   };
 }
 

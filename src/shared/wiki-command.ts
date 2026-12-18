@@ -12,6 +12,7 @@ import {
 } from "./item-store/store-refusals.ts";
 import { surfaceProfileFor, wikiRootRefusalFor } from "./surface-profile.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 export const noEffects = {
   completed: [],
@@ -68,12 +69,18 @@ export function refused(message: string) {
 }
 
 const missingWikiRootOption = refused(
-  "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.",
+  refusalLine({
+    problem: "That path is not a wiki root: it has no wiki/ folder inside it.",
+    repair: "pass --wiki pointing at the folder that contains wiki/.",
+  }),
 );
 
 function wikiReadRefusalBody(error: WikiReadRefusal) {
   return refused(
-    `${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`,
+    refusalLine({
+      problem: `${error.path} cannot be read (${error.reason}).`,
+      repair: `${wikiReadRepairText}`,
+    }),
   );
 }
 

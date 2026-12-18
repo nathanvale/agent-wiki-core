@@ -6,6 +6,7 @@ import {
   removeRootedPlainFile,
 } from "./wiki-write.ts";
 import type { WikiWriteSeam } from "./wiki-write.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 const weeklyLogFolderName = "weekly-log";
 
@@ -35,7 +36,10 @@ export function removeWeeklyLogTempFiles(
     const code = errorCode(error);
     return {
       ok: false,
-      message: `Cannot clean temporary weekly log files${code === undefined ? "" : ` (${code})`}. Repair: inspect ${weeklyLogFolderName}/ and retry.`,
+      message: refusalLine({
+        problem: `Cannot clean temporary weekly log files${code === undefined ? "" : ` (${code})`}.`,
+        repair: `inspect ${weeklyLogFolderName}/ and retry.`,
+      }),
     };
   }
 }

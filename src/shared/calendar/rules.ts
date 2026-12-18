@@ -3,6 +3,7 @@ import { clockFault, readClock } from "../clock/rules.ts";
 import type { ClockSettingKey } from "../clock/rules.ts";
 import { localDayOf, parseTimeZoneName } from "../local-day/rules.ts";
 import type { LocalDay, TimeZoneName } from "../local-day/rules.ts";
+import { refusalLine } from "../refusal-line.ts";
 
 export type CalendarRead =
   | { readonly ok: true; readonly instant: Date; readonly day: LocalDay }
@@ -67,7 +68,10 @@ function parseOptionalClock(
   const fault = clockFault(value);
   if (fault !== null) {
     throw new Error(
-      `Invalid ${prefix}: ${fault}. Repair: pass a function returning a valid Date as ${key} or omit it.`,
+      refusalLine({
+        problem: `Invalid ${prefix}: ${fault}.`,
+        repair: `pass a function returning a valid Date as ${key} or omit it.`,
+      }),
     );
   }
   const parsed = clockFunctionSchema.safeParse(value);
@@ -79,16 +83,22 @@ function parseOptionalTimeZone(
   key: TimeZoneSettingKey,
 ): TimeZoneName | undefined {
   if (value === undefined) return undefined;
-  const repair = `Repair: pass "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon") as ${key}, or omit it.`;
+  const repair = `pass "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon") as ${key}, or omit it.`;
   if (typeof value !== "string") {
     throw new Error(
-      `Invalid calendar settings: ${key} must be a string. ${repair}`,
+      refusalLine({
+        problem: `Invalid calendar settings: ${key} must be a string.`,
+        repair,
+      }),
     );
   }
   const parsed = parseTimeZoneName(value);
   if (parsed === null) {
     throw new Error(
-      `Invalid calendar settings: ${key} "${value}" is not UTC or a valid Intl name with "/". ${repair}`,
+      refusalLine({
+        problem: `Invalid calendar settings: ${key} "${value}" is not UTC or a valid Intl name with "/".`,
+        repair,
+      }),
     );
   }
   return parsed;
@@ -111,13 +121,22 @@ function resolveDeclaredTimeZone(
     calendarZone !== relationshipZone
   ) {
     throw new Error(
-      `Invalid calendar settings: calendar.timeZone "${calendarZone}" conflicts with relationship.timeZone "${relationshipZone}". Repair: set calendar.timeZone and relationship.timeZone to the same time zone, or omit one of them.`,
+      refusalLine({
+        problem: `Invalid calendar settings: calendar.timeZone "${calendarZone}" conflicts with relationship.timeZone "${relationshipZone}".`,
+        repair:
+          "set calendar.timeZone and relationship.timeZone to the same time zone, or omit one of them.",
+      }),
     );
   }
   const resolved = calendarZone ?? relationshipZone;
   if (resolved === undefined && settings.zone === "required") {
     throw new Error(
-      'Invalid calendar settings: timeZone is required when both ingestion and relationship are enabled. Repair: set calendar.timeZone or relationship.timeZone to "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon").',
+      refusalLine({
+        problem:
+          "Invalid calendar settings: timeZone is required when both ingestion and relationship are enabled.",
+        repair:
+          'set calendar.timeZone or relationship.timeZone to "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon").',
+      }),
     );
   }
   return resolved;

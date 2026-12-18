@@ -3,6 +3,7 @@ import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
 import { decodeUtf8 } from "./strict-text.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 type BoundedFileRefusalReason =
   | RootedRefusal["reason"]
@@ -67,7 +68,7 @@ export function readBoundedInputUtf8File(
   request: BoundedInputFileRequest,
 ): BoundedInputFileRead {
   const trimmed = request.rawPath.trim();
-  const repair = `Repair: pass ${request.flagName} one regular UTF-8 file of at most ${String(request.limitBytes)} bytes.`;
+  const repair = `pass ${request.flagName} one regular UTF-8 file of at most ${String(request.limitBytes)} bytes.`;
   const capitalizedLabel =
     request.label.length > 0
       ? `${request.label.slice(0, 1).toUpperCase()}${request.label.slice(1)}`
@@ -75,7 +76,10 @@ export function readBoundedInputUtf8File(
   if (trimmed === "") {
     return {
       ok: false,
-      message: `${capitalizedLabel} path cannot be blank. ${repair}`,
+      message: refusalLine({
+        problem: `${capitalizedLabel} path cannot be blank.`,
+        repair,
+      }),
     };
   }
   const absolute = resolve(trimmed);
@@ -88,8 +92,14 @@ export function readBoundedInputUtf8File(
   if (!read.ok) {
     const message =
       read.reason === "utf8-bom"
-        ? `The ${request.label} file starts with a UTF-8 BOM. Repair: save the ${request.label} file as UTF-8 without a BOM and run the command again.`
-        : `The ${request.label} file cannot be read (${read.reason}). ${repair}`;
+        ? refusalLine({
+            problem: `The ${request.label} file starts with a UTF-8 BOM.`,
+            repair: `save the ${request.label} file as UTF-8 without a BOM and run the command again.`,
+          })
+        : refusalLine({
+            problem: `The ${request.label} file cannot be read (${read.reason}).`,
+            repair,
+          });
     return { ok: false, message };
   }
   return { ok: true, text: read.text };

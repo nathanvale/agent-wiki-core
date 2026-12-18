@@ -30,6 +30,7 @@ import {
   storeRefusalFrom,
 } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
+import { refusalLine, splitRepair } from "../refusal-line.ts";
 
 export type StoredErasureRun = {
   readonly requestId: ErasureRequestId;
@@ -97,10 +98,9 @@ function mapReasonToProblemKind(
 }
 
 function repairTextFromMessage(message: string): string {
-  const marker = "Repair:";
-  const index = message.lastIndexOf(marker);
-  if (index === -1) return storeFolderRepair;
-  return message.slice(index + marker.length).trim();
+  const split = splitRepair(message);
+  if (split === null) return storeFolderRepair;
+  return split.repair;
 }
 
 export type ErasureRunRow = {
@@ -168,7 +168,10 @@ function belowFloorProblem(
     kind: "problem",
     storeId,
     condition: "below-floor",
-    message: `The item store cannot be used: ${detail}. Repair: ${epochFloorRepair}`,
+    message: refusalLine({
+      problem: `The item store cannot be used: ${detail}.`,
+      repair: `${epochFloorRepair}`,
+    }),
     repair: epochFloorRepair,
   };
 }
@@ -312,7 +315,10 @@ export function inspectItemStoreErasure(
         kind: "problem",
         storeId,
         condition: "unreadable",
-        message: `The item store file is not a regular file. Repair: ${repair}`,
+        message: refusalLine({
+          problem: "The item store file is not a regular file.",
+          repair: `${repair}`,
+        }),
         repair,
       };
     }
