@@ -36,6 +36,7 @@ import {
   parseWeeklyLogFileKey,
 } from "./local-day/rules.ts";
 import { errorCode } from "./rumdl-config.ts";
+import { decodeUtf8 } from "./strict-text.ts";
 import { textOrder } from "./text/rules.ts";
 import {
   type WeeklyLogReadFailure,
@@ -43,11 +44,6 @@ import {
 } from "./weekly-log-failure.ts";
 
 export { type WeeklyLogReadFailure, weeklyLogReadFailureText };
-
-const strictUtf8PreserveBom = new TextDecoder("utf-8", {
-  fatal: true,
-  ignoreBOM: true,
-});
 
 const yearFilePattern = /^(\d{4})\.tsv$/;
 const tempFilePattern = /^\.\d{4}\.tsv\.tmp$/;
@@ -160,18 +156,17 @@ function decodeUtf8YearBytes(
 ):
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
-  try {
-    return { ok: true, text: strictUtf8PreserveBom.decode(bytes) };
-  } catch (error) {
-    void error;
-    return {
-      ok: false,
-      failure: {
-        kind: "file-invalid-utf8",
-        path: relativePath,
-      },
-    };
+  const decoded = decodeUtf8(bytes);
+  if (decoded.kind === "ok") {
+    return { ok: true, text: decoded.text };
   }
+  return {
+    ok: false,
+    failure: {
+      kind: "file-invalid-utf8",
+      path: relativePath,
+    },
+  };
 }
 
 type WeeklyLogReadSeam = {

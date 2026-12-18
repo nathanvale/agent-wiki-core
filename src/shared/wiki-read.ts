@@ -43,8 +43,9 @@ export class WikiReadRefusal extends Error {
   }
 }
 
+import { decodeUtf8 } from "./strict-text.ts";
+
 const maxWikiReadBytes = 64 * 1024 * 1024;
-const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 function hasParentStep(path: string): boolean {
   return path.replaceAll("\\", "/").split("/").includes("..");
@@ -64,21 +65,22 @@ function readLimitBytes(
     });
     if (info === undefined || !info.isFile()) return 0;
     return Math.min(maxBytes, info.size + 1);
-  } catch {
-    return 0;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return 0;
+    throw error;
   }
 }
 
 function decodeUtf8Strict(relativePath: string, bytes: Uint8Array): string {
-  try {
-    return strictUtf8Decoder.decode(bytes);
-  } catch {
-    throw new WikiReadRefusal(
-      relativePath,
-      "not-utf8",
-      `${relativePath} is not valid UTF-8. Repair: ${wikiReadRepairText}`,
-    );
+  const decoded = decodeUtf8(bytes, { stripByteOrderMark: true });
+  if (decoded.kind === "ok") {
+    return decoded.text;
   }
+  throw new WikiReadRefusal(
+    relativePath,
+    "not-utf8",
+    `${relativePath} is not valid UTF-8. Repair: ${wikiReadRepairText}`,
+  );
 }
 
 type RunFileRead =

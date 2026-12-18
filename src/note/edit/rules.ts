@@ -13,6 +13,7 @@ import {
   parseArchetypeTable,
   type ArchetypeTable,
 } from "../../relationship/archetypes/table/rules.ts";
+import { decodeUtf8 } from "../../shared/strict-text.ts";
 import { applyHeaderEditPhase } from "./header/rules.ts";
 import {
   ensureRepairText,
@@ -243,14 +244,8 @@ function composedAllowedHeadings(input: {
 }
 
 function decodeStrictUtf8(bytes: Uint8Array): string | null {
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
-  } catch (error) {
-    if (error instanceof TypeError) return null;
-    throw error;
-  }
+  const decoded = decodeUtf8(bytes);
+  return decoded.kind === "ok" ? decoded.text : null;
 }
 
 function applySectionEditPhase(input: {

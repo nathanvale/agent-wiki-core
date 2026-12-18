@@ -2,12 +2,7 @@ import { basename, dirname, resolve } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
-
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
-const strictUtf8PreserveBom = new TextDecoder("utf-8", {
-  fatal: true,
-  ignoreBOM: true,
-});
+import { decodeUtf8 } from "./strict-text.ts";
 
 type BoundedFileRefusalReason =
   | RootedRefusal["reason"]
@@ -41,19 +36,17 @@ export function readBoundedUtf8File(
   }
   if (read.kind === "missing") return { ok: false, reason: "missing" };
   if (read.kind === "refused") return { ok: false, reason: read.reason };
-  const decoder =
-    options?.rejectBom === true ? strictUtf8PreserveBom : strictUtf8;
-  let text: string;
-  try {
-    text = decoder.decode(read.bytes);
-  } catch (error) {
-    void error;
+  const decoded =
+    options?.rejectBom === true
+      ? decodeUtf8(read.bytes)
+      : decodeUtf8(read.bytes, { stripByteOrderMark: true });
+  if (decoded.kind !== "ok") {
     return { ok: false, reason: "invalid-utf8" };
   }
-  if (options?.rejectBom === true && text.startsWith("\uFEFF")) {
+  if (options?.rejectBom === true && decoded.text.startsWith("\uFEFF")) {
     return { ok: false, reason: "utf8-bom" };
   }
-  return { ok: true, text };
+  return { ok: true, text: decoded.text };
 }
 
 export const noteEditFileLimitBytes = 256 * 1024;

@@ -6,6 +6,7 @@ import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
 import { sectionContent } from "../shared/rules.ts";
+import { decodeUtf8 } from "../shared/strict-text.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
@@ -332,6 +333,7 @@ type ObsidianNoteReadInput = {
   readonly relativePath: string;
   readonly filePath: string;
   readonly fileBytes: Buffer;
+  readonly fileText: string;
   readonly parsedNote: Note;
   readonly revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>;
   readonly handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>;
@@ -344,11 +346,11 @@ export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
     relativePath,
     filePath,
     fileBytes,
+    fileText,
     parsedNote,
     revisionMap,
     handleMap,
   } = input;
-  const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
   const { markedBlocks, faultedKeys, findings } = sealedBlocksOf(
     layout,
@@ -406,6 +408,32 @@ export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
     findings,
     ...(unmarkedBlocks.length === 0 ? {} : { unmarkedBlocks }),
   };
+}
+
+export function decodeObsidianNoteBytes(
+  bytes: Buffer,
+  kind: "invalid-edit" | "unavailable",
+  repair: string,
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  const decoded = decodeUtf8(bytes, { stripByteOrderMark: true });
+  if (decoded.kind === "ok") return { ok: true, text: decoded.text };
+  return { ok: false, fault: { kind, repair } };
+}
+
+export function decodeObsidianHeaderRefusal(
+  fileBytes: Buffer,
+  checkHeader: (text: string) => string | null,
+): SurfaceFault | null {
+  const decoded = decodeObsidianNoteBytes(
+    fileBytes,
+    "invalid-edit",
+    "Save the note as valid UTF-8 and prepare the edit again.",
+  );
+  if (!decoded.ok) return decoded.fault;
+  const unparsed = checkHeader(decoded.text);
+  return unparsed === null ? null : { kind: "invalid-edit", repair: unparsed };
 }
 
 export const stoppedBeforeListRefusal: RecordListEntry = {

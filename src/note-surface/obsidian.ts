@@ -24,6 +24,8 @@ import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   stoppedBeforeListRefusal,
   buildObsidianNoteRead,
+  decodeObsidianHeaderRefusal,
+  decodeObsidianNoteBytes,
   stoppedListRefusal,
   listFiledRecordEntries,
   loadFiledRecords,
@@ -137,12 +139,9 @@ export function createObsidianNoteSurface(
     input: PrepareInput,
     fileBytes: Buffer,
   ): SurfaceHeaderPlan {
-    const unparsed =
-      input.headerFields.length > 0
-        ? headerParseRefusal(fileBytes.toString("utf8"))
-        : null;
-    if (unparsed !== null) {
-      return { ok: false, fault: { kind: "invalid-edit", repair: unparsed } };
+    if (input.headerFields.length > 0) {
+      const fault = decodeObsidianHeaderRefusal(fileBytes, headerParseRefusal);
+      if (fault !== null) return { ok: false, fault };
     }
     return planSurfaceHeaderWrites(mount.wikiRoot, input);
   }
@@ -171,13 +170,14 @@ export function createObsidianNoteSurface(
             };
       return { kind: "refused", fault };
     }
-    const parsedNote = parseNote(
-      relativePath,
-      fileBytes.bytes.toString("utf8"),
+    const decoded = decodeObsidianNoteBytes(
+      fileBytes.bytes,
+      "unavailable",
+      `Save "${relativePath}" as valid UTF-8 text and rerun.`,
     );
-    if (parsedNote.recordId !== recordId) {
-      return { kind: "stale" };
-    }
+    if (!decoded.ok) return { kind: "refused", fault: decoded.fault };
+    const parsedNote = parseNote(relativePath, decoded.text);
+    if (parsedNote.recordId !== recordId) return { kind: "stale" };
     return {
       kind: "read",
       note: buildObsidianNoteRead({
@@ -186,6 +186,7 @@ export function createObsidianNoteSurface(
         relativePath,
         filePath,
         fileBytes: fileBytes.bytes,
+        fileText: decoded.text,
         parsedNote,
         revisionMap,
         handleMap,

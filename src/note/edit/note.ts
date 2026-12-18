@@ -22,6 +22,7 @@ import {
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
+import { decodeUtf8 } from "../../shared/strict-text.ts";
 import type { SurfaceRootProfile } from "../../shared/surface-profile.ts";
 import { WikiReadRefusal } from "../../shared/wiki-read.ts";
 import {
@@ -43,7 +44,6 @@ import type {
 
 const noteEditTargetLimitBytes = 4 * 1024 * 1024;
 const familyTableLimitBytes = 4 * 1024 * 1024;
-const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 type NoteEditRoute = "note edit plan" | "note edit apply";
 
@@ -291,20 +291,17 @@ function readRootedTableText(input: {
         ),
       };
     case "read": {
-      try {
+      const decoded = decodeUtf8(read.bytes, { stripByteOrderMark: true });
+      if (decoded.kind === "ok") {
         return {
           kind: "present",
-          text: strictUtf8Decoder.decode(read.bytes),
+          text: decoded.text,
         };
-      } catch (error) {
-        if (error instanceof TypeError) {
-          return {
-            kind: "refused",
-            message: `${input.fileName} is not valid UTF-8. Repair: save ${input.fileName} as valid UTF-8 and run ${input.route} again.`,
-          };
-        }
-        throw error;
       }
+      return {
+        kind: "refused",
+        message: `${input.fileName} is not valid UTF-8. Repair: save ${input.fileName} as valid UTF-8 and run ${input.route} again.`,
+      };
     }
     default: {
       const unhandled: never = read;
