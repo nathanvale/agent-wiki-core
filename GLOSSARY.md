@@ -152,11 +152,6 @@ one; a block entry is replaced when its block is written again.
 _Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual
 name); store (unqualified: the kernel has a rooted store)
 
-**Store ID**:
-The identity a wiki gives its item store. A moved or cloned wiki that keeps it
-uses the same item store; an independent wiki has its own.
-_Avoid_: wiki ID, database name; root path (a path is not an identity)
-
 **Note**:
 One Markdown file inside the wiki folder, or its counterpart on a note surface
 that is not files. A family template, a design doc and an instruction file such
@@ -446,7 +441,7 @@ _Avoid_: direct edit, note patch
 One thing a check reports about one path, with a kind and a detail, or about one
 position in a batch, with a kind only. A finding of `family check` also names
 the check that reported it. Code may say problem and error.
-_Avoid_: issue, violation
+_Avoid_: issue (a GitHub issue is a tracker item, not a finding), violation
 
 **Note check**:
 The check that runs the pinned Markdown linter over a wiki root's notes and
@@ -511,3 +506,14 @@ Said of a section that has not changed since it was added.
 **Tool status**:
 What the status command reports: that the command-line tool runs. It is not a
 record's status.
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+A decision record: one hard-to-reverse design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

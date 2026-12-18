@@ -10,7 +10,7 @@ use its word.
 | This repository | Wiki core, consumer wikis, wiki contents, families, note contract, and check reports | [GLOSSARY.md](GLOSSARY.md) |
 | Contacts | Contacts: contact base, sources, rule, values, adapters, prefixes, resolution and contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
 | Ingestion | The ingestion capability's words, such as connectors, batches and items, locator schemes, pushes, the store epoch and party keys | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
-| Item store | Item store time, coverage, record resolution, unfiled and orphaned items, record marks, retraction, erasure, layout, push receipts, item revisions and arrivals | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
+| Item store | Store ID, item store time, coverage, record resolution, unfiled and orphaned items, record marks, retraction, erasure, layout, push receipts, item revisions and arrivals | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
 | Relationship | Relationship section, chapters, brief, through-line, claims, evidence, drafting, chapter plan, draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
 | Relationship archetypes | Archetypes and their composition, standing facts and the weekly log | [docs/relationship/archetypes/GLOSSARY.md](docs/relationship/archetypes/GLOSSARY.md) |
 | Relationship links | Wiki highest level, cross-note links, link references, released forms, the link guard, locked storage, withheld rows, unavailable placeholders and claim addresses | [docs/relationship/links/GLOSSARY.md](docs/relationship/links/GLOSSARY.md) |

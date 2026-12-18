@@ -1,17 +1,18 @@
 {
   "name": "agent-wiki-core",
-  "templateRevision": "d16f35abf20b346fdf6482ae00be7b703f0b0fee",
+  "templateRevision": "630fcce4f4ebad7c487ead73c49198524b94c08b",
   "templateDirty": false,
   "sourcePacket": "https://github.com/nathanvale/agent-wiki-core",
-  "codingStandardsBlockSha256": "610181b05821eb8fc682996f88046c5a3f10ccac6bc0056608cdf472db31e2b0",
+  "codingStandardsBlockSha256": "cff65698410d8e0beb6dcea6f7179dc2c8e0c04debee01182fd313fe16ef20d9",
   "checkRoutesBlockSha256": "b323aa5f2ebc3e32ceae6f2f46c1ab07bba5588942946b2263af60a038bb784c",
   "namingRoutesBlockSha256": "64f897950c4c421cf0aeb17377bb673bc7d42e544256443c0c2d12a1dc124b70",
   "upgradeRoutesBlockSha256": "6a05c44891c5219b69cd83f726824f7879d8b2dd6f6044061dbc4384ee19ac60",
   "agentSkillsBlockSha256": "17a55d73ebe3f7eb3c2d459482b972f0d9e51d549e348a95de0276ff58ffff02",
   "pullRequestsBlockSha256": "628ea1c61bee4a24253395b4a3fb5e848124ce46c80c98816abb048dff59ebf8",
-  "issueTrackerBlockSha256": "cf612d2462b48bb390f819953e15573fa891ba8e42375d65cd36aa38bf848da7",
-  "supportTrackerBlockSha256": "d0c04bcd313476a97c04c00e569c3513d07a517045fcd3420b4d54a9617f280b",
-  "triageLabelsBlockSha256": "5659e6e3aa9072bc3e1beb4203235050228e94d4eed2fe6c0476eb5cedd996dc",
-  "domainDocsBlockSha256": "2946546427d7480de7550202895a6d77825971591db439c3fb82eeab771f4816",
-  "pullRequestRulesBlockSha256": "f23184757c4b682f92d8334fd812c1c6d393a4118de787e792f16ab1bca00b1b"
+  "issueTrackerBlockSha256": "691d29192c97fc3a63d1b22975d56165c95a8f1b1123dce2fcf279fe4d9c69f7",
+  "supportTrackerBlockSha256": "184c9fbe87efc65d2ffc8a65691f74031cd4db29d5cab376b1a81a93dc6e5cdf",
+  "triageLabelsBlockSha256": "b2c3b0a51dec99f26f029605f1fc715600a1f42d0e2d888be9982abe27070ab2",
+  "domainDocsBlockSha256": "1e74b1d4aa66da056ee046d374abf2d1e65e995afb104fb54de78f07c9fd1e43",
+  "pullRequestRulesBlockSha256": "80b8d3fcf5e005b9f1021bed61972afaadc3560e271a4091b12bf1764b1f275a",
+  "glossaryBlockSha256": "128125f95e648a147e032632699c59715bf8d75bbeac91cc5cd7a1433cfb51dc"
 }

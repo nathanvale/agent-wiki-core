@@ -1,16 +1,29 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import {
+  gitInNamesCheck,
   namesOnPaths,
   newNameProblems,
+  readOptionalUtf8,
   readRecordedHits,
   recordedHitsFile,
   stagedNewPaths,
   stagedText,
+  trackedFiles,
 } from "./glossary.ts";
 import {
+  type ProseFileText,
+  type ProseGateResult,
+  workingProseFiles,
+} from "./prose-gate.ts";
+import {
+  proseCheckFor,
   readRepositoryGlossary,
   readStagedGlossary,
+  stagedProseFiles,
+  testAreaPlacementRefusal,
+  workspacePlacementProblems,
+  writeProseOutcome,
 } from "./repository-glossary.ts";
 import { patchMoves, type RenamePair } from "./name-moves.ts";
 import {
@@ -18,25 +31,40 @@ import {
   givenNameWordProblems,
   stagedNameWordProblems,
 } from "./name-words.ts";
-import { holdsTestFile, readRepository, testFilePlaces } from "./repository.ts";
+import {
+  holdsTestFile,
+  parseRepository,
+  readRepository,
+  testFilePlaces,
+} from "./repository.ts";
 import { isWorkspaceRepository } from "./package-lister.ts";
 import {
+  droppedContentFiles,
   publicNameProblems,
+  publicSurfaceFile,
+  readPublicSurface,
   repositoryNamePaths,
   repositoryWorkspacePackages,
   workspacePackageProblems,
 } from "./public-surface.ts";
-import { type EntryRefusal, refusalOf, runEntry } from "./refusal-entry.ts";
+import {
+  type EntryRefusal,
+  type RefusalDocsUrl,
+  type RefusalLine,
+  refusalDocsUrl,
+  refusalOf,
+  runEntry,
+} from "./refusal-entry.ts";
 
 const usage =
   "Usage: bun run check:names <path> [path ...] | --staged | --tool-call | --against <revision>";
-
 class UsageError extends Error {}
-
+const namesPageDocs: RefusalDocsUrl = refusalDocsUrl({ page: "check-names" });
 const namesRefusal: EntryRefusal = {
   check: "check:names",
   repair:
     "correct what the message names, then run bun run check:names again from the repository root.",
+  docs: namesPageDocs,
   exitCode: 2,
   causeWithRepair: "as-is",
 };
@@ -54,6 +82,45 @@ export type NamesCheckResult = {
 
 type TextOf = (path: string) => string;
 
+type CheckOutcome = {
+  readonly problems: string[];
+  readonly warnings: string[];
+};
+
+function skippedProsePathsAt(root: string, staged: boolean): readonly string[] {
+  const raw = staged
+    ? gitInNamesCheck(root, ["cat-file", "-e", `:${publicSurfaceFile}`])
+        .exitCode === 0
+      ? stagedText(root, publicSurfaceFile)
+      : undefined
+    : readOptionalUtf8(join(root, publicSurfaceFile));
+  if (raw === undefined) return [];
+  const surface = readPublicSurface(raw);
+  return [
+    ...(surface.contentPaths ?? []),
+    ...(surface.templateOwnedPaths ?? []),
+  ];
+}
+
+function proseResultFor(
+  root: string,
+  files: readonly ProseFileText[],
+  staged: boolean,
+  includeStale: boolean,
+  includeWarnings: boolean,
+): ProseGateResult {
+  if (files.length === 0 && !includeStale)
+    return { refusals: [], warnings: [] };
+  return proseCheckFor(
+    root,
+    files,
+    staged,
+    skippedProsePathsAt(root, staged),
+    includeStale,
+    includeWarnings,
+  );
+}
+
 function problemsGiven(
   root: string,
   textOf: TextOf,
@@ -67,69 +134,23 @@ function problemsGiven(
   );
 }
 
-function workspaceTestDestination(
-  packages: readonly string[],
-  name: string,
-): string {
-  const owner = packages.find((pkg) => name.startsWith(`${pkg}/`));
-  if (owner !== undefined) return `${owner}/tests/`;
-  const [first] = packages;
-  return first !== undefined
-    ? `a Workspace package's tests/ folder (for example ${first}/tests/)`
-    : "a Workspace package's tests/ folder";
-}
-
-function rootFolderProblem(
-  name: string,
-  nameSet: ReadonlySet<string>,
-): string | undefined {
-  if (name === "src" || (name.startsWith("src/") && !nameSet.has("src")))
-    return `${name} is under a root src/ folder in a Workspace repository, where source files live inside Workspace packages. Repair: move it under a Workspace package's src/ folder. Done when bun run check:names --staged passes.`;
-  if (
-    name === "tests" ||
-    (name.startsWith("tests/") &&
-      !name.endsWith(".test.ts") &&
-      !nameSet.has("tests"))
-  )
-    return `${name} is under a root tests/ folder in a Workspace repository, where test files live inside Workspace packages. Repair: move it under a Workspace package's tests/ folder. Done when bun run check:names --staged passes.`;
-  return undefined;
-}
-
-function workspacePlacementProblem(
-  name: string,
-  packages: readonly string[],
-  nameSet: ReadonlySet<string>,
-): string | undefined {
-  const rootProblem = rootFolderProblem(name, nameSet);
-  if (rootProblem !== undefined) return rootProblem;
-  if (!name.endsWith(".test.ts")) return undefined;
-  if (packages.some((pkg) => name.startsWith(`${pkg}/tests/`)))
-    return undefined;
-  const destination = workspaceTestDestination(packages, name);
-  return `${name} is a test file outside every Workspace package's tests/ folder. Repair: move it into ${destination}. Done when bun run check:names --staged passes.`;
-}
-
-function workspacePlacementProblems(
-  packages: readonly string[],
-  names: readonly string[],
-): string[] {
-  const nameSet = new Set(names);
-  return names.flatMap((name) => {
-    const problem = workspacePlacementProblem(name, packages, nameSet);
-    return problem === undefined ? [] : [problem];
-  });
-}
-
 function placementProblems(
   tree: string,
   names: readonly string[],
   staged = false,
-): string[] {
+): RefusalLine[] {
   const packages = repositoryWorkspacePackages(tree, staged);
   if (isWorkspaceRepository(packages))
     return workspacePlacementProblems(packages, names);
-  if (!existsSync(join(tree, "repository.json"))) return [];
-  const { testAreas } = readRepository(tree);
+  const hasStagedRepository =
+    staged &&
+    gitInNamesCheck(tree, ["cat-file", "-e", ":repository.json"]).exitCode ===
+      0;
+  if (!hasStagedRepository && !existsSync(join(tree, "repository.json")))
+    return [];
+  const { testAreas } = hasStagedRepository
+    ? parseRepository(stagedText(tree, "repository.json"))
+    : readRepository(tree);
   const places = testFilePlaces(testAreas).join(", ");
   return names
     .filter(
@@ -138,47 +159,64 @@ function placementProblems(
         name.endsWith(".test.ts") &&
         !testAreas.some((area) => holdsTestFile(area, name)),
     )
-    .map(
-      (name) =>
-        `${name} is a test file outside the folders repository.json gives test files. Repair: move it into one of ${places}, or add its folder to testAreas. Done when bun run check:names ${name} passes.`,
-    );
+    .map((name) => testAreaPlacementRefusal({ name, places }));
 }
 
 async function problemsIn(
   tree: string,
   names: readonly string[],
   moves?: readonly RenamePair[],
-): Promise<string[]> {
-  return [
-    ...problemsGiven(
-      tree,
-      (path) => readFileSync(join(tree, path), "utf8"),
-      repositoryNamePaths(tree, false, names),
-    ),
-    ...placementProblems(tree, names),
-    ...workspacePackageProblems(tree, false),
-    ...(await publicNameProblems(
-      tree,
-      false,
-      names.filter((path) => existsSync(join(tree, path))),
-    )),
-    ...(await givenNameWordProblems(tree, names, moves)),
-  ];
+): Promise<CheckOutcome> {
+  const prose = proseResultFor(
+    tree,
+    workingProseFiles(tree, names),
+    false,
+    false,
+    true,
+  );
+  return {
+    problems: [
+      ...problemsGiven(
+        tree,
+        (path) => readFileSync(join(tree, path), "utf8"),
+        repositoryNamePaths(tree, false, names, "HEAD"),
+      ),
+      ...placementProblems(tree, names),
+      ...workspacePackageProblems(tree, false),
+      ...(await publicNameProblems(
+        tree,
+        false,
+        names.filter((path) => existsSync(join(tree, path))),
+      )),
+      ...(await givenNameWordProblems(tree, names, moves)),
+      ...prose.refusals,
+    ],
+    warnings: prose.warnings,
+  };
 }
 
-async function stagedProblems(root: string): Promise<string[]> {
+async function stagedProblems(root: string): Promise<CheckOutcome> {
   const names = repositoryNamePaths(
     root,
     true,
-    namesOnPaths(stagedNewPaths(root)),
+    namesOnPaths([
+      ...stagedNewPaths(root),
+      ...droppedContentFiles(root, true, "HEAD"),
+    ]),
+    "HEAD",
   );
-  return [
-    ...problemsGiven(root, (path) => stagedText(root, path), names, true),
-    ...placementProblems(root, names, true),
-    ...workspacePackageProblems(root, true),
-    ...(await publicNameProblems(root, true)),
-    ...(await stagedNameWordProblems(root)),
-  ];
+  const prose = proseResultFor(root, stagedProseFiles(root), true, false, true);
+  return {
+    problems: [
+      ...problemsGiven(root, (path) => stagedText(root, path), names, true),
+      ...placementProblems(root, names, true),
+      ...workspacePackageProblems(root, true),
+      ...(await publicNameProblems(root, true)),
+      ...(await stagedNameWordProblems(root)),
+      ...prose.refusals,
+    ],
+    warnings: prose.warnings,
+  };
 }
 
 function pathWithin(tree: string, absolute: string): string | undefined {
@@ -199,7 +237,8 @@ function givenPaths(
   args: readonly string[],
 ): string[] {
   const option = args.find((arg) => arg.startsWith("--"));
-  if (option !== undefined) throw new UsageError(`Unknown option "${option}".`);
+  if (option !== undefined)
+    throw new Error(`Unknown option "${option}". Repair: ${usage}.`);
   return args.map((arg) => givenPath(root, cwd, arg));
 }
 
@@ -224,7 +263,7 @@ async function problemsCreating(
   root: string,
   file: string,
   movesIn?: (tree: string) => readonly RenamePair[],
-): Promise<string[]> {
+): Promise<CheckOutcome> {
   const tree = owningTree(file);
   const own =
     tree === undefined
@@ -234,7 +273,8 @@ async function problemsCreating(
     throw new Error(
       `names check: ${root} has no GLOSSARY.md or no ${recordedHitsFile}, so it cannot judge the names this call creates. Repair: restore both with git restore GLOSSARY.md ${recordedHitsFile}.`,
     );
-  if (tree === undefined || !hasNamesCheck(tree)) return [];
+  if (tree === undefined || !hasNamesCheck(tree))
+    return { problems: [], warnings: [] };
   return problemsIn(
     tree,
     namesOnPaths([relative(tree, file)]).filter(
@@ -287,7 +327,7 @@ async function toolCallProblems(
   hookInput: string,
   root: string,
   fallbackCwd: string,
-): Promise<string[]> {
+): Promise<CheckOutcome> {
   const call = ownFields(JSON.parse(hookInput));
   const cwd = call.get("cwd");
   const from =
@@ -295,15 +335,26 @@ async function toolCallProblems(
   const tool = call.get("tool_name");
   const input = ownFields(call.get("tool_input"));
   const movesIn = (tree: string) => patchMoves(tool, input, from, tree);
-  const problems = await Promise.all(
+  const outcomes = await Promise.all(
     createdPaths(tool, input).map((path) =>
       problemsCreating(root, resolve(from, path), movesIn),
     ),
   );
-  return problems.flat();
+  const prose = writeProseOutcome(
+    tool,
+    input,
+    from,
+    owningTree,
+    hasNamesCheck,
+    skippedProsePathsAt,
+  );
+  return {
+    problems: [...outcomes.flatMap((o) => o.problems), ...prose.refusals],
+    warnings: [...outcomes.flatMap((o) => o.warnings), ...prose.warnings],
+  };
 }
 
-type Mode = (environment: Environment) => Promise<string[]>;
+type Mode = (environment: Environment) => Promise<CheckOutcome>;
 
 const modes = new Map<string, Mode>([
   ["--staged", ({ root }) => stagedProblems(root)],
@@ -316,7 +367,7 @@ const modes = new Map<string, Mode>([
 async function problemsFor(
   args: readonly string[],
   environment: Environment,
-): Promise<string[]> {
+): Promise<CheckOutcome> {
   const [first, ...rest] = args;
   if (first === undefined)
     throw new UsageError("Give at least one path, --staged or --tool-call.");
@@ -328,16 +379,27 @@ async function problemsFor(
       "./glossary-additions.ts"
     );
     const knownLists = new Set(recordedListFiles);
-    return [
-      ...recordedAdditionProblems(environment.root, revision, (path) =>
-        knownLists.has(path) && existsSync(join(environment.root, path))
-          ? readFileSync(join(environment.root, path), "utf8")
-          : undefined,
-      ),
-      ...workspacePackageProblems(environment.root, false),
-      ...(await publicNameProblems(environment.root, false, undefined, true)),
-      ...(await againstNameWordProblems(environment.root, revision)),
-    ];
+    const prose = proseResultFor(
+      environment.root,
+      workingProseFiles(environment.root, trackedFiles(environment.root)),
+      false,
+      true,
+      false,
+    );
+    return {
+      problems: [
+        ...recordedAdditionProblems(environment.root, revision, (path) =>
+          knownLists.has(path) && existsSync(join(environment.root, path))
+            ? readFileSync(join(environment.root, path), "utf8")
+            : undefined,
+        ),
+        ...workspacePackageProblems(environment.root, false),
+        ...(await publicNameProblems(environment.root, false, undefined, true)),
+        ...(await againstNameWordProblems(environment.root, revision)),
+        ...prose.refusals,
+      ],
+      warnings: [],
+    };
   }
   const mode = modes.get(first);
   if (mode === undefined)
@@ -356,9 +418,11 @@ export async function runNamesCheck(
   environment: Environment,
 ): Promise<NamesCheckResult> {
   try {
-    const problems = new Set(await problemsFor(args, environment));
+    const outcome = await problemsFor(args, environment);
+    const problems = new Set(outcome.problems);
+    const lines = [...problems, ...new Set(outcome.warnings)];
     return {
-      stderr: [...problems].map((problem) => `${problem}\n`).join(""),
+      stderr: lines.map((line) => `${line}\n`).join(""),
       code: problems.size > 0 ? 1 : 0,
     };
   } catch (error) {

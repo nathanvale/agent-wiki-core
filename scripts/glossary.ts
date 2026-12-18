@@ -2,7 +2,20 @@ import { lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { glossaryFilesFor } from "./glossary-map.ts";
 import { stagedEnvironment } from "./git-environment.ts";
-import { splitWords } from "./surface-match.ts";
+import { gitPathList } from "./branch-changes.ts";
+import type { RefusalLine } from "./refusal-entry.ts";
+import { decodeStrict } from "./strict-text.ts";
+import {
+  avoidProblem,
+  avoidTermKeys,
+  formatNameHit,
+  formatStaleHit,
+  formatStaleUnusedTerm,
+  formatUnusedTerm,
+  noteAvoidWords,
+  splitWords,
+  usePattern,
+} from "./surface-match.ts";
 
 export const recordedHitsFile = "recorded-hits/names-check.json";
 export const recordedUnusedTermsFile = "recorded-hits/unused-terms.json";
@@ -19,11 +32,13 @@ export type Glossary = {
   readonly terms: readonly {
     readonly name: string;
     readonly avoid: readonly string[];
+    readonly noteAvoid: readonly string[];
     readonly source: string;
     readonly folder: string;
   }[];
   readonly qualify: readonly string[];
   readonly qualifyTerms: ReadonlyMap<string, readonly string[]>;
+  readonly avoidTerms: ReadonlyMap<string, readonly string[]>;
 };
 
 export type RecordedHit = {
@@ -116,6 +131,7 @@ function addQualifyWords(
 type GlossaryTerm = {
   name: string;
   avoid: string[];
+  noteAvoid: string[];
   source: string;
   folder: string;
 };
@@ -131,12 +147,14 @@ function readGlossaryLine(
   terms: GlossaryTerm[],
   qualify: string[],
   termsByWord: Map<string, string[]>,
+  avoidTerms: Map<string, string[]>,
 ): void {
   const heading = /^\*\*(.+)\*\*:$/.exec(line)?.[1];
   if (heading !== undefined) {
     terms.push({
       name: heading,
       avoid: [],
+      noteAvoid: [],
       source,
       folder: folderOf(source),
     });
@@ -145,7 +163,9 @@ function readGlossaryLine(
   const term = terms.at(-1);
   if (term !== undefined) {
     term.avoid.push(...enforcedAvoidWords(line, term.name, source));
+    term.noteAvoid.push(...noteAvoidWords(line, avoidLabel));
     addQualifyWords(termsByWord, allAvoidWords(line), term.name);
+    addQualifyWords(avoidTerms, avoidTermKeys(line, avoidLabel), term.name);
   }
   qualify.push(...(listAfter("_Qualify_:", line) ?? []));
 }
@@ -198,9 +218,15 @@ export function readGlossary(
   const terms: GlossaryTerm[] = [];
   const qualify: string[] = [];
   const termsByWord = new Map<string, string[]>();
+  const avoidTerms = new Map<string, string[]>();
   for (const line of glossaryLines(text))
-    readGlossaryLine(line, source, terms, qualify, termsByWord);
-  return { terms, qualify, qualifyTerms: qualifyTermsOf(qualify, termsByWord) };
+    readGlossaryLine(line, source, terms, qualify, termsByWord, avoidTerms);
+  return {
+    terms,
+    qualify,
+    qualifyTerms: qualifyTermsOf(qualify, termsByWord),
+    avoidTerms,
+  };
 }
 
 export function readOptionalUtf8(path: string): string | undefined {
@@ -319,7 +345,10 @@ export function isChangesetMarkdownPath(path: string): boolean {
     rest !== "" && rest !== path && !rest.includes("/") && rest !== "README.md"
   );
 }
-function nearestFolder(path: string, glossary: Glossary): string | undefined {
+export function nearestFolder(
+  path: string,
+  glossary: Glossary,
+): string | undefined {
   const folders = new Set(
     glossary.terms.flatMap(({ folder }) => (folder === "" ? [] : [folder])),
   );
@@ -352,7 +381,7 @@ export function hitsIn(
                 path,
                 word,
                 rule: "Avoid" as const,
-                problem: `, which ${term.source} lists under Avoid for "${term.name}". Repair: Look in the glossary first; rename it with "${term.name}".`,
+                problem: avoidProblem(term.source, [term.name], "rename"),
               },
             ]
           : [],
@@ -377,7 +406,7 @@ function problemsByKind(
   paths: readonly string[],
   glossary: Glossary,
   recorded: readonly RecordedHit[],
-): { fresh: string[]; stale: string[] } {
+): { fresh: RefusalLine[]; stale: RefusalLine[] } {
   recorded = recorded.filter((entry) => entry.declaration === undefined);
   const hits = paths.flatMap((path) => hitsIn(path, glossary));
   const same = (one: NameHit | RecordedHit, other: NameHit | RecordedHit) =>
@@ -385,14 +414,10 @@ function problemsByKind(
   const fresh = hits.flatMap((hit) =>
     recorded.some((entry) => same(entry, hit))
       ? []
-      : [`${hit.path} uses "${hit.word}"${hit.problem}`],
+      : [formatNameHit(`${hit.path} uses "${hit.word}"`, hit)],
   );
   const stale = recorded.flatMap((entry) =>
-    hits.some((hit) => same(hit, entry))
-      ? []
-      : [
-          `${recordedHitsFile} records "${entry.word}" in ${entry.path}, which no longer occurs. Repair: remove the recorded hit.`,
-        ],
+    hits.some((hit) => same(hit, entry)) ? [] : [formatStaleHit(entry)],
   );
   return { fresh, stale };
 }
@@ -401,7 +426,7 @@ export function newNameProblems(
   paths: readonly string[],
   glossary: Glossary,
   recorded: readonly RecordedHit[],
-): string[] {
+): RefusalLine[] {
   return problemsByKind(paths, glossary, recorded).fresh;
 }
 
@@ -409,26 +434,21 @@ export function nameProblems(
   paths: readonly string[],
   glossary: Glossary,
   recorded: readonly RecordedHit[],
-): string[] {
+): RefusalLine[] {
   const { fresh, stale } = problemsByKind(paths, glossary, recorded);
   return [...fresh, ...stale];
 }
 
 const gitMilliseconds = 10_000;
 
-// Platform: a decoder drops a leading byte-order mark unless told to keep it,
-// and in a git path name it is a character.
-const nameReader = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
 export function gitNames(bytes: Uint8Array, where: string): string {
-  try {
-    return nameReader.decode(bytes);
-  } catch (error) {
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind === "not-utf8")
     throw new Error(
       `names check: ${where} returned a path that is not valid UTF-8. Repair: rename the path to valid UTF-8 and run the check again.`,
-      { cause: error },
+      { cause: decoded.cause },
     );
-  }
+  return decoded.text;
 }
 
 // Platform: Bun starts a child with the environment the process started with
@@ -454,14 +474,14 @@ function gitPaths(
   command: readonly string[],
   env = process.env,
 ): string[] {
-  const listed = git(root, [...command, "-z"], env);
-  if (listed.exitCode !== 0)
-    throw new Error(
-      `git ${command.join(" ")} failed: ${listed.stderr.toString().trim()}`,
-    );
-  return gitNames(listed.stdout, `git ${command.join(" ")}`)
-    .split("\0")
-    .filter((path) => path !== "");
+  return gitPathList((...args) => {
+    const listed = git(root, args, env);
+    if (listed.exitCode !== 0)
+      throw new Error(
+        `git ${command.join(" ")} failed: ${listed.stderr.toString().trim()}`,
+      );
+    return gitNames(listed.stdout, `git ${command.join(" ")}`);
+  }, command);
 }
 
 // Platform: existsSync follows a symlink, so it drops a tracked link whose
@@ -565,22 +585,6 @@ export function trackedTexts(root: string): string[] {
   );
 }
 
-function pluralOf(word: string): string {
-  return /[^aeiou]y$/.test(word)
-    ? `(?:${word}|${word.slice(0, -1)}ies)`
-    : `${word}(?:e?s)?`;
-}
-
-function usePattern(term: string): RegExp {
-  const words = wordsOf(term);
-  const last = pluralOf(words.pop() ?? "");
-  const edge = "[\\p{L}\\p{N}]";
-  return new RegExp(
-    `(?<!${edge})${[...words, last].join("[\\s_-]*")}(?!${edge})`,
-    "iu",
-  );
-}
-
 function isUsed(term: string, texts: readonly string[]): boolean {
   const use = usePattern(term);
   return texts.some((text) => use.test(text));
@@ -590,26 +594,23 @@ export function termUseProblems(
   glossary: Glossary,
   texts: readonly string[],
   recorded: readonly RecordedUnusedTerm[],
-): string[] {
+): RefusalLine[] {
   const defined = glossary.terms.map(({ name }) => name);
   const awaited = new Set(recorded.map(({ term }) => term));
   const unused = glossary.terms.flatMap(({ name, source }) =>
     awaited.has(name) || isUsed(name, texts)
       ? []
-      : [
-          `"${name}" appears in no tracked file outside the glossary files. Repair: use it, remove it from ${source}, or record it in ${recordedUnusedTermsFile} with the ticket that will use it.`,
-        ],
+      : [formatUnusedTerm({ name, source })],
   );
   const stale = recorded.flatMap(({ term }) => {
-    if (!defined.includes(term))
-      return [
-        `${recordedUnusedTermsFile} records "${term}", which GLOSSARY.md does not define. Repair: remove the entry.`,
-      ];
-    return isUsed(term, texts)
-      ? [
-          `${recordedUnusedTermsFile} records "${term}", which a tracked file now uses. Repair: remove the entry.`,
-        ]
-      : [];
+    const detail = !defined.includes(term)
+      ? "which GLOSSARY.md does not define"
+      : isUsed(term, texts)
+        ? "which a tracked file now uses"
+        : undefined;
+    return detail === undefined
+      ? []
+      : [formatStaleUnusedTerm({ term, detail })];
   });
   return [...unused, ...stale];
 }
@@ -626,10 +627,4 @@ export function declarationHits(
   );
 }
 
-export function gitInNamesCheck(
-  root: string,
-  command: readonly string[],
-  env?: Readonly<Record<string, string | undefined>>,
-) {
-  return git(root, command, env);
-}
+export { git as gitInNamesCheck };

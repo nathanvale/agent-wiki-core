@@ -11,9 +11,17 @@ import {
 } from "./commit-labels/labels.ts";
 import { entryRefusalOf, runEntry } from "./refusal-entry.ts";
 
-function messageFileArgument(argv: readonly string[]): string | undefined {
+type MessageFileArg =
+  | { readonly kind: "none" }
+  | { readonly kind: "missing-value" }
+  | { readonly kind: "file"; readonly path: string };
+
+function messageFileArgument(argv: readonly string[]): MessageFileArg {
   const at = argv.indexOf("--message-file");
-  return at === -1 ? undefined : argv[at + 1];
+  if (at === -1) return { kind: "none" };
+  const path = argv[at + 1];
+  if (path === undefined || path === "") return { kind: "missing-value" };
+  return { kind: "file", path };
 }
 
 function checkStagedCommitLabel(root: string, messageFile: string): number {
@@ -24,16 +32,22 @@ function checkStagedCommitLabel(root: string, messageFile: string): number {
   }
   if (staged.refusals.length === 0) return 0;
   process.stderr.write(
-    `commit-msg: ${staged.refusals.map(formatLabelRefusal).join("\n")}\nRepair: ${stagedRepairs.label}.\n`,
+    `commit-msg: ${staged.refusals.map((refusal) => formatLabelRefusal(refusal, stagedRepairs.label)).join("\n")}\n`,
   );
   return 1;
 }
 
 function checkCommitLabels(): number {
   const root = process.cwd();
-  const messageFile = messageFileArgument(process.argv.slice(2));
-  if (messageFile !== undefined)
-    return checkStagedCommitLabel(root, messageFile);
+  const messageArg = messageFileArgument(process.argv.slice(2));
+  if (messageArg.kind === "missing-value") {
+    process.stderr.write(
+      "check:commit-labels: --message-file requires a path argument. Repair: pass the commit message file path after --message-file (for example --message-file .git/COMMIT_EDITMSG), then run bun run check:commit-labels again.\n",
+    );
+    return 2;
+  }
+  if (messageArg.kind === "file")
+    return checkStagedCommitLabel(root, messageArg.path);
   const base = process.env.BASE ?? "origin/main";
   const commits: readonly RangeCommit[] = rangeCommits(root, base, "HEAD");
   const refusals: readonly LabelRefusal[] = [
@@ -46,8 +60,9 @@ function checkCommitLabels(): number {
     }),
   ];
   if (refusals.length === 0) return 0;
+  const rangeRepair = `${labelRepair} (bun run check:commit-labels, or BASE=<commit> bun run check:commit-labels)`;
   process.stderr.write(
-    `${refusals.map(formatLabelRefusal).join("\n")}\nRepair: ${labelRepair} (bun run check:commit-labels, or BASE=<commit> bun run check:commit-labels).\n`,
+    `${refusals.map((refusal) => formatLabelRefusal(refusal, rangeRepair)).join("\n")}\n`,
   );
   return 1;
 }

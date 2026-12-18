@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import {
   duplicateTermProblems,
   glossaryContractProblems,
@@ -9,11 +9,62 @@ import {
 import {
   type Glossary,
   gitInNamesCheck,
+  gitNames,
+  nearestFolder,
+  type RecordedHit,
   readGlossary,
   readOptionalUtf8,
   stagedText,
   trackedFiles,
 } from "./glossary.ts";
+import {
+  isProsePath,
+  type ProseFileText,
+  type ProseGateResult,
+  proseProblemsIn,
+  proseVocabularyList,
+} from "./prose-gate.ts";
+import { skipsMarkedBlock, templateFile } from "./check-standards-block.ts";
+import {
+  type RefusalLine,
+  refusalDocsUrl,
+  refusalLine,
+} from "./refusal-entry.ts";
+import { avoidProblem, matchesSurface, usePattern } from "./surface-match.ts";
+
+export const recordedProseHitsFile = proseVocabularyList.file;
+
+export function readRecordedProseHits(text: string): RecordedHit[] {
+  const parsed: unknown = JSON.parse(text);
+  const hits: unknown =
+    typeof parsed === "object" && parsed !== null
+      ? new Map(Object.entries(parsed)).get("hits")
+      : undefined;
+  if (!Array.isArray(hits))
+    throw new Error(
+      `${recordedProseHitsFile} has no "hits" array. Repair: add "hits": [] at its top level.`,
+    );
+  return hits.map((entry: unknown, index) => {
+    const own = new Map<string, unknown>(
+      typeof entry === "object" && entry !== null ? Object.entries(entry) : [],
+    );
+    const path = own.get("path");
+    const word = own.get("word");
+    const reason = own.get("reason");
+    if (
+      typeof path !== "string" ||
+      path === "" ||
+      typeof word !== "string" ||
+      word === "" ||
+      typeof reason !== "string" ||
+      reason === ""
+    )
+      throw new Error(
+        `${recordedProseHitsFile}: hits[${index}] needs a non-empty path, word and reason. Repair: write each one as a non-empty string.`,
+      );
+    return { path, word, reason };
+  });
+}
 
 function optionalStagedText(root: string, path: string): string | undefined {
   const listed = gitInNamesCheck(root, [
@@ -28,17 +79,26 @@ function optionalStagedText(root: string, path: string): string | undefined {
   return listed.stdout.toString() === "" ? undefined : stagedText(root, path);
 }
 
+function mergeTermMaps(
+  maps: readonly ReadonlyMap<string, readonly string[]>[],
+): Map<string, readonly string[]> {
+  const merged = new Map<string, readonly string[]>();
+  for (const map of maps)
+    for (const [word, names] of map)
+      merged.set(word, [...new Set([...(merged.get(word) ?? []), ...names])]);
+  return merged;
+}
+
 function joinGlossaries(glossaries: readonly Glossary[]): Glossary {
-  const qualifyTerms = new Map<string, readonly string[]>();
-  for (const glossary of glossaries)
-    for (const [word, names] of glossary.qualifyTerms)
-      qualifyTerms.set(word, [
-        ...new Set([...(qualifyTerms.get(word) ?? []), ...names]),
-      ]);
   return {
     terms: glossaries.flatMap((glossary) => glossary.terms),
     qualify: glossaries.flatMap((glossary) => glossary.qualify),
-    qualifyTerms,
+    qualifyTerms: mergeTermMaps(
+      glossaries.map((glossary) => glossary.qualifyTerms),
+    ),
+    avoidTerms: mergeTermMaps(
+      glossaries.map((glossary) => glossary.avoidTerms),
+    ),
   };
 }
 
@@ -93,4 +153,177 @@ export function readStagedGlossary(root: string): Glossary {
     (path) => optionalStagedText(root, path),
     () => trackedFiles(root, true),
   );
+}
+
+export function stagedProseFiles(root: string): ProseFileText[] {
+  const listed = gitInNamesCheck(root, [
+    "diff",
+    "--cached",
+    "--name-only",
+    "--diff-filter=ACMR",
+    "-z",
+  ]);
+  if (listed.exitCode !== 0)
+    throw new Error(
+      `git diff --cached --name-only --diff-filter=ACMR failed: ${listed.stderr.toString().trim()}`,
+    );
+  return gitNames(
+    listed.stdout,
+    "git diff --cached --name-only --diff-filter=ACMR",
+  )
+    .split("\0")
+    .filter((path) => path !== "" && isProsePath(path))
+    .map((path) => ({ path, text: stagedText(root, path) }));
+}
+
+export function proseCheckFor(
+  root: string,
+  files: readonly ProseFileText[],
+  staged: boolean,
+  contentPaths: readonly string[],
+  includeStale: boolean,
+  includeWarnings: boolean,
+): ProseGateResult {
+  if (files.length === 0 && !includeStale)
+    return { refusals: [], warnings: [] };
+  const glossary = staged
+    ? readStagedGlossary(root)
+    : readRepositoryGlossary(root);
+  const skipsBlock = skipsMarkedBlock(
+    staged
+      ? optionalStagedText(root, templateFile)
+      : readOptionalUtf8(join(root, templateFile)),
+  );
+  const rawRecorded = staged
+    ? optionalStagedText(root, recordedProseHitsFile)
+    : readOptionalUtf8(join(root, recordedProseHitsFile));
+  return proseProblemsIn(
+    files,
+    glossary,
+    rawRecorded === undefined ? [] : readRecordedProseHits(rawRecorded),
+    {
+      patternOf: usePattern,
+      nearestFolderOf: (path) => nearestFolder(path, glossary),
+      formatAvoid: (source, terms) => avoidProblem(source, terms, "replace"),
+      recordedFile: recordedProseHitsFile,
+      contentPaths,
+      matchesContentPath: matchesSurface,
+      includeStale,
+      includeWarnings,
+      skipsMarkedBlock: skipsBlock,
+    },
+  );
+}
+
+export function writeProseOutcome(
+  tool: unknown,
+  input: Map<string, unknown>,
+  from: string,
+  owningTree: (path: string) => string | undefined,
+  hasNamesCheck: (tree: string) => boolean,
+  contentPathsAt: (root: string, staged: boolean) => readonly string[],
+): ProseGateResult {
+  const empty: ProseGateResult = { refusals: [], warnings: [] };
+  const content = input.get("content");
+  const filePath = input.get("file_path");
+  if (
+    tool !== "Write" ||
+    typeof content !== "string" ||
+    typeof filePath !== "string"
+  )
+    return empty;
+  const resolved = resolve(from, filePath);
+  const tree = owningTree(resolved);
+  const rel = tree === undefined ? "" : relative(tree, resolved);
+  if (tree === undefined || !hasNamesCheck(tree) || !isProsePath(rel))
+    return empty;
+  return proseCheckFor(
+    tree,
+    [{ path: rel, text: content }],
+    false,
+    contentPathsAt(tree, false),
+    false,
+    true,
+  );
+}
+
+const rootFolderDocs = refusalDocsUrl({
+  page: "check-names",
+  fragment: "workspace-root-folder",
+});
+const placementDocs = refusalDocsUrl({
+  page: "check-names",
+  fragment: "test-file-placement",
+});
+
+function workspaceTestDestination(
+  packages: readonly string[],
+  name: string,
+): string {
+  const owner = packages.find((pkg) => name.startsWith(`${pkg}/`));
+  if (owner !== undefined) return `${owner}/tests/`;
+  const [first] = packages;
+  return first !== undefined
+    ? `a Workspace package's tests/ folder (for example ${first}/tests/)`
+    : "a Workspace package's tests/ folder";
+}
+
+function rootFolderProblem(
+  name: string,
+  nameSet: ReadonlySet<string>,
+): RefusalLine | undefined {
+  if (name === "src" || (name.startsWith("src/") && !nameSet.has("src")))
+    return refusalLine({
+      cause: `${name} is under a root src/ folder in a Workspace repository, where source files live inside Workspace packages`,
+      repair:
+        "move it under a Workspace package's src/ folder. Done when bun run check:names --staged passes",
+      docs: rootFolderDocs,
+    });
+  if (
+    name === "tests" ||
+    (name.startsWith("tests/") &&
+      !name.endsWith(".test.ts") &&
+      !nameSet.has("tests"))
+  )
+    return refusalLine({
+      cause: `${name} is under a root tests/ folder in a Workspace repository, where test files live inside Workspace packages`,
+      repair:
+        "move it under a Workspace package's tests/ folder. Done when bun run check:names --staged passes",
+      docs: rootFolderDocs,
+    });
+  return undefined;
+}
+
+export function workspacePlacementProblems(
+  packages: readonly string[],
+  names: readonly string[],
+): RefusalLine[] {
+  const nameSet = new Set(names);
+  return names.flatMap((name) => {
+    const rootProblem = rootFolderProblem(name, nameSet);
+    if (rootProblem !== undefined) return [rootProblem];
+    if (
+      !name.endsWith(".test.ts") ||
+      packages.some((pkg) => name.startsWith(`${pkg}/tests/`))
+    )
+      return [];
+    return [
+      refusalLine({
+        cause: `${name} is a test file outside every Workspace package's tests/ folder`,
+        repair: `move it into ${workspaceTestDestination(packages, name)}. Done when bun run check:names --staged passes`,
+        docs: placementDocs,
+      }),
+    ];
+  });
+}
+
+export function testAreaPlacementRefusal(options: {
+  readonly name: string;
+  readonly places: string;
+}): RefusalLine {
+  return refusalLine({
+    cause: `${options.name} is a test file outside the folders repository.json gives test files`,
+    repair: `move it into one of ${options.places}, or add its folder to testAreas. Done when bun run check:names ${options.name} passes`,
+    docs: placementDocs,
+  });
 }
