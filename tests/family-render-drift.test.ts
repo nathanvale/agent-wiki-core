@@ -150,6 +150,8 @@ describe("family render --wiki", () => {
   test("falls back to quoted text when a field value with {{title}} makes Bun.YAML.parse throw SyntaxError or RangeError", () => {
     const syntaxErrorValue = "[{{title}}";
     const rangeErrorValue = `${"[".repeat(10_000)}{{title}}${"]".repeat(10_000)}`;
+    expect(() => Bun.YAML.parse(syntaxErrorValue)).toThrow(SyntaxError);
+    expect(() => Bun.YAML.parse(rangeErrorValue)).toThrow(RangeError);
     const wiki = familyWikiFixture({
       table: {
         ...multiFamilyTable,
