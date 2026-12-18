@@ -11,8 +11,7 @@ import {
 } from "../../scripts/test-timeout.ts";
 import { boundedWait } from "./bounded-wait.ts";
 import { signalGroup } from "./process-groups.ts";
-import { captureByteLimit, captureLimitMessage } from "./process-output.ts";
-import type { CappedText } from "./process-output.ts";
+import { captureByteLimit } from "./process-output.ts";
 
 export const root = join(import.meta.dir, "../..");
 
@@ -138,20 +137,10 @@ export function fixtureProcessRunOf(input: {
   readonly timeout: TimedOut | null;
   readonly signalCode: string | null;
   readonly exitCode: number | null;
-  readonly stdout: CappedText;
-  readonly stderr: CappedText;
+  readonly stdout: string;
+  readonly stderr: string;
 }): FixtureProcessRun {
-  const streams = [
-    ...(input.stdout.truncated ? ["stdout"] : []),
-    ...(input.stderr.truncated ? ["stderr"] : []),
-  ];
-  if (streams.length > 0) {
-    throw new Error(
-      captureLimitMessage(`${input.label} ${streams.join(" and ")}`),
-    );
-  }
-  const stdout = input.stdout.text;
-  const stderr = input.stderr.text;
+  const { stdout, stderr } = input;
   if (input.timeout !== null) {
     return { kind: "timed-out", ...input.timeout, stdout, stderr };
   }
@@ -205,7 +194,6 @@ function fixtureProcessRunFrom(
 ): FixtureProcessRun {
   if (finished.kind === "stream-error")
     throw new Error(`${input.label} ${streamErrorMessage(finished)}`);
-  const whole = (text: string): CappedText => ({ text, truncated: false });
   const signalCode =
     finished.signalCode === null ? null : String(finished.signalCode);
   return fixtureProcessRunOf({
@@ -220,8 +208,8 @@ function fixtureProcessRunFrom(
       : null,
     signalCode,
     exitCode: finished.exitCode,
-    stdout: whole(finished.stdout),
-    stderr: whole(finished.stderr),
+    stdout: finished.stdout,
+    stderr: finished.stderr,
   });
 }
 

@@ -6,10 +6,7 @@ import {
   processEnding,
 } from "./support/ingestion-wiki.ts";
 
-const whole = { text: "ok", truncated: false } as const;
-const cut = { text: "partial", truncated: true } as const;
-
-describe("settling a fixture process whose output passed the capture limit", () => {
+describe("settling a fixture process run", () => {
   test("a clean exit with whole output is an exited run", () => {
     expect(
       fixtureProcessRunOf({
@@ -17,8 +14,8 @@ describe("settling a fixture process whose output passed the capture limit", () 
         timeout: null,
         signalCode: null,
         exitCode: 0,
-        stdout: whole,
-        stderr: { text: "", truncated: false },
+        stdout: "ok",
+        stderr: "",
       }),
     ).toEqual({ kind: "exited", exitCode: 0, stdout: "ok", stderr: "" });
   });
@@ -30,35 +27,13 @@ describe("settling a fixture process whose output passed the capture limit", () 
         timeout: null,
         signalCode: null,
         exitCode: null,
-        stdout: whole,
-        stderr: whole,
+        stdout: "ok",
+        stderr: "ok",
       }),
     ).toThrow(
       "Probe ended with neither an exit code nor a signal. Repair: check the pinned Bun's Subprocess exitCode and signalCode, then rerun bun run test tests/fixture-process.test.ts.",
     );
   });
-
-  test.each([
-    { stdout: cut, stderr: whole, streams: "stdout" },
-    { stdout: whole, stderr: cut, streams: "stderr" },
-    { stdout: cut, stderr: cut, streams: "stdout and stderr" },
-  ])(
-    "truncated $streams is refused, naming the stream, the limit and a Repair",
-    ({ stdout, stderr, streams }) => {
-      expect(() =>
-        fixtureProcessRunOf({
-          label: "Probe",
-          timeout: null,
-          signalCode: null,
-          exitCode: 0,
-          stdout,
-          stderr,
-        }),
-      ).toThrow(
-        `Probe ${streams} passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
-      );
-    },
-  );
 });
 
 const endingSeed = 419_001;
