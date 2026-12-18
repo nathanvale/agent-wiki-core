@@ -99,7 +99,8 @@
     "testTimeoutMilliseconds": 15000
   },
   "refusalFiles": [
-    "src/shared/refusal-line.ts"
+    "src/shared/refusal-line.ts",
+    "src/block-marker/rules.ts"
   ],
   "changesets": {
     "gatedPaths": [
