@@ -140,8 +140,11 @@ function checkOptionalPattern(
   if (refusal !== null) return fail(refusal);
   try {
     new RegExp(value);
-  } catch {
-    return fail(`Key "${key}" must be a valid regular expression.`);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return fail(`Key "${key}" must be a valid regular expression.`);
+    }
+    throw error;
   }
   return ok(value);
 }

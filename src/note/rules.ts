@@ -251,8 +251,9 @@ export function parseRumdlFindings(
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
   if (!Array.isArray(parsed)) return null;
   const findings: RawRumdlFinding[] = [];
@@ -275,8 +276,9 @@ function parseJsonStringLiteral(literal: string): string | null {
   try {
     const parsed: unknown = JSON.parse(literal);
     return typeof parsed === "string" ? parsed : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
 }
 

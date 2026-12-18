@@ -74,8 +74,9 @@ function escapeHtmlCommentText(text: string): string {
 function parseYamlValue(rawValue: string): unknown {
   try {
     return Bun.YAML.parse(rawValue);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }
 

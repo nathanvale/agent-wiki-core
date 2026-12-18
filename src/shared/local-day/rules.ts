@@ -82,8 +82,9 @@ export function isTimeZoneName(value: string): boolean {
   try {
     localDayFormatterFor(value);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
   }
 }
 

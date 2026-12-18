@@ -101,8 +101,11 @@ function readBatchFile(batchPath: string): Step<unknown> {
   try {
     const parsed: unknown = JSON.parse(read.text);
     return { ok: true, value: parsed };
-  } catch {
-    return refusal(`The batch file is not valid JSON. ${repair}`);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return refusal(`The batch file is not valid JSON. ${repair}`);
+    }
+    throw error;
   }
 }
 

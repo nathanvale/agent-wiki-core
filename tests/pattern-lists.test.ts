@@ -67,23 +67,7 @@ const markdownReadersPatternList: readonly string[] = [
   "src/relationship/section/body/rules.ts",
 ];
 
-const catchBindingPatternList: readonly string[] = [
-  "src/agent-guard/index.ts",
-  "src/consumer-guard/index.ts",
-  "src/family-table/fields/rules.ts",
-  "src/family/template/rules.ts",
-  "src/ingestion/prepare.ts",
-  "src/note-surface-kit/memory-publish.ts",
-  "src/note-surface/obsidian-file.ts",
-  "src/note/rules.ts",
-  "src/shared/item-store/identity.ts",
-  "src/shared/local-day/rules.ts",
-  "src/shared/markdown-files.ts",
-  "src/shared/section-settle.ts",
-  "src/shared/state-folders.ts",
-  "src/shared/wiki-read.ts",
-  "src/shared/wiki-write-paths.ts",
-];
+const catchBindingPatternList: readonly string[] = [];
 
 const refusalRepairPatternList: readonly string[] = [];
 
@@ -402,8 +386,6 @@ test("a template-owned file a pattern rule hits is the template's to fix, so it 
       "tests/support/bounded-wait.ts",
       "tests/support/test-run-report.ts",
     ],
-    "committed-only": ["tests/support/test-run-report.ts"],
-    "skip-reason": ["tests/support/test-run-report.ts"],
   });
 });
 

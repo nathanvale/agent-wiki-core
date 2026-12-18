@@ -34,8 +34,9 @@ function storeIdFrom(text: string): string | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
     return null;

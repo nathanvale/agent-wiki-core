@@ -11,6 +11,7 @@ import {
   sep,
 } from "node:path";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
+import { errorCode } from "./rumdl-config.ts";
 
 function stateFolderOverrideVariable(cli: string): string {
   const normalizedCli = cli
@@ -47,24 +48,27 @@ type WikiStateFolders =
 function lstatIfPresent(target: string): Stats | undefined {
   try {
     return lstatSync(target, { throwIfNoEntry: false });
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return undefined;
+    throw error;
   }
 }
 
 function realpathIfPresent(target: string): string | undefined {
   try {
     return realpathSync(target);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return undefined;
+    throw error;
   }
 }
 
 function readlinkIfPresent(target: string): string | undefined {
   try {
     return readlinkSync(target);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return undefined;
+    throw error;
   }
 }
 

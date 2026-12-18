@@ -17,6 +17,7 @@ import {
   resolveRootPair,
 } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
+import { errorCode } from "./rumdl-config.ts";
 import { textOrder } from "./text/rules.ts";
 
 export type WikiWriteSeam = {
@@ -236,8 +237,11 @@ export function hasRootedEntry(
     );
     const entry = readEntryInfoOptional(join(root.realRoot, ...segments));
     return entry !== undefined;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || errorCode(error) !== undefined) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -434,8 +438,11 @@ export function removeRootedFile(
 ): void {
   try {
     removePlainRootedFile(root, relativePath);
-  } catch {
-    void 0;
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || errorCode(error) !== undefined) {
+      return;
+    }
+    throw error;
   }
 }
 

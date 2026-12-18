@@ -25,8 +25,11 @@ export function removeSavedFile(wikiRoot: string, savedName: string): void {
   if (!isSavedName(savedName)) return;
   try {
     removeRootedPath(wikiRoot, savedName);
-  } catch {
-    return;
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || errorCode(error) !== undefined) {
+      return;
+    }
+    throw error;
   }
 }
 
