@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { archetypeTableShape } from "../src/relationship/archetypes/table/rules.ts";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export const archetypeJsonSchemaFile =
@@ -57,6 +57,7 @@ if (import.meta.main)
     {
       check: "generate-archetype-json-schema",
       repair: "run bun run regenerate again from the repository root.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     () => {
       writeFormattedJson(
