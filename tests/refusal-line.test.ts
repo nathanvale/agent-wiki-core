@@ -40,11 +40,23 @@ describe("refusalLine", () => {
 
   test("preserves problem and repair invariants across generated problem and repair pairs", () => {
     const problems = [
-      "Header field is invalid.",
-      "Path leaves the wiki root",
-      "Record is missing a seal.  ",
-      'Section "Relationship" has no blocks:\t',
-      "Store epoch mismatch (expected 3, got 2).",
+      { raw: "Header field is invalid.", expected: "Header field is invalid." },
+      {
+        raw: "Path leaves the wiki root",
+        expected: "Path leaves the wiki root",
+      },
+      {
+        raw: "Record is missing a seal.  ",
+        expected: "Record is missing a seal.",
+      },
+      {
+        raw: 'Section "Relationship" has no blocks:\t',
+        expected: 'Section "Relationship" has no blocks:',
+      },
+      {
+        raw: "Store epoch mismatch (expected 3, got 2).",
+        expected: "Store epoch mismatch (expected 3, got 2).",
+      },
     ];
     const repairs = [
       "run family check again.",
@@ -52,26 +64,44 @@ describe("refusalLine", () => {
       "restore the block from git. Then run chapter plan again.",
       "pass --wiki <path> pointing to the wiki root; do not pass a subfolder.",
       "inspect `git diff -- wiki/people/ada.md` and restore it.",
+      "  keep leading spaces unchanged.",
     ];
 
     let count = 0;
     for (const problem of problems) {
       for (const repair of repairs) {
-        const line = refusalLine({ problem, repair });
-        const expectedProblem = problem.trimEnd();
-        expect(line).toBe(`${expectedProblem} Repair: ${repair}`);
-        expect(line.includes("  Repair:")).toBe(false);
+        const line = refusalLine({ problem: problem.raw, repair });
+        expect(line.startsWith(problem.expected)).toBe(true);
         expect(line.endsWith(repair)).toBe(true);
+        expect(
+          line.slice(problem.expected.length, line.length - repair.length),
+        ).toBe(" Repair: ");
+        expect(line.includes("  Repair:")).toBe(false);
         expect(line.includes("https://")).toBe(false);
         expect(hasRepair(line)).toBe(true);
         expect(splitRepair(line)).toEqual({
-          problem: expectedProblem,
-          repair,
+          problem: problem.expected,
+          repair: repair.trim(),
         });
         count += 1;
       }
     }
     expect(count).toBe(problems.length * repairs.length);
+  });
+
+  test("preserves boundary strings when problem already carries Repair: or repair starts with spaces", () => {
+    expect(
+      refusalLine({
+        problem: "Outer. Repair: inner.",
+        repair: "final step.",
+      }),
+    ).toBe("Outer. Repair: inner. Repair: final step.");
+    expect(
+      refusalLine({
+        problem: "Problem.",
+        repair: "  indented repair",
+      }),
+    ).toBe("Problem. Repair:   indented repair");
   });
 });
 
