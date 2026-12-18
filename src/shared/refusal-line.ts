@@ -6,7 +6,7 @@ type RefusalLineParts = {
 };
 
 export function refusalLine(parts: RefusalLineParts): string {
-  return `${parts.problem.trimEnd()} ${repairMarker} ${parts.repair}`;
+  return `${parts.problem} ${repairMarker} ${parts.repair}`;
 }
 
 export function repairLine(repair: string): string {

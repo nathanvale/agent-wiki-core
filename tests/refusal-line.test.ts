@@ -17,13 +17,13 @@ describe("refusalLine", () => {
     );
   });
 
-  test("collapses trailing whitespace on the problem to exactly one space before Repair:", () => {
+  test("preserves a trailing space on the problem without trimming before Repair:", () => {
     const actual = refusalLine({
-      problem: "Batch file is unreadable.   ",
+      problem: "Batch file is unreadable. ",
       repair: "pass --batch one regular UTF-8 JSON file.",
     });
     expect(actual).toBe(
-      "Batch file is unreadable. Repair: pass --batch one regular UTF-8 JSON file.",
+      "Batch file is unreadable.  Repair: pass --batch one regular UTF-8 JSON file.",
     );
   });
 
@@ -40,22 +40,22 @@ describe("refusalLine", () => {
 
   test("preserves problem and repair invariants across generated problem and repair pairs", () => {
     const problems = [
-      { raw: "Header field is invalid.", expected: "Header field is invalid." },
+      { raw: "Header field is invalid.", trimmed: "Header field is invalid." },
       {
         raw: "Path leaves the wiki root",
-        expected: "Path leaves the wiki root",
+        trimmed: "Path leaves the wiki root",
       },
       {
-        raw: "Record is missing a seal.  ",
-        expected: "Record is missing a seal.",
+        raw: "Record is missing a seal. ",
+        trimmed: "Record is missing a seal.",
       },
       {
         raw: 'Section "Relationship" has no blocks:\t',
-        expected: 'Section "Relationship" has no blocks:',
+        trimmed: 'Section "Relationship" has no blocks:',
       },
       {
         raw: "Store epoch mismatch (expected 3, got 2).",
-        expected: "Store epoch mismatch (expected 3, got 2).",
+        trimmed: "Store epoch mismatch (expected 3, got 2).",
       },
     ];
     const repairs = [
@@ -71,16 +71,16 @@ describe("refusalLine", () => {
     for (const problem of problems) {
       for (const repair of repairs) {
         const line = refusalLine({ problem: problem.raw, repair });
-        expect(line.startsWith(problem.expected)).toBe(true);
+        expect(line).toBe(`${problem.raw} Repair: ${repair}`);
+        expect(line.startsWith(problem.raw)).toBe(true);
         expect(line.endsWith(repair)).toBe(true);
         expect(
-          line.slice(problem.expected.length, line.length - repair.length),
+          line.slice(problem.raw.length, line.length - repair.length),
         ).toBe(" Repair: ");
-        expect(line.includes("  Repair:")).toBe(false);
         expect(line.includes("https://")).toBe(false);
         expect(hasRepair(line)).toBe(true);
         expect(splitRepair(line)).toEqual({
-          problem: problem.expected,
+          problem: problem.trimmed,
           repair: repair.trim(),
         });
         count += 1;
