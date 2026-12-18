@@ -5,6 +5,7 @@ import { supersededFactsHeading } from "../fact-tables/superseded/rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import { isChapterHeading } from "../section/title/rules.ts";
 import { isVolumeHeading } from "../volume/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type BriefHeadingContext = {
   readonly activeHeading: string;
@@ -126,7 +127,10 @@ export function briefHeadingFamilyFindings(input: {
     findings.push({
       path,
       kind: "brief-heading-unknown-family",
-      detail: `Relationship briefHeadings names family "${family}", which is not declared in family-table.json. Repair: add family "${family}" to family-table.json or remove "${family}" from relationship.briefHeadings.`,
+      detail: refusalLine({
+        problem: `Relationship briefHeadings names family "${family}", which is not declared in family-table.json.`,
+        repair: `add family "${family}" to family-table.json or remove "${family}" from relationship.briefHeadings.`,
+      }),
     });
   }
   return findings;

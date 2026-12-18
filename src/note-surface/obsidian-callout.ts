@@ -7,6 +7,7 @@ import type {
   PlainBlock,
   SurfaceFault,
 } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const shortMonths = [
   "Jan",
@@ -316,6 +317,10 @@ export function mountTimeZoneFault(
   }
   return {
     kind: "invalid-edit",
-    repair: `Invalid mount time zone "${timeZone}". Repair: mount the Obsidian surface with timeZone "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon"), or omit it.`,
+    repair: refusalLine({
+      problem: `Invalid mount time zone "${timeZone}".`,
+      repair:
+        'mount the Obsidian surface with timeZone "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon"), or omit it.',
+    }),
   };
 }

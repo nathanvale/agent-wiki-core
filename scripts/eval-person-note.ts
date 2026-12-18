@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { runEntry } from "./refusal-entry.ts";
+import { resolve } from "node:path";
+import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
+import { decodeStrict, readRootedText } from "./strict-text.ts";
 import { stopProcess } from "./test-run.ts";
+
+const evalDocs = refusalDocsUrl({ page: "entry-refusal" });
 
 type EvalQuestion = {
   readonly number: number;
@@ -154,10 +156,10 @@ async function invokeModel(
   }
 
   try {
-    const [exitCode, stdout, stderr] = await Promise.all([
+    const [exitCode, stdoutBuffer, stderrBuffer] = await Promise.all([
       child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
+      new Response(child.stdout).arrayBuffer(),
+      new Response(child.stderr).arrayBuffer(),
     ]);
     if (timedOut) {
       throw new Error(
@@ -165,11 +167,22 @@ async function invokeModel(
       );
     }
     if (exitCode !== 0) {
+      const decodedStderr = decodeStrict(new Uint8Array(stderrBuffer));
+      const stderrText =
+        decodedStderr.kind === "ok"
+          ? decodedStderr.text.trim()
+          : "<non-UTF-8 stderr>";
       throw new Error(
-        `WIKI_EVAL_MODEL_COMMAND exited ${String(exitCode)}: ${stderr.trim()}`,
+        `WIKI_EVAL_MODEL_COMMAND exited ${String(exitCode)}: ${stderrText}`,
       );
     }
-    return stdout.trim();
+    const decodedStdout = decodeStrict(new Uint8Array(stdoutBuffer));
+    if (decodedStdout.kind === "not-utf8") {
+      throw new Error("WIKI_EVAL_MODEL_COMMAND stdout was not valid UTF-8.", {
+        cause: decodedStdout.cause,
+      });
+    }
+    return decodedStdout.text.trim();
   } finally {
     clearTimeout(timer);
     process.off("exit", reapGroup);
@@ -282,17 +295,30 @@ async function main(): Promise<number> {
   const command = process.env["WIKI_EVAL_MODEL_COMMAND"]?.trim() ?? "";
   if (command === "") {
     process.stderr.write(
-      "WIKI_EVAL_MODEL_COMMAND is not set. Repair: set WIKI_EVAL_MODEL_COMMAND to a command that reads a prompt from stdin and writes its reply to stdout, then rerun bun run eval:person-note.\n",
+      `${refusalLine({
+        cause: "WIKI_EVAL_MODEL_COMMAND is not set.",
+        repair:
+          "set WIKI_EVAL_MODEL_COMMAND to a command that reads a prompt from stdin and writes its reply to stdout, then rerun bun run eval:person-note.",
+        docs: evalDocs,
+      })}\n`,
     );
     return 1;
   }
 
   const repoRoot = resolve(import.meta.dir, "..");
-  const adaPath = join(
+  const noteRead = readRootedText(
     repoRoot,
     "tests/fixtures/person-note-wiki/wiki/people/ada-mercer.md",
+    1024 * 1024,
   );
-  const noteText = readFileSync(adaPath, "utf8");
+  if (noteRead.kind !== "read") {
+    throw new Error(
+      noteRead.kind === "missing"
+        ? "tests/fixtures/person-note-wiki/wiki/people/ada-mercer.md is missing."
+        : noteRead.message,
+    );
+  }
+  const noteText = noteRead.text;
 
   const timeoutMilliseconds = readModelTimeoutMilliseconds();
   const answererPrompt = buildAnswererPrompt(noteText);
@@ -335,6 +361,7 @@ if (import.meta.main)
       check: "eval:person-note",
       repair:
         "set WIKI_EVAL_MODEL_COMMAND and run bun run eval:person-note again from the repository root.",
+      docs: evalDocs,
     },
     main,
   );

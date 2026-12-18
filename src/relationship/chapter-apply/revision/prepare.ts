@@ -52,6 +52,7 @@ import {
   chapterRevisionStateOf,
   hasAnyUnmarkedBlocks,
 } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 function refusedApprovedSeals(
   section: SectionRead,
@@ -65,7 +66,11 @@ function refusedApprovedSeals(
     message: findingsRefusalText(
       `Approved chapter seal check refused with ${label}`,
       faults,
-      "An approved chapter no longer matches its seal. Repair: run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
+      refusalLine({
+        problem: "An approved chapter no longer matches its seal.",
+        repair:
+          "run `chapter reopen --wiki <root> --record <ID> --reference <yyyy-mm> --from-edit` for an edited chapter, or run `chapter apply --wiki <root> --record <ID> --repair` for a missing chapter.",
+      }),
     ),
     data: { findings: faults },
   };
@@ -182,7 +187,10 @@ async function prepareToWriteRevision(input: {
   ) {
     return {
       kind: "precondition",
-      message: `Draft did not contain revised chapter "${chapterKey}". Repair: include the revised chapter block in the draft and run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} again.`,
+      message: refusalLine({
+        problem: `Draft did not contain revised chapter "${chapterKey}".`,
+        repair: `include the revised chapter block in the draft and run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} again.`,
+      }),
     };
   }
   const editPlan = withGeneratedBlocksPlan(rawEditPlan, generatedPlan);
@@ -292,8 +300,14 @@ async function preparePublishedOrLandedRevision(input: {
       kind: "precondition",
       message:
         state.kind === "published-open"
-          ? `Chapter ${chapterKey} revision is already published on the note, but this draft differs from the written draft. Repair: run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} with the exact draft that was written to finish closing the reopen request.`
-          : `Chapter ${chapterKey} has no open reopen request for record "${context.recordId}" and this draft differs from the landed revision. Repair: run chapter reopen --wiki <root> --record ${context.recordId} --reference ${chapterKey} --because-file <path> to start a new revision.`,
+          ? refusalLine({
+              problem: `Chapter ${chapterKey} revision is already published on the note, but this draft differs from the written draft.`,
+              repair: `run chapter apply --wiki <root> --record ${context.recordId} --draft <path> --revise ${chapterKey} with the exact draft that was written to finish closing the reopen request.`,
+            })
+          : refusalLine({
+              problem: `Chapter ${chapterKey} has no open reopen request for record "${context.recordId}" and this draft differs from the landed revision.`,
+              repair: `run chapter reopen --wiki <root> --record ${context.recordId} --reference ${chapterKey} --because-file <path> to start a new revision.`,
+            }),
     };
   }
   const base: RevisionOutcomeBase = {

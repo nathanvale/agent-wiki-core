@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve, sep } from "node:path";
+import { strictUtf8Decoder as UTF8 } from "./strict-text.ts";
 
 type MeasureOptions = { readonly root: string; readonly fallow: string };
 type GitResult = {
@@ -29,7 +30,6 @@ const FALLOW_HEALTH_ARGS =
     " ",
   );
 const MAX_EXTENDS_DEPTH = 16;
-const UTF8 = new TextDecoder("utf-8", { fatal: true });
 const FALLOW_SUPPRESSIONS_ARGS =
   "suppressions --no-type-aware --format json --quiet --no-cache".split(" ");
 // Platform: Fallow loads the first of these settings files that a folder holds.
@@ -200,7 +200,7 @@ function parseSettingsExtends(
   try {
     if (relPath.endsWith(".toml")) parsed = Bun.TOML.parse(text);
     else if (relPath.endsWith(".jsonc")) parsed = Bun.JSONC.parse(text);
-    else parsed = JSON.parse(text) as unknown;
+    else parsed = JSON.parse(text);
   } catch (error) {
     fail(
       `${relPath} at ${baseSha} is not valid settings syntax: ${error instanceof Error ? error.message : String(error)}. Repair: fix ${relPath} in the base revision, then run this check again.`,
@@ -436,7 +436,7 @@ function parseReportedMarkers(
   const where = `fallow suppressions output at ${rev}`;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(stdout) as unknown;
+    parsed = JSON.parse(stdout);
   } catch (error) {
     fail(
       `${where} is not valid JSON: ${error instanceof Error ? error.message : String(error)}. ${PINNED_FALLOW_REPAIR}`,

@@ -37,6 +37,7 @@ import {
 import { type TodayEntry, todayEntriesOf } from "../today/rules.ts";
 import { ListedPlans } from "./listed-plans.ts";
 import type { BriefRefreshMode } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type BriefRefreshRun = {
   readonly plans: readonly RecordRefreshPlan[];
@@ -93,8 +94,11 @@ function inputsRefusal(
         kind: "refused",
         causeCode:
           "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-        message:
-          "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check --wiki <root>` before running brief refresh.",
+        message: refusalLine({
+          problem: "Weekly log is invalid.",
+          repair:
+            "fix the weekly-log finding and run `family check --wiki <root>` before running brief refresh.",
+        }),
       };
     default: {
       const unhandled: never = outcome;
@@ -303,7 +307,11 @@ async function putListedRecord(
       recordId: entry.recordId,
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: `Record "${entry.recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run brief refresh again.`,
+      message: refusalLine({
+        problem: `Record "${entry.recordId}" is shared by more than one filed record.`,
+        repair:
+          "give each filed record a unique record_id, then run brief refresh again.",
+      }),
     });
     return;
   }
@@ -381,8 +389,12 @@ export async function prepareBriefRefresh(input: {
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message:
-        "Reflection source or reflection kind is not configured for text capture. Repair: configure relationship.reflectionSource and relationship.reflectionKind in wikiCoreFor, then run brief refresh again.",
+      message: refusalLine({
+        problem:
+          "Reflection source or reflection kind is not configured for text capture.",
+        repair:
+          "configure relationship.reflectionSource and relationship.reflectionKind in wikiCoreFor, then run brief refresh again.",
+      }),
     };
   }
   const loaded = readPlanInputs({ ...options, cli: options.cli, wikiRoot });

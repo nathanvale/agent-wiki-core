@@ -4,6 +4,7 @@ import type {
   StandingFactRow,
   StandingFactsBlockEntry,
 } from "../../../fact-tables/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type StaleFactAuditFinding = {
   readonly check: "draft-audit";
@@ -81,14 +82,21 @@ function auditOneStaleFact(input: {
       check: "draft-audit",
       kind: "stale-fact-unflagged",
       line: matched.line,
-      detail: `Stale standing fact "${stale.fact}" advanced As of to ${asOf.date} without new evidence in its block entry. Repair: add new evidence in the Standing facts provenance line or mark the row "check".`,
+      detail: refusalLine({
+        problem: `Stale standing fact "${stale.fact}" advanced As of to ${asOf.date} without new evidence in its block entry.`,
+        repair:
+          'add new evidence in the Standing facts provenance line or mark the row "check".',
+      }),
     };
   }
   return {
     check: "draft-audit",
     kind: "stale-fact-unflagged",
     line: matched.line,
-    detail: `Stale standing fact "${stale.fact}" (as of ${stale.asOf}, ${String(stale.ageDays)} days old; limit ${String(stale.limitDays)} days) is left unchanged. Repair: mark As of "${stale.asOf} check" or confirm it with a newer As of date and new evidence.`,
+    detail: refusalLine({
+      problem: `Stale standing fact "${stale.fact}" (as of ${stale.asOf}, ${String(stale.ageDays)} days old; limit ${String(stale.limitDays)} days) is left unchanged.`,
+      repair: `mark As of "${stale.asOf} check" or confirm it with a newer As of date and new evidence.`,
+    }),
   };
 }
 
@@ -104,7 +112,10 @@ export function staleFactDraftFindings(input: {
       check: "draft-audit",
       kind: "stale-fact-unflagged",
       line: input.sectionHeadingLine,
-      detail: `Stale standing fact "${stale.fact}" (as of ${stale.asOf}) is unflagged because the draft omits "Standing facts". Repair: mark row ${String(stale.rowNumber)} "check" or confirm it with a newer As of date and new evidence.`,
+      detail: refusalLine({
+        problem: `Stale standing fact "${stale.fact}" (as of ${stale.asOf}) is unflagged because the draft omits "Standing facts".`,
+        repair: `mark row ${String(stale.rowNumber)} "check" or confirm it with a newer As of date and new evidence.`,
+      }),
     }));
   }
   const findings: StaleFactAuditFinding[] = [];

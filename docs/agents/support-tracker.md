@@ -4,6 +4,8 @@ This repository is `nathanvale/agent-wiki-core`. A consumer wiki's fault belongs
 
 <!-- BEGIN:agent-repo-template-support-tracker -->
 
+Bootstrap wrote this block, and the Template upgrade rewrites it; a check refuses a hand edit inside it. Write this repository's own lines above or below it.
+
 A support issue records a defect, weak test, stale doc or missing gate met outside a task, so it outlives the session. File one when a kernel or template command's output asks for it, or when the repository owner asks; the task keeps its own scope.
 
 1. **Owner.** A fault in the kernel package: file **upstream** in `nathanvale/agent-cli-kernel`. A fault every repository made from the template would have, in the template's tooling (the files it copies into `scripts/`, `config/`, `.githooks/` and `.github/workflows/`, the test runner and its preload): file **upstream** in `nathanvale/agent-repo-template`. A fault in this repository's own code, tests, docs or words, including files the template first seeded: file in this repository.

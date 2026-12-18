@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import { textRefusal } from "../../../../shared/text/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 export const archetypeTableFileName = "archetypes.json";
 
@@ -107,7 +108,10 @@ function handleObjectKey(
     state.findings.push(
       tableFinding(
         "shape",
-        "Invalid JSON string key in archetypes.json. Repair: fix the JSON syntax in archetypes.json and run again.",
+        refusalLine({
+          problem: "Invalid JSON string key in archetypes.json.",
+          repair: "fix the JSON syntax in archetypes.json and run again.",
+        }),
       ),
     );
     return;

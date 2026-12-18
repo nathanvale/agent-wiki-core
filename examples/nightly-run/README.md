@@ -30,7 +30,7 @@ approval. `nightly-run.ts` runs it in the order `nightly-order.ts` lists:
 7. Step 6: `rhythm status`, whose first line is the morning line.
 
 Step 4, the nightly writer, is not built yet, so the script has no step 4. Run
-it when a later release adds it.
+it when a later version adds it.
 
 ## What needs the owner and is never in it
 

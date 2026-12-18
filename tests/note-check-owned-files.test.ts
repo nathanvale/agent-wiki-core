@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { ownedMarkdownFiles } from "../src/shared/markdown-files.ts";
+import {
+  ownedMarkdownFiles,
+  resolvePinnedRumdl,
+} from "../src/shared/markdown-files.ts";
 import { git } from "./support/git-fixture.ts";
 import {
   pathsGivenToRumdl,
@@ -244,4 +253,25 @@ test("treats a missing optional settings file as no exclusions while reporting r
     expect(malformed.reason).toContain("Could not parse rumdl settings file");
     expect(malformed.reason).toContain("TOML");
   }
+});
+
+test("resolvePinnedRumdl returns null instead of throwing on OS errors outside EACCES, EPERM and ENOENT", () => {
+  const folder = wikiFixture({ "bin/rumdl": "#!/bin/sh\nexit 0\n" });
+  const binary = join(folder, "bin/rumdl");
+  chmodSync(binary, 0o755);
+
+  expect(resolvePinnedRumdl(folder, binary)).toBe(binary);
+  expect(resolvePinnedRumdl(folder, join(binary, "child"))).toBeNull();
+  expect(
+    resolvePinnedRumdl(folder, binary, () => {
+      const error: NodeJS.ErrnoException = new Error("not a directory");
+      error.code = "ENOTDIR";
+      throw error;
+    }),
+  ).toBeNull();
+  expect(() =>
+    resolvePinnedRumdl(folder, binary, () => {
+      throw new Error("unexpected non-OS failure");
+    }),
+  ).toThrow("unexpected non-OS failure");
 });

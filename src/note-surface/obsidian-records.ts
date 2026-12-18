@@ -6,6 +6,7 @@ import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
 import { sectionContent } from "../shared/rules.ts";
+import { decodeUtf8 } from "../shared/strict-text.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
@@ -33,6 +34,7 @@ import type {
   SurfaceMount,
   SurfaceRevision,
 } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type ObsidianSealedBlock = BlockMarkerSpan & {
   readonly sealedText: string;
@@ -134,7 +136,11 @@ export function loadFiledRecords(
       ok: false,
       fault: {
         kind: "unavailable",
-        repair: `${loadedTable.path}: ${loadedTable.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+        repair: refusalLine({
+          problem: `${loadedTable.path}: ${loadedTable.detail}`,
+          repair:
+            "create or fix family-table.json at the wiki root and run the command again.",
+        }),
       },
     };
   }
@@ -272,7 +278,10 @@ function sealedBlocksOf(
       block: block.key,
       kind: "duplicate-block",
       line: block.startLine + 1,
-      detail: `Block key "${block.key}" is marked in two "${section}" sections. Repair: put back or remove the marker named.`,
+      detail: refusalLine({
+        problem: `Block key "${block.key}" is marked in two "${section}" sections.`,
+        repair: "put back or remove the marker named.",
+      }),
     });
   }
   const markedBlocks = layout.matchingSections
@@ -332,6 +341,7 @@ type ObsidianNoteReadInput = {
   readonly relativePath: string;
   readonly filePath: string;
   readonly fileBytes: Buffer;
+  readonly fileText: string;
   readonly parsedNote: Note;
   readonly revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>;
   readonly handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>;
@@ -344,11 +354,11 @@ export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
     relativePath,
     filePath,
     fileBytes,
+    fileText,
     parsedNote,
     revisionMap,
     handleMap,
   } = input;
-  const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
   const { markedBlocks, faultedKeys, findings } = sealedBlocksOf(
     layout,
@@ -408,6 +418,32 @@ export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
   };
 }
 
+export function decodeObsidianNoteBytes(
+  bytes: Buffer,
+  kind: "invalid-edit" | "unavailable",
+  repair: string,
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  const decoded = decodeUtf8(bytes);
+  if (decoded.kind === "ok") return { ok: true, text: decoded.text };
+  return { ok: false, fault: { kind, repair } };
+}
+
+export function decodeObsidianHeaderRefusal(
+  fileBytes: Buffer,
+  checkHeader: (text: string) => string | null,
+): SurfaceFault | null {
+  const decoded = decodeObsidianNoteBytes(
+    fileBytes,
+    "invalid-edit",
+    "Save the note as valid UTF-8 and prepare the edit again.",
+  );
+  if (!decoded.ok) return decoded.fault;
+  const unparsed = checkHeader(decoded.text);
+  return unparsed === null ? null : { kind: "invalid-edit", repair: unparsed };
+}
+
 export const stoppedBeforeListRefusal: RecordListEntry = {
   kind: "refused",
   recordId: null,
@@ -422,7 +458,9 @@ export const stoppedListRefusal: RecordListEntry = {
   recordId: null,
   fault: {
     kind: "unavailable",
-    repair:
-      "The listing was cancelled before its last record. Repair: run the command again without cancelling it.",
+    repair: refusalLine({
+      problem: "The listing was cancelled before its last record.",
+      repair: "run the command again without cancelling it.",
+    }),
   },
 };

@@ -17,6 +17,7 @@ import type {
   ParsedRelationshipSection,
 } from "../section/rules.ts";
 import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type ReadModelFinding = {
   readonly kind: string;
@@ -135,7 +136,11 @@ function entryListFinding(input: {
   if (malformedLink !== undefined) {
     return {
       kind: "evidence-link-malformed",
-      detail: `${label} carries malformed link reference "${malformedLink.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+      detail: refusalLine({
+        problem: `${label} carries malformed link reference "${malformedLink.raw}".`,
+        repair:
+          'cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.',
+      }),
     };
   }
   const unknownEntry = entries.find((entry) => entry.kind === "unknown");

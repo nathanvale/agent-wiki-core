@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
 import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
 import { unattendedEnvironmentVariable } from "../src/shared/unattended/rules.ts";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
+import { decodeStrict, readRootedText } from "./strict-text.ts";
 import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
@@ -77,11 +78,22 @@ function runCliDiscovery(
     );
   }
   if (run.exitCode !== 0) {
+    const decodedStderr = decodeStrict(run.stderr);
+    const stderrText =
+      decodedStderr.kind === "ok"
+        ? decodedStderr.text.trim()
+        : "<non-UTF-8 stderr>";
     throw new Error(
-      `CLI discovery exited ${String(run.exitCode)}: ${run.stderr.toString().trim()}`,
+      `CLI discovery exited ${String(run.exitCode)}: ${stderrText}`,
     );
   }
-  const parsed: unknown = JSON.parse(run.stdout.toString());
+  const decodedStdout = decodeStrict(run.stdout);
+  if (decodedStdout.kind === "not-utf8") {
+    throw new Error("CLI discovery stdout was not valid UTF-8.", {
+      cause: decodedStdout.cause,
+    });
+  }
+  const parsed: unknown = JSON.parse(decodedStdout.text);
   const cleaned = stripRunIdentities(parsed);
   if (!isRecord(cleaned)) {
     throw new Error("CLI discovery output was not a JSON object.");
@@ -93,8 +105,15 @@ export function readPackageExports(repoRoot: string): {
   readonly packageName: string;
   readonly entries: readonly PackageExportEntry[];
 } {
-  const manifestPath = join(repoRoot, "package.json");
-  const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const manifestRead = readRootedText(repoRoot, "package.json", 1024 * 1024);
+  if (manifestRead.kind !== "read") {
+    throw new Error(
+      manifestRead.kind === "missing"
+        ? "package.json is missing."
+        : manifestRead.message,
+    );
+  }
+  const parsed: unknown = JSON.parse(manifestRead.text);
   if (!isRecord(parsed)) {
     throw new Error("package.json is not a JSON object.");
   }
@@ -329,6 +348,7 @@ if (import.meta.main)
     {
       check: "surface:record",
       repair: "run bun run surface:record again from the repository root.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     () => {
       writePublicSurface(resolve(import.meta.dir, ".."));

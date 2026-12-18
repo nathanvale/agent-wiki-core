@@ -237,7 +237,7 @@ describe("test support process helpers", () => {
     expect(atLimit.stdout).toBe("x".repeat(1_000_000));
 
     expect(() => spawnCliPlain(script, ["1000001"])).toThrow(
-      `Command ${process.execPath} ${script} 1000001 passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
+      `Command ${process.execPath} ${script} 1000001 failed while reading stdout: it passed the 1000000-byte output limit, so the child was stopped. Repair: make the child write less, or raise outputLimitBytes. Repair: rerun; if it repeats, check what holds or closes the child's pipes.`,
     );
   });
 

@@ -12,6 +12,7 @@ import {
   loadRenderedFamilyTemplates,
   readFamilyTableWithRepair,
 } from "./templates.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type FamilyOptions = {
   readonly clock?: () => Date;
@@ -26,7 +27,11 @@ export function assertFamilyOptions(family: FamilyOptions): void {
   const fault = clockFault(family.clock);
   if (fault !== null) {
     throw new Error(
-      `Invalid family option: ${fault}. Repair: pass a function returning a valid Date as family.clock or omit it.`,
+      refusalLine({
+        problem: `Invalid family option: ${fault}.`,
+        repair:
+          "pass a function returning a valid Date as family.clock or omit it.",
+      }),
     );
   }
 }

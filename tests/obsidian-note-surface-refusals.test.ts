@@ -454,4 +454,35 @@ describe("P1: broken wiki note between prepare and publish returns unconfirmed w
     expect(readFileSync(noteFullPath)).toEqual(expectedInitialNoteBytes);
     expect(readFileSync(leftoverTempPath, "utf8")).toBe("leftover-bytes");
   });
+
+  test("reading a target note with invalid UTF-8 bytes returns an unavailable refusal", async () => {
+    const initialNote = noteWithRawBody("## Fixture blocks");
+    const wiki = ingestionWiki({
+      notes: { [noteRelativePath]: initialNote },
+    });
+    const noteFullPath = join(wiki, noteRelativePath);
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+
+    let readDuringList: Awaited<ReturnType<typeof surface.read>> | null = null;
+    for await (const entry of surface.list()) {
+      if (entry.kind === "record" && entry.recordId === "person_ada_example") {
+        writeFileSync(noteFullPath, Buffer.from([0xff, 0xfe, 0x80]));
+        readDuringList = await surface.read(
+          "person_ada_example",
+          "Fixture blocks",
+        );
+      }
+    }
+
+    expect(readDuringList).toEqual({
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair: `Save "${noteRelativePath}" as valid UTF-8 text and rerun.`,
+      },
+    });
+  });
 });

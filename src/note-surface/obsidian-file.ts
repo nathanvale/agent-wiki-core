@@ -14,6 +14,7 @@ import type {
   StagedWriteDecision,
   WikiWriteSeam,
 } from "../shared/wiki-write.ts";
+import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
 
 export function savedFileLanded(wikiRoot: string, savedName: string): boolean {
   if (!isSavedName(savedName)) return false;
@@ -25,8 +26,11 @@ export function removeSavedFile(wikiRoot: string, savedName: string): void {
   if (!isSavedName(savedName)) return;
   try {
     removeRootedPath(wikiRoot, savedName);
-  } catch {
-    return;
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || errorCode(error) !== undefined) {
+      return;
+    }
+    throw error;
   }
 }
 
@@ -45,7 +49,10 @@ function fileSystemUnconfirmed(
     error instanceof Error ? error.message : "File system operation failed.";
   return {
     kind: "unconfirmed",
-    repair: `${action} failed (${detail}). Repair: check folder permissions and retry publish.`,
+    repair: refusalLine({
+      problem: `${action} failed (${detail}).`,
+      repair: "check folder permissions and retry publish.",
+    }),
   };
 }
 
@@ -106,13 +113,20 @@ function isStoreLockError(error: unknown, detail: string): boolean {
 
 function checkpointFailureRepair(error: unknown): string {
   const detail = error instanceof Error ? error.message : "Checkpoint failed.";
-  if (detail.includes("Repair:")) {
+  if (hasRepair(detail)) {
     return detail;
   }
   if (isStoreLockError(error, detail)) {
-    return `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`;
+    return refusalLine({
+      problem: `Saving publish checkpoint failed (${detail}).`,
+      repair:
+        "ensure the item store is writable and not locked, then retry publish.",
+    });
   }
-  return `Saving publish checkpoint failed (${detail}). Repair: fix the checkpoint failure above and retry publish.`;
+  return refusalLine({
+    problem: `Saving publish checkpoint failed (${detail}).`,
+    repair: "fix the checkpoint failure above and retry publish.",
+  });
 }
 
 async function confirmBeforeRename(

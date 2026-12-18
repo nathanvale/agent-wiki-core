@@ -3,6 +3,7 @@ import {
   resolveInstalledPackageFolder,
   resolvePackageFolderEntry,
 } from "../shared/installed-package.ts";
+import { repairLine } from "../shared/refusal-line.ts";
 import { resolveRootPair } from "../shared/rooted-paths.ts";
 import {
   readInstalledPackageTextOptional,
@@ -66,8 +67,11 @@ function readInstalledPackageFile(
 function parseJsonc(text: string): unknown {
   try {
     return Bun.JSONC.parse(text);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof RangeError) {
+      return undefined;
+    }
+    throw error;
   }
 }
 
@@ -230,7 +234,9 @@ function nestedKernelUnreadableFinding(
     kind: "nested-kernel",
     path,
     detail: `could not inspect ${path} inside the wiki root because an ancestor folder is linked or unreadable.`,
-    repair: `Repair: inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
+    repair: repairLine(
+      `inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
+    ),
   };
 }
 

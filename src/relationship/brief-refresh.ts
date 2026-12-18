@@ -35,6 +35,7 @@ import {
   runBriefRefreshTransaction,
 } from "./brief-refresh/transaction.ts";
 import { resolve } from "node:path";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -193,8 +194,12 @@ export function briefRefreshFor<const Cli extends string>(
       const mode = modeOf(parsed);
       if (mode === null) {
         return context.result(preconditionUnmet(identity), {
-          message:
-            "Brief refresh needs either a non-blank --record <ID> or --all. Repair: pass --record <record_id> to rebuild one record, or --all to rebuild every record.",
+          message: refusalLine({
+            problem:
+              "Brief refresh needs either a non-blank --record <ID> or --all.",
+            repair:
+              "pass --record <record_id> to rebuild one record, or --all to rebuild every record.",
+          }),
           data: null,
           effects: noEffects,
         });
@@ -250,7 +255,10 @@ export function briefRefreshFor<const Cli extends string>(
         return context.result(
           { commandIdentity: identity, causeCode },
           {
-            message: `Brief refresh refused (${txOutcome.kind}). Repair: run state report and retry.`,
+            message: refusalLine({
+              problem: `Brief refresh refused (${txOutcome.kind}).`,
+              repair: "run state report and retry.",
+            }),
             data:
               causeCode === "DOMAIN_WIKI_WRITE_UNAVAILABLE"
                 ? { retryAfterMs: null }
@@ -278,8 +286,11 @@ export function briefRefreshFor<const Cli extends string>(
             causeCode: "DOMAIN_WIKI_WRITE_UNCONFIRMED",
           },
           {
-            message:
-              "Brief refresh started and did not confirm. Repair: run state report, then run the same brief refresh command again.",
+            message: refusalLine({
+              problem: "Brief refresh started and did not confirm.",
+              repair:
+                "run state report, then run the same brief refresh command again.",
+            }),
             data: null,
             transaction: txOutcome.proof,
           },

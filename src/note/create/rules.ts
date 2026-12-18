@@ -11,6 +11,7 @@ import {
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type NoteCreateRequest = {
   readonly family: string;
@@ -44,8 +45,11 @@ export function planNoteCreate(
   if (singleLineText(request.title) === null) {
     return {
       ok: false,
-      message:
-        "Title must be non-empty single-line text. Repair: pass a single-line --title without line breaks and run note create again.",
+      message: refusalLine({
+        problem: "Title must be non-empty single-line text.",
+        repair:
+          "pass a single-line --title without line breaks and run note create again.",
+      }),
     };
   }
   const path = expectedNotePath(
@@ -59,7 +63,11 @@ export function planNoteCreate(
   if (path === null) {
     return {
       ok: false,
-      message: `Title ${JSON.stringify(request.title)} forms an empty file name. Repair: pass a --title containing at least one letter or digit and run note create again.`,
+      message: refusalLine({
+        problem: `Title ${JSON.stringify(request.title)} forms an empty file name.`,
+        repair:
+          "pass a --title containing at least one letter or digit and run note create again.",
+      }),
     };
   }
   const pathBytes = checkNoteNameBytes(path);

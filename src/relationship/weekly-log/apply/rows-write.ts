@@ -36,6 +36,7 @@ import {
 import { sealDraftLogRows } from "../seal/rules.ts";
 import { resolveWeeklyLogFiles } from "./prepare.ts";
 import { buildWeeklyLogFileBytes } from "./rules.ts";
+import { hasRepair, refusalLine } from "../../../shared/refusal-line.ts";
 
 export type OwnerNoteLogRow = {
   readonly record: RecordId;
@@ -126,8 +127,11 @@ const writeRepairStep =
   "check that the wiki's weekly-log folder can be written, then run brief refresh again.";
 
 function withWriteRepair(message: string): string {
-  if (message.includes("Repair:")) return message;
-  return `${message.replace(/\.$/, "")}. Repair: ${writeRepairStep}`;
+  if (hasRepair(message)) return message;
+  return refusalLine({
+    problem: `${message.replace(/\.$/, "")}.`,
+    repair: `${writeRepairStep}`,
+  });
 }
 
 const repairStep =
@@ -215,7 +219,10 @@ function draftOwnerNoteRows(input: {
     const cause = failed.finding === null ? "" : `: ${failed.finding}`;
     return {
       kind: "refused",
-      message: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row${cause.replace(/\.$/, "")}. Repair: ${repairStep}`,
+      message: refusalLine({
+        problem: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row${cause.replace(/\.$/, "")}.`,
+        repair: `${repairStep}`,
+      }),
     };
   }
   const ready = drafted.flatMap((entry) =>
@@ -225,7 +232,10 @@ function draftOwnerNoteRows(input: {
   if (first === undefined) {
     return {
       kind: "refused",
-      message: `No owner-note row. Repair: ${repairStep}`,
+      message: refusalLine({
+        problem: "No owner-note row.",
+        repair: `${repairStep}`,
+      }),
     };
   }
   return {
@@ -274,7 +284,10 @@ export function writeWeeklyLogRows(input: {
   if (read.kind === "unreadable" || read.kind === "invalid") {
     return {
       kind: "refused",
-      message: `The weekly log cannot be read or its seals do not verify. Repair: ${repairStep}`,
+      message: refusalLine({
+        problem: "The weekly log cannot be read or its seals do not verify.",
+        repair: `${repairStep}`,
+      }),
     };
   }
   const existingRows = read.kind === "valid" ? read.rows : [];
@@ -291,7 +304,11 @@ export function writeWeeklyLogRows(input: {
   if (targetFile === null) {
     return {
       kind: "refused",
-      message: `The clock's ISO week-year ${iso.fileKey} is earlier than the latest weekly log file. Repair: check the wiki clock, then run brief refresh --wiki <root> --rescue again.`,
+      message: refusalLine({
+        problem: `The clock's ISO week-year ${iso.fileKey} is earlier than the latest weekly log file.`,
+        repair:
+          "check the wiki clock, then run brief refresh --wiki <root> --rescue again.",
+      }),
     };
   }
   const drafted = draftOwnerNoteRows({
@@ -306,7 +323,10 @@ export function writeWeeklyLogRows(input: {
   if (!sealed.ok) {
     return {
       kind: "refused",
-      message: `The owner-note row cannot be sealed. Repair: ${repairStep}`,
+      message: refusalLine({
+        problem: "The owner-note row cannot be sealed.",
+        repair: `${repairStep}`,
+      }),
     };
   }
   const targets = resolveWeeklyLogFiles({
@@ -318,7 +338,10 @@ export function writeWeeklyLogRows(input: {
   if (!targets.ok) {
     return {
       kind: "refused",
-      message: `${targets.message} Repair: ${repairStep}`,
+      message: refusalLine({
+        problem: `${targets.message}`,
+        repair: `${repairStep}`,
+      }),
     };
   }
   const { existingBytes } = targets;
@@ -329,7 +352,11 @@ export function writeWeeklyLogRows(input: {
   if (nextBytes.byteLength > weeklyLogFileLimitBytes) {
     return {
       kind: "refused",
-      message: `${targetFile} would exceed the weekly log size limit. Repair: start a new year file or trim the log by hand, then run brief refresh --wiki <root> --rescue again.`,
+      message: refusalLine({
+        problem: `${targetFile} would exceed the weekly log size limit.`,
+        repair:
+          "start a new year file or trim the log by hand, then run brief refresh --wiki <root> --rescue again.",
+      }),
     };
   }
   const written = writeWeeklyLogFile({

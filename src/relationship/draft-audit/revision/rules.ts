@@ -14,6 +14,7 @@ import type {
 } from "../parse/rules.ts";
 import type { DraftAuditSection } from "../section/rules.ts";
 import { newChapterThroughLineFindings } from "../through-line/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type RevisionAuditFindingKind =
   | "new-chapter-count"
@@ -108,7 +109,10 @@ function revisionKeyFindings(
       revisionFinding(
         "new-chapter-key",
         chapter.headingLine,
-        `Revised chapter key "${title.key ?? chapter.heading}" does not match reopened chapter key "${mode.chapterKey}". Repair: keep chapter key "${mode.chapterKey}" in the heading.`,
+        refusalLine({
+          problem: `Revised chapter key "${title.key ?? chapter.heading}" does not match reopened chapter key "${mode.chapterKey}".`,
+          repair: `keep chapter key "${mode.chapterKey}" in the heading.`,
+        }),
       ),
     ];
   }
@@ -120,7 +124,10 @@ function revisionKeyFindings(
         revisionFinding(
           "new-chapter-key",
           chapter.headingLine,
-          `Revised chapter title "${title.windowLabel}" is ${titleLength}, but the chapter plan is ${plan.chapterLength}. Repair: match the heading to the ${plan.chapterLength} window "${mode.chapterKey}".`,
+          refusalLine({
+            problem: `Revised chapter title "${title.windowLabel}" is ${titleLength}, but the chapter plan is ${plan.chapterLength}.`,
+            repair: `match the heading to the ${plan.chapterLength} window "${mode.chapterKey}".`,
+          }),
         ),
       ];
     }
@@ -147,7 +154,10 @@ function revisionSummaryFindings(
       revisionFinding(
         "summary-differs",
         line,
-        `Revised chapter summary line ("${chapter.summaryLineRaw}") does not match the chapter plan's summaryStem ("${summaryStem}"). Repair: copy summaryStem from chapter plan --revise and append " · approved by <attribution>${mode.summaryRevisionTail}".`,
+        refusalLine({
+          problem: `Revised chapter summary line ("${chapter.summaryLineRaw}") does not match the chapter plan's summaryStem ("${summaryStem}").`,
+          repair: `copy summaryStem from chapter plan --revise and append " · approved by <attribution>${mode.summaryRevisionTail}".`,
+        }),
       ),
     );
   }
@@ -156,7 +166,10 @@ function revisionSummaryFindings(
       revisionFinding(
         "summary-differs",
         line,
-        `Revised chapter summary line is missing its revision tail "${mode.summaryRevisionTail}". Repair: append "${mode.summaryRevisionTail}" after "approved by <attribution>".`,
+        refusalLine({
+          problem: `Revised chapter summary line is missing its revision tail "${mode.summaryRevisionTail}".`,
+          repair: `append "${mode.summaryRevisionTail}" after "approved by <attribution>".`,
+        }),
       ),
     );
   }
@@ -173,7 +186,10 @@ function revisionReasonFindings(
         revisionFinding(
           "revision-reason",
           chapter.summaryLineNumber ?? chapter.headingLine,
-          `Revised chapter "${chapter.heading}" is missing its "Revised because: " line. Repair: add "Revised because: ${mode.revisionReason}" directly under the summary line.`,
+          refusalLine({
+            problem: `Revised chapter "${chapter.heading}" is missing its "Revised because: " line.`,
+            repair: `add "Revised because: ${mode.revisionReason}" directly under the summary line.`,
+          }),
         ),
       ];
     case "present":
@@ -183,7 +199,11 @@ function revisionReasonFindings(
             revisionFinding(
               "revision-reason",
               chapter.revisionReason.line,
-              `Revised chapter reason line does not match the open reopen request verbatim. Repair: set the line directly under the summary line to "Revised because: ${mode.revisionReason}".`,
+              refusalLine({
+                problem:
+                  "Revised chapter reason line does not match the open reopen request verbatim.",
+                repair: `set the line directly under the summary line to "Revised because: ${mode.revisionReason}".`,
+              }),
             ),
           ];
     default: {
@@ -209,7 +229,10 @@ function revisionTailProvenanceFindings(input: {
       revisionFinding(
         "approval-date",
         provenanceLine,
-        `Provenance approved date "${parsed.approvedDate}" must keep the chapter's first closing date "${mode.originalApprovedDate}". Repair: set the provenance approved date to "${mode.originalApprovedDate}".`,
+        refusalLine({
+          problem: `Provenance approved date "${parsed.approvedDate}" must keep the chapter's first closing date "${mode.originalApprovedDate}".`,
+          repair: `set the provenance approved date to "${mode.originalApprovedDate}".`,
+        }),
       ),
     );
   }
@@ -219,7 +242,10 @@ function revisionTailProvenanceFindings(input: {
         revisionFinding(
           "provenance-differs",
           provenanceLine,
-          `Revised chapter provenance line is missing "${mode.provenanceRevisionTail}". Repair: append "${mode.provenanceRevisionTail}" straight after the approved field.`,
+          refusalLine({
+            problem: `Revised chapter provenance line is missing "${mode.provenanceRevisionTail}".`,
+            repair: `append "${mode.provenanceRevisionTail}" straight after the approved field.`,
+          }),
         ),
       );
       break;
@@ -229,7 +255,10 @@ function revisionTailProvenanceFindings(input: {
           revisionFinding(
             "provenance-differs",
             provenanceLine,
-            `Provenance field "replaces" does not match the version in force ("${mode.targetSeal}"). Repair: copy provenanceRevisionTail from chapter plan --revise.`,
+            refusalLine({
+              problem: `Provenance field "replaces" does not match the version in force ("${mode.targetSeal}").`,
+              repair: "copy provenanceRevisionTail from chapter plan --revise.",
+            }),
           ),
         );
       }
@@ -238,7 +267,10 @@ function revisionTailProvenanceFindings(input: {
           revisionFinding(
             "approval-date",
             provenanceLine,
-            `Provenance revised date "${parsed.revision.revisedDate}" does not match today's closing day "${today}". Repair: set the provenance revised date to "${today}".`,
+            refusalLine({
+              problem: `Provenance revised date "${parsed.revision.revisedDate}" does not match today's closing day "${today}".`,
+              repair: `set the provenance revised date to "${today}".`,
+            }),
           ),
         );
       }
@@ -262,7 +294,10 @@ function revisionProvenanceFindings(
       revisionFinding(
         "provenance-missing",
         chapter.headingLine,
-        `Revised chapter "${chapter.heading}" is missing its provenance: line. Repair: end the revised chapter with "provenance: <provenanceStem>; claim evidence ...; approved ${mode.originalApprovedDate} by <attribution>; ${mode.provenanceRevisionTail}".`,
+        refusalLine({
+          problem: `Revised chapter "${chapter.heading}" is missing its provenance: line.`,
+          repair: `end the revised chapter with "provenance: <provenanceStem>; claim evidence ...; approved ${mode.originalApprovedDate} by <attribution>; ${mode.provenanceRevisionTail}".`,
+        }),
       ),
     ];
   }
@@ -303,7 +338,11 @@ function revisionHealthFindings(
       revisionFinding(
         "inferred-health",
         claim.line,
-        `Revised chapter "${chapter.heading}" has an Inferred claim holding a health word. Repair: remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.`,
+        refusalLine({
+          problem: `Revised chapter "${chapter.heading}" has an Inferred claim holding a health word.`,
+          repair:
+            "remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.",
+        }),
       ),
     );
   }
@@ -331,7 +370,10 @@ function revisionChapterFindings(input: {
       revisionFinding(
         "new-chapter-count",
         first?.headingLine ?? input.sectionHeadingLine,
-        `A chapter revision draft adds ${String(input.spliced.newChapters.length)} new chapter(s); a revision draft may add no new chapter. Repair: remove the new chapter and keep only the revised chapter "${input.mode.chapterKey}".`,
+        refusalLine({
+          problem: `A chapter revision draft adds ${String(input.spliced.newChapters.length)} new chapter(s); a revision draft may add no new chapter.`,
+          repair: `remove the new chapter and keep only the revised chapter "${input.mode.chapterKey}".`,
+        }),
       ),
     );
   }
@@ -346,7 +388,11 @@ function revisionChapterFindings(input: {
       revisionFinding(
         "revision-unchanged",
         revisedChapter.headingLine,
-        `Revised chapter "${revisedChapter.heading}" is unchanged from the kept version in force. Repair: revise the chapter's claims, summary line, and "Revised because:" line before auditing.`,
+        refusalLine({
+          problem: `Revised chapter "${revisedChapter.heading}" is unchanged from the kept version in force.`,
+          repair:
+            'revise the chapter\'s claims, summary line, and "Revised because:" line before auditing.',
+        }),
       ),
     ];
   }

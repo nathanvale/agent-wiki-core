@@ -24,6 +24,7 @@ import type {
   RescueCapture,
 } from "./prepare.ts";
 import { ownerNoteWhatOf } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export const generatedBlocksWriteEffect = "generated-blocks.write";
 
@@ -78,8 +79,11 @@ function ownerNoteRowOf(
   };
 }
 
-const unselectedStoreMessage =
-  "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --wiki <root> --rescue again.";
+const unselectedStoreMessage = refusalLine({
+  problem: "The item store cannot be selected for this wiki.",
+  repair:
+    "run state report, then run brief refresh --wiki <root> --rescue again.",
+});
 
 function captureItemOf(
   plan: WritePlan,
@@ -131,7 +135,10 @@ function storeAndLogWrites(
     if (written.kind === "refused") {
       return {
         ok: false,
-        message: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}). Repair: run state report, fix the item store, then run brief refresh --wiki <root> --record ${plan.recordId} --rescue again.`,
+        message: refusalLine({
+          problem: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}).`,
+          repair: `run state report, fix the item store, then run brief refresh --wiki <root> --record ${plan.recordId} --rescue again.`,
+        }),
         afterWrite: receiptIds.length > 0,
       };
     }
@@ -247,11 +254,20 @@ function rescueRefusalMessage(
     case "store":
       return refusal.message;
     case "retracted":
-      return `The hand edit to ${rescue.heading} was kept once and its reflection was then retracted, so the same lines cannot be kept again. Repair: reword the hand-edited lines and run ${rerun}, or delete the block and run brief refresh --wiki <root> --record ${plan.recordId} to rebuild it.`;
+      return refusalLine({
+        problem: `The hand edit to ${rescue.heading} was kept once and its reflection was then retracted, so the same lines cannot be kept again.`,
+        repair: `reword the hand-edited lines and run ${rerun}, or delete the block and run brief refresh --wiki <root> --record ${plan.recordId} to rebuild it.`,
+      });
     case "epoch-stale":
-      return `The item store epoch changed to ${String(refusal.storeEpoch)} before the rescue was stored. Repair: run ${rerun} again.`;
+      return refusalLine({
+        problem: `The item store epoch changed to ${String(refusal.storeEpoch)} before the rescue was stored.`,
+        repair: `run ${rerun} again.`,
+      });
     case "batch-refused":
-      return `The item store refused the rescued edit to ${rescue.heading} (${String(refusal.findings.length)} findings). Repair: run state report, fix the item store, then run ${rerun} again.`;
+      return refusalLine({
+        problem: `The item store refused the rescued edit to ${rescue.heading} (${String(refusal.findings.length)} findings).`,
+        repair: `run state report, fix the item store, then run ${rerun} again.`,
+      });
     default: {
       const unhandled: never = refusal;
       return unhandled;

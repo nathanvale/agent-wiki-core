@@ -1,5 +1,7 @@
-import { readBlockMarkers } from "../../../block-marker/rules.ts";
-import type { BlockMarkerRead } from "../../../block-marker/rules.ts";
+import {
+  readBlockMarkers,
+  type BlockMarkerRead,
+} from "../../../block-marker/rules.ts";
 import {
   bodyStartLineAfterHeader,
   markdownSectionSpans,
@@ -15,6 +17,15 @@ import {
   textFromLines,
   type BodyLineStates,
 } from "./line/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
+
+function sectionRefusal(
+  reason: SectionEditRefusalReason,
+  problem: string,
+  repair: string,
+): SectionRefusal {
+  return { ok: false, reason, message: refusalLine({ problem, repair }) };
+}
 
 export type SectionEditRefusalReason =
   | "section-missing"
@@ -61,10 +72,6 @@ type SectionEditOutcome =
 type SectionRefusal = Extract<SectionEditOutcome, { readonly ok: false }>;
 type MarkdownSectionSpan = ReturnType<typeof markdownSectionSpans>[number];
 
-function markerLineSetOf(read: BlockMarkerRead): ReadonlySet<number> {
-  return new Set(read.markers.map((marker) => marker.line));
-}
-
 function unpairedMarkerRefusal(
   marker: BlockMarkerRead["unpaired"][number],
 ): SectionRefusal {
@@ -72,11 +79,11 @@ function unpairedMarkerRefusal(
     case "start":
     case "end": {
       const markerKind = marker.kind === "start" ? "BEGIN" : "END";
-      return {
-        ok: false,
-        reason: "section-marked-block",
-        message: `The note body contains an unpaired ${markerKind} block marker for "${marker.key}". Repair: restore or remove the unmatched BEGIN/END block marker in the note and run the command again.`,
-      };
+      return sectionRefusal(
+        "section-marked-block",
+        `The note body contains an unpaired ${markerKind} block marker for "${marker.key}".`,
+        "restore or remove the unmatched BEGIN/END block marker in the note and run the command again.",
+      );
     }
     default: {
       const unhandled: never = marker;
@@ -119,12 +126,11 @@ function appendMissingSectionAtEnd(input: {
   readonly hasOpenHtmlComment: boolean;
 }): SectionEditOutcome {
   if (input.hasOpenHtmlComment) {
-    return {
-      ok: false,
-      reason: "section-open-fence",
-      message:
-        "The note body ends inside an unclosed HTML comment, so a new section cannot be appended at the end of the note. Repair: close the unclosed HTML comment (-->) in the note and run the command again.",
-    };
+    return sectionRefusal(
+      "section-open-fence",
+      "The note body ends inside an unclosed HTML comment, so a new section cannot be appended at the end of the note.",
+      "close the unclosed HTML comment (-->) in the note and run the command again.",
+    );
   }
   return {
     ok: true,
@@ -163,11 +169,11 @@ function createMissingSection(input: {
   );
   const targetPos = normalizedAllowed.indexOf(targetKey);
   if (targetPos === -1) {
-    return {
-      ok: false,
-      reason: "section-undeclared",
-      message: `Heading "## ${input.section}" is not declared for this note's family. Repair: choose a declared heading from family-table.json or declare "${input.section}" before creating it.`,
-    };
+    return sectionRefusal(
+      "section-undeclared",
+      `Heading "## ${input.section}" is not declared for this note's family.`,
+      `choose a declared heading from family-table.json or declare "${input.section}" before creating it.`,
+    );
   }
   const canonicalHeading = input.allowedHeadings[targetPos] ?? input.section;
   const nextSpan = input.spans.find(
@@ -251,34 +257,34 @@ function applyMatchLineEdit(input: {
   });
   if (visibleMatches.length === 0) {
     if (markedBlockHit) {
-      return {
-        ok: false,
-        reason: "section-marked-block",
-        message: `Target line in section "${input.edit.section}" is inside a marked block and cannot be edited by note edit. Repair: edit only unsealed owner lines outside block markers.`,
-      };
+      return sectionRefusal(
+        "section-marked-block",
+        `Target line in section "${input.edit.section}" is inside a marked block and cannot be edited by note edit.`,
+        "edit only unsealed owner lines outside block markers.",
+      );
     }
-    return {
-      ok: false,
-      reason: "line-not-found",
-      message: `Target line was not found in unsealed lines of section "${input.edit.section}". Repair: provide the exact line text as it appears in the section and run the command again.`,
-    };
+    return sectionRefusal(
+      "line-not-found",
+      `Target line was not found in unsealed lines of section "${input.edit.section}".`,
+      "provide the exact line text as it appears in the section and run the command again.",
+    );
   }
   if (visibleMatches.length > 1) {
-    return {
-      ok: false,
-      reason: "line-ambiguous",
-      message: `Target line appears ${String(visibleMatches.length)} times in section "${input.edit.section}". Repair: make the target line unique before replacing or removing it.`,
-    };
+    return sectionRefusal(
+      "line-ambiguous",
+      `Target line appears ${String(visibleMatches.length)} times in section "${input.edit.section}".`,
+      "make the target line unique before replacing or removing it.",
+    );
   }
   const matchIndex = visibleMatches[0];
   const output = [...input.read.lines];
   const matched = matchIndex === undefined ? undefined : output[matchIndex];
   if (matchIndex === undefined || matched === undefined) {
-    return {
-      ok: false,
-      reason: "line-not-found",
-      message: `Target line was not found in section "${input.edit.section}". Repair: provide the exact line text and run the command again.`,
-    };
+    return sectionRefusal(
+      "line-not-found",
+      `Target line was not found in section "${input.edit.section}".`,
+      "provide the exact line text and run the command again.",
+    );
   }
   if (input.edit.kind === "replace") {
     output[matchIndex] = { text: input.edit.nextLine, eol: matched.eol };
@@ -303,23 +309,22 @@ function bodyPreflightRefusal(input: {
   readonly targetKey: string;
 }): SectionRefusal | null {
   if (input.lineStates.hasOpenFence) {
-    return {
-      ok: false,
-      reason: "section-open-fence",
-      message:
-        "The note body contains an unclosed fenced code block. Repair: close the fenced code block in the note and run the command again.",
-    };
+    return sectionRefusal(
+      "section-open-fence",
+      "The note body contains an unclosed fenced code block.",
+      "close the fenced code block in the note and run the command again.",
+    );
   }
   const firstUnpaired = input.read.unpaired[0];
   if (firstUnpaired !== undefined) {
     return unpairedMarkerRefusal(firstUnpaired);
   }
   if (input.commandOwnedKeys.has(input.targetKey)) {
-    return {
-      ok: false,
-      reason: "section-command-owned",
-      message: `Section "${input.section}" is command-owned and cannot be edited by note edit. Repair: use the command that owns "${input.section}" instead.`,
-    };
+    return sectionRefusal(
+      "section-command-owned",
+      `Section "${input.section}" is command-owned and cannot be edited by note edit.`,
+      `use the command that owns "${input.section}" instead.`,
+    );
   }
   return null;
 }
@@ -334,11 +339,11 @@ function handleMissingTargetSection(input: {
   readonly hasOpenHtmlComment: boolean;
 }): SectionEditOutcome {
   if (input.hasMarkedTargetHeading) {
-    return {
-      ok: false,
-      reason: "section-marked-block",
-      message: `Section "## ${input.edit.section}" sits inside a marked block and cannot be edited by note edit. Repair: edit only unsealed sections outside block markers.`,
-    };
+    return sectionRefusal(
+      "section-marked-block",
+      `Section "## ${input.edit.section}" sits inside a marked block and cannot be edited by note edit.`,
+      "edit only unsealed sections outside block markers.",
+    );
   }
   if (input.edit.kind === "append" && input.edit.createIfMissing) {
     return createMissingSection({
@@ -355,11 +360,11 @@ function handleMissingTargetSection(input: {
     input.edit.kind === "append"
       ? `add "## ${input.edit.section}" to the note or set createIfMissing: true`
       : `add "## ${input.edit.section}" to the note`;
-  return {
-    ok: false,
-    reason: "section-missing",
-    message: `Section "## ${input.edit.section}" does not exist in the note. Repair: ${hint} and run the command again.`,
-  };
+  return sectionRefusal(
+    "section-missing",
+    `Section "## ${input.edit.section}" does not exist in the note.`,
+    `${hint} and run the command again.`,
+  );
 }
 
 function applyAppendEdit(input: {
@@ -387,11 +392,11 @@ function applyAppendEdit(input: {
     ownerZoneEnd,
   });
   if (input.lineStates.commentOpenAfterLine[lastLine] === true) {
-    return {
-      ok: false,
-      reason: "section-open-fence",
-      message: `Section "## ${input.section}" ends inside an unclosed HTML comment, so a line cannot be appended there. Repair: close the unclosed HTML comment (-->) in the note and run the command again.`,
-    };
+    return sectionRefusal(
+      "section-open-fence",
+      `Section "## ${input.section}" ends inside an unclosed HTML comment, so a line cannot be appended there.`,
+      "close the unclosed HTML comment (-->) in the note and run the command again.",
+    );
   }
   return {
     ok: true,
@@ -429,7 +434,7 @@ export function applySingleSectionEdit(input: {
     targetKey,
   });
   if (preflight !== null) return preflight;
-  const markerLines = markerLineSetOf(read);
+  const markerLines = new Set(read.markers.map((marker) => marker.line));
   const rawTexts = read.lines.map((line) => line.text);
   const visibleHeadingIgnoreLines = read.lines.map(
     (_line, index) =>
@@ -450,17 +455,16 @@ export function applySingleSectionEdit(input: {
         markerLines.has(span.headingLine)),
   );
   const matching = spans.filter((span) => span.key === targetKey);
-  if (matching.length > 1) {
-    return {
-      ok: false,
-      reason: "section-duplicate",
-      message: `Heading "## ${input.edit.section}" appears ${String(matching.length)} times in the note. Repair: keep one "## ${input.edit.section}" section and run the command again.`,
-    };
-  }
+  if (matching.length > 1)
+    return sectionRefusal(
+      "section-duplicate",
+      `Heading "## ${input.edit.section}" appears ${String(matching.length)} times in the note.`,
+      `keep one "## ${input.edit.section}" section and run the command again.`,
+    );
   const hadTrailingNewline =
     read.lines.length === 0 ? true : (read.lines.at(-1)?.eol ?? "") !== "";
   const targetSpan = matching[0];
-  if (targetSpan === undefined) {
+  if (targetSpan === undefined)
     return handleMissingTargetSection({
       read,
       spans,
@@ -470,8 +474,7 @@ export function applySingleSectionEdit(input: {
       hadTrailingNewline,
       hasOpenHtmlComment: lineStates.hasOpenHtmlComment,
     });
-  }
-  if (input.edit.kind === "append") {
+  if (input.edit.kind === "append")
     return applyAppendEdit({
       read,
       lineStates,
@@ -483,7 +486,6 @@ export function applySingleSectionEdit(input: {
       section: input.edit.section,
       line: input.edit.line,
     });
-  }
   return applyMatchLineEdit({
     read,
     lineStates,

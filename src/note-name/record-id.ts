@@ -11,6 +11,7 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { isRecordId, sharedNoteNamePath } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type RecordIdCheckOutcome =
   | { readonly kind: "free" }
@@ -34,8 +35,10 @@ export async function checkRecordId(input: {
       kind: "refused",
       fault: {
         kind: "unavailable",
-        repair:
-          "Record ID check was aborted. Repair: retry checking the record ID without an aborted signal.",
+        repair: refusalLine({
+          problem: "Record ID check was aborted.",
+          repair: "retry checking the record ID without an aborted signal.",
+        }),
       },
     };
   }
@@ -44,7 +47,10 @@ export async function checkRecordId(input: {
       kind: "refused",
       fault: {
         kind: "invalid-record-id",
-        repair: `Record ID ${JSON.stringify(input.recordId)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: form the ID with recordIdFromTitle.`,
+        repair: refusalLine({
+          problem: `Record ID ${JSON.stringify(input.recordId)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores.`,
+          repair: "form the ID with recordIdFromTitle.",
+        }),
       },
     };
   }

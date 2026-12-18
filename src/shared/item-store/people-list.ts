@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusalLine } from "../refusal-line.ts";
 import { contactValues } from "../../contact-values/rules.ts";
 import { partyKeyShape } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
@@ -61,13 +62,16 @@ type PeopleListOutcome =
     };
 
 const peopleListRepair =
-  "Repair: fix every finding in people-list.json by position and kind and run the command again.";
+  "fix every finding in people-list.json by position and kind and run the command again.";
 
 function findingMessage(findings: readonly PeopleListFinding[]): string {
   const parts = findings.map(
     (finding) => `${finding.position} (${finding.kind})`,
   );
-  return `${peopleListFile} cannot be used (${parts.join("; ")}). ${peopleListRepair}`;
+  return refusalLine({
+    problem: `${peopleListFile} cannot be used (${parts.join("; ")}).`,
+    repair: peopleListRepair,
+  });
 }
 
 function refused(findings: readonly PeopleListFinding[]): PeopleListOutcome {

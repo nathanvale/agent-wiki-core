@@ -2,7 +2,7 @@
 
 An operator or agent inspects raw on-disk artifacts from a failed, wedged,
 or post-cleanup verification run, a state add-on journal, a diagnostics
-custody folder, or an approval store without importing `agent-cli-kernel`
+folder, or an approval store without importing `agent-cli-kernel`
 and without writing, locking, or mutating any file.
 
 ## Sub-features
@@ -15,15 +15,15 @@ and without writing, locking, or mutating any file.
   permissions on the root and all subfolders, validates record shapes,
   reports torn tails and their byte offsets, mid-line records hidden in torn
   tails, `delegate-admitted` boot identities, `leaseFilePresent` (file
-  existence only; forensics never acquires or probes locks), `nextAction`
+  existence only; forensics never acquires or probes file locking), `nextAction`
   for unresolved cases, and closure `journalRevision` matches.
 - `forensics-diagnostics` checks directory permissions and trusted
-  ancestors, `.allocation-lock` owner PID/host, `.pending`/`.retiring`
+  ancestors, `.allocation-lock` owner PID and machine, `.pending`/`.retiring`
   residue, `.closed-*` marker matches or orphans, unclosed file counts, and
   bounded JSONL line summaries. Status precedence is `"issues"` (any
   problem), then `"unknown"` (no problems, but at least one unclosed file
   whose run may still be alive or may have crashed before closing, since
-  the allocation lock is released on open), then `"clean"`.
+  the `.allocation-lock` file is released on open), then `"clean"`.
 - `forensics-approval` decodes `*.consumed` markers and grant, closure, or
   stop JSON records against kernel admission and shape rules (strict UTF-8,
   single link, 16 KiB limit, exact keys), flagging expired or malformed
@@ -57,7 +57,7 @@ A readable target exits 0 even when `"status"` is `"issues"` or `"unknown"`
 `diagnostics`, `"status": "unknown"` leaves `problems` empty and means at
 least one log file has no closed marker: check whether the run is still
 alive before treating it as a crash. Usage errors (missing kind, unknown
-kind, extra arguments, unknown option) exit 2; a missing, symlinked, or
+kind, unexpected arguments, unknown option) exit 2; a missing, symlinked, or
 unreadable target path exits 3.
 
 ## Gotchas
@@ -65,7 +65,7 @@ unreadable target path exits 3.
 - `forensics` stays strictly kernel-free: it runs before `kernelImport` and
   `helperProbe`, so it still diagnoses artifacts when `ready` or `drive`
   exits 70 (`RAW FAIL`).
-- `forensics` never creates, locks, or edits files. Running it on a
+- `forensics` never creates, edits, or uses file locking on any file. Running it on a
   verification run leaves every SHA-256 hash in `evidence/index.jsonl`
   unchanged so `report` still trusts the run afterward.
 - Directory listings cap at 1,024 entries and diagnostics JSONL scans cap at

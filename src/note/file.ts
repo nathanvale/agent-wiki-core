@@ -52,6 +52,7 @@ import type {
   NoteWritePrepareOutcome,
   NoteWriteRefusalKind,
 } from "./write.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const writeEffect = "note.file";
 const routeName = "note file" as const;
@@ -92,14 +93,21 @@ function readUnfiledNoteText(
   if (rawRecord.trim() === "") {
     return {
       ok: false,
-      message:
-        "Unfiled note path cannot be blank. Repair: pass --record a note path inside the unfiled folder and run note file again.",
+      message: refusalLine({
+        problem: "Unfiled note path cannot be blank.",
+        repair:
+          "pass --record a note path inside the unfiled folder and run note file again.",
+      }),
     };
   }
   if (rawRecord.includes("\\")) {
     return {
       ok: false,
-      message: `Unfiled note path "${rawRecord}" contains a backslash. Repair: pass --record using forward slashes inside the wiki root and run note file again.`,
+      message: refusalLine({
+        problem: `Unfiled note path "${rawRecord}" contains a backslash.`,
+        repair:
+          "pass --record using forward slashes inside the wiki root and run note file again.",
+      }),
     };
   }
   const sourcePath = resolveRootedRelativePath(wikiRoot, rawRecord);
@@ -112,7 +120,10 @@ function readUnfiledNoteText(
     const folder = table.unfiledFolder ?? "the unfiled folder";
     return {
       ok: false,
-      message: `Unfiled note "${sourcePath}" does not exist. Repair: pass --record an existing note inside ${folder} and run note file again.`,
+      message: refusalLine({
+        problem: `Unfiled note "${sourcePath}" does not exist.`,
+        repair: `pass --record an existing note inside ${folder} and run note file again.`,
+      }),
     };
   }
   return { ok: true, sourcePath, text };
@@ -183,7 +194,10 @@ function sameRootedPathRefusal(
   const resolvedSource = resolveRootedRelativePath(wikiRoot, plan.sourcePath);
   const resolvedTarget = resolveRootedRelativePath(wikiRoot, plan.path);
   if (resolvedTarget !== resolvedSource) return null;
-  return `Planned target "${resolvedTarget}" is the same file as unfiled note "${resolvedSource}". Repair: set family "${plan.family}" folder in family-table.json to a folder outside the unfiled folder or change the note title, then run note file again.`;
+  return refusalLine({
+    problem: `Planned target "${resolvedTarget}" is the same file as unfiled note "${resolvedSource}".`,
+    repair: `set family "${plan.family}" folder in family-table.json to a folder outside the unfiled folder or change the note title, then run note file again.`,
+  });
 }
 
 function matchExistingTargetPlan(
@@ -250,7 +264,10 @@ async function prepareNoteFile(
   if (!loaded.ok) {
     return {
       kind: "precondition",
-      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run note file again.`,
+      message: refusalLine({
+        problem: `${loaded.path}: ${loaded.detail}`,
+        repair: `create or correct ${loaded.path} and run note file again.`,
+      }),
     };
   }
   const clockOutcome = options.calendar.read();
@@ -279,7 +296,10 @@ async function prepareNoteFile(
   if (headerOutcome.kind === "invalid") {
     return {
       kind: "precondition",
-      message: `Unfiled note "${unfiled.sourcePath}" has invalid header fields: ${headerOutcome.detail}. Repair: fix the header fields between --- lines in ${unfiled.sourcePath} and run note file again.`,
+      message: refusalLine({
+        problem: `Unfiled note "${unfiled.sourcePath}" has invalid header fields: ${headerOutcome.detail}.`,
+        repair: `fix the header fields between --- lines in ${unfiled.sourcePath} and run note file again.`,
+      }),
     };
   }
   const parsedNote = parseNote(unfiled.sourcePath, unfiled.text);
@@ -337,7 +357,11 @@ function runFileTransaction(
       if (sourceState !== true) {
         holder.preconditionMessage =
           sourceState === false
-            ? `Unfiled note "${plan.sourcePath}" does not exist. Repair: pass --record an existing note inside the unfiled folder and run note file again.`
+            ? refusalLine({
+                problem: `Unfiled note "${plan.sourcePath}" does not exist.`,
+                repair:
+                  "pass --record an existing note inside the unfiled folder and run note file again.",
+              })
             : unknownPathRefusal(plan.sourcePath, routeName);
         return;
       }
@@ -439,7 +463,10 @@ export function noteFileFor<const Cli extends string>(
               causeCode: "DOMAIN_NOTE_FILE_UNCONFIRMED",
             },
             {
-              message: `Note file started for ${plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${plan.path} and ${plan.sourcePath} on disk by hand. If ${plan.sourcePath} is still present, run the same note file command again to finish and supersede it; if ${plan.sourcePath} is already gone and ${plan.path} is filed, that note stays blocked until a qualified close exists.`,
+              message: refusalLine({
+                problem: `Note file started for ${plan.path} and did not confirm.`,
+                repair: `run state report to see the note path and operation id, then check ${plan.path} and ${plan.sourcePath} on disk by hand. If ${plan.sourcePath} is still present, run the same note file command again to finish and supersede it; if ${plan.sourcePath} is already gone and ${plan.path} is filed, that note stays blocked until a qualified close exists.`,
+              }),
               data: null,
               transaction: proof,
             },

@@ -82,7 +82,7 @@ const entryPointRuns: readonly EntryPointRun[] = [
     entryPoint: "scripts/check-commit-labels.ts",
     extraEnv: {},
     exitCode: 1,
-    says: "git rev-list --no-merges",
+    says: "check:commit-labels: git rev-list --reverse",
   },
   {
     entryPoint: "scripts/check-gated-paths.ts",

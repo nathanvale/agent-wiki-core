@@ -1,3 +1,4 @@
+import { refusalLine } from "../refusal-line.ts";
 export type UnattendedMode =
   | { readonly kind: "attended" }
   | {
@@ -51,5 +52,8 @@ export function ownerRequiredRefusal(
   route: string,
   mode: UnattendedRun,
 ): string {
-  return `${route} needs the owner, and ${setByText(mode)} marks this run as unattended. Repair: ${ownerRequiredRepair}`;
+  return refusalLine({
+    problem: `${route} needs the owner, and ${setByText(mode)} marks this run as unattended.`,
+    repair: `${ownerRequiredRepair}`,
+  });
 }

@@ -9,6 +9,7 @@ import {
   type TableRowNumber,
   rowEntryMismatchList,
 } from "../../shared/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type FactTableFindingKind =
   | "fact-table-header"
@@ -124,7 +125,11 @@ export function contactValueFindingsForRow(input: {
     for (const contactKind of contactKindsInText(entry)) {
       findings.push({
         kind: "fact-contact-value",
-        detail: `${input.tableHeading} row ${String(input.rowNumber)} contains a ${contactKind}. Repair: remove contact values from the table and keep them in your contact source.`,
+        detail: refusalLine({
+          problem: `${input.tableHeading} row ${String(input.rowNumber)} contains a ${contactKind}.`,
+          repair:
+            "remove contact values from the table and keep them in your contact source.",
+        }),
         line: input.line,
       });
     }
@@ -145,14 +150,20 @@ export function headerAndUnexpectedFindingsFor(input: {
   if (!input.headerValid || !input.separatorValid) {
     findings.push({
       kind: "fact-table-header",
-      detail: `${input.tableHeading} must start with the exact Markdown header "| ${input.expectedHeader.join(" | ")} |" followed by a separator row. Repair: use the header "${input.expectedHeader.join(" | ")}".`,
+      detail: refusalLine({
+        problem: `${input.tableHeading} must start with the exact Markdown header "| ${input.expectedHeader.join(" | ")} |" followed by a separator row.`,
+        repair: `use the header "${input.expectedHeader.join(" | ")}".`,
+      }),
       line: input.headerLine ?? input.headingLine,
     });
   }
   for (const unexpected of input.unexpectedLines) {
     findings.push({
       kind: "fact-row-shape",
-      detail: `${input.tableHeading} contains a non-table line. Repair: keep only Markdown table rows inside "${input.tableHeading}".`,
+      detail: refusalLine({
+        problem: `${input.tableHeading} contains a non-table line.`,
+        repair: `keep only Markdown table rows inside "${input.tableHeading}".`,
+      }),
       line: unexpected.line,
     });
   }
@@ -180,7 +191,10 @@ export function evidenceEntryFinding(input: {
       if (declaredSources !== undefined && !declaredSources.has(entry.source)) {
         return {
           kind: "evidence-undeclared-source",
-          detail: `${tableHeading} row ${String(rowNumber)} cites undeclared source "${entry.source}" in "${entry.raw}". Repair: declare "${entry.source}" in ingestion.sources or cite a declared source.`,
+          detail: refusalLine({
+            problem: `${tableHeading} row ${String(rowNumber)} cites undeclared source "${entry.source}" in "${entry.raw}".`,
+            repair: `declare "${entry.source}" in ingestion.sources or cite a declared source.`,
+          }),
           isProvenance: true,
         };
       }
@@ -188,7 +202,11 @@ export function evidenceEntryFinding(input: {
     case "link-malformed":
       return {
         kind: "evidence-link-malformed",
-        detail: `${tableHeading} row ${String(rowNumber)} carries malformed link reference "${entry.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+        detail: refusalLine({
+          problem: `${tableHeading} row ${String(rowNumber)} carries malformed link reference "${entry.raw}".`,
+          repair:
+            'cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.',
+        }),
         isProvenance: true,
       };
     case "link":
@@ -196,7 +214,11 @@ export function evidenceEntryFinding(input: {
     case "unknown":
       return {
         kind: "evidence-unknown-entry",
-        detail: `${tableHeading} row ${String(rowNumber)} carries unknown evidence entry "${entry.raw}". Repair: cite a source locator, chapter reference, or weekly log reference.`,
+        detail: refusalLine({
+          problem: `${tableHeading} row ${String(rowNumber)} carries unknown evidence entry "${entry.raw}".`,
+          repair:
+            "cite a source locator, chapter reference, or weekly log reference.",
+        }),
         isProvenance: true,
       };
     case "log": {
@@ -205,14 +227,20 @@ export function evidenceEntryFinding(input: {
       if (rowRecord === undefined) {
         return {
           kind: "evidence-log-missing",
-          detail: `${tableHeading} row ${String(rowNumber)} cites "${entry.raw}", which does not match any weekly log row. Repair: cite an existing weekly log row ID for "${recordId}".`,
+          detail: refusalLine({
+            problem: `${tableHeading} row ${String(rowNumber)} cites "${entry.raw}", which does not match any weekly log row.`,
+            repair: `cite an existing weekly log row ID for "${recordId}".`,
+          }),
           isProvenance: true,
         };
       }
       if (rowRecord !== recordId) {
         return {
           kind: "evidence-log-other-record",
-          detail: `${tableHeading} row ${String(rowNumber)} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}". Repair: cite only weekly log rows belonging to "${recordId}".`,
+          detail: refusalLine({
+            problem: `${tableHeading} row ${String(rowNumber)} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}".`,
+            repair: `cite only weekly log rows belonging to "${recordId}".`,
+          }),
           isProvenance: true,
         };
       }
@@ -241,13 +269,19 @@ function alignmentFindingsFor(input: {
     mismatch.kind === "missing-meta"
       ? {
           kind: "shape-provenance-malformed",
-          detail: `${input.tableHeading} row ${String(mismatch.rowNumber)} has no matching block-entry metadata. Repair: include "row ${String(mismatch.rowNumber)}: ${input.missingRowExample}" in the ${input.tableHeading} provenance line.`,
+          detail: refusalLine({
+            problem: `${input.tableHeading} row ${String(mismatch.rowNumber)} has no matching block-entry metadata.`,
+            repair: `include "row ${String(mismatch.rowNumber)}: ${input.missingRowExample}" in the ${input.tableHeading} provenance line.`,
+          }),
           line: mismatch.line,
           isProvenance: true,
         }
       : {
           kind: "shape-provenance-malformed",
-          detail: `${input.tableHeading} block-entry metadata names row ${String(mismatch.rowNumber)}, which does not exist in the visible table. Repair: remove row ${String(mismatch.rowNumber)} from the ${input.tableHeading} provenance line or align row numbers with the table.`,
+          detail: refusalLine({
+            problem: `${input.tableHeading} block-entry metadata names row ${String(mismatch.rowNumber)}, which does not exist in the visible table.`,
+            repair: `remove row ${String(mismatch.rowNumber)} from the ${input.tableHeading} provenance line or align row numbers with the table.`,
+          }),
           isProvenance: true,
         },
   );

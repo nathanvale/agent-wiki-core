@@ -1,3 +1,4 @@
+import { refusalLine } from "../shared/refusal-line.ts";
 const nameShape = "[a-z][a-z0-9-]*";
 const surrogatePair = "[\\ud800-\\udbff][\\udc00-\\udfff]";
 const visibleCharacter = `(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|${surrogatePair})`;
@@ -258,6 +259,10 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     ownWordsSourceFault(declarations, sources);
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", any kind holds as "strictest", any kind undated as true, and any ownWordsSource naming a declared non-scheduled source.`,
+      refusalLine({
+        problem: `Invalid ingestion declarations: ${fault}.`,
+        repair:
+          'declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", any kind holds as "strictest", any kind undated as true, and any ownWordsSource naming a declared non-scheduled source.',
+      }),
     );
 }

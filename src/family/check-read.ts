@@ -24,6 +24,7 @@ import {
 } from "./surface-check.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
 import { weeklyLogCheckFindings } from "./weekly-log-check.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type FamilyCheckCommandOptions = FamilyCheckOptions &
   SurfaceCheckOptions;
@@ -235,7 +236,10 @@ export async function runFamilyCheck(input: {
   if (!loaded.ok) {
     return {
       kind: "refused",
-      message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
+      message: refusalLine({
+        problem: `${loaded.path}: ${loaded.detail}`,
+        repair: `Fix the JSON in ${loaded.path}, then run family check again.`,
+      }),
     };
   }
   const briefHeadings = options.relationship?.briefHeadings;

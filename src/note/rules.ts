@@ -1,4 +1,5 @@
 import { dirname, relative, resolve } from "node:path";
+import { repairLine } from "../shared/refusal-line.ts";
 import { textOrder } from "../shared/text/rules.ts";
 
 export const pinnedRumdlVersion = "0.3.5";
@@ -251,8 +252,9 @@ export function parseRumdlFindings(
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
   if (!Array.isArray(parsed)) return null;
   const findings: RawRumdlFinding[] = [];
@@ -275,8 +277,9 @@ function parseJsonStringLiteral(literal: string): string | null {
   try {
     const parsed: unknown = JSON.parse(literal);
     return typeof parsed === "string" ? parsed : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
 }
 
@@ -438,7 +441,7 @@ export function formatGroupedRefusal(
       lines.push(
         `  - [${item.targetLabel}] ${item.path}:${String(item.line)} [${item.rule}] ${item.message}`,
       );
-      lines.push(`    Repair: ${item.repair}`);
+      lines.push(`    ${repairLine(item.repair)}`);
     }
   }
   return lines.join("\n");

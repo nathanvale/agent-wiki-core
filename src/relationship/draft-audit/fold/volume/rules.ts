@@ -11,6 +11,7 @@ import {
   parseVolumeTitle,
 } from "../../../volume/rules.ts";
 import type { ParsedDraftBlock } from "../../parse/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 export type FoldAuditFindingKind =
   | "fold-not-due"
@@ -149,7 +150,11 @@ export function volumeProvenanceFindings(
           foldFinding(
             "provenance-missing",
             volume.block.headingLine,
-            `Volume "${volume.block.heading}" is missing its provenance: line. Repair: end the volume with "provenance: foldedChapters <keys>; claim evidence ...".`,
+            refusalLine({
+              problem: `Volume "${volume.block.heading}" is missing its provenance: line.`,
+              repair:
+                'end the volume with "provenance: foldedChapters <keys>; claim evidence ...".',
+            }),
           ),
         );
       } else {
@@ -157,7 +162,11 @@ export function volumeProvenanceFindings(
           foldFinding(
             "provenance-malformed",
             volume.block.provenanceLine ?? volume.block.headingLine,
-            `Volume "${volume.block.heading}" provenance line is malformed: ${volume.provenanceProblem.detail} Repair: spell the provenance line as "foldedChapters <keys>; claim evidence ...".`,
+            refusalLine({
+              problem: `Volume "${volume.block.heading}" provenance line is malformed: ${volume.provenanceProblem.detail}`,
+              repair:
+                'spell the provenance line as "foldedChapters <keys>; claim evidence ...".',
+            }),
           ),
         );
       }
@@ -170,7 +179,11 @@ export function volumeProvenanceFindings(
         foldFinding(
           "provenance-malformed",
           volume.block.provenanceLine ?? volume.block.headingLine,
-          `Volume "${volume.block.heading}" lists ${String(volume.block.claims.length)} claim${volume.block.claims.length === 1 ? "" : "s"}, so provenance field "claim evidence" cannot be "none". Repair: cite each claim's backing chapter key, weekly-log row, or source locator in "claim evidence".`,
+          refusalLine({
+            problem: `Volume "${volume.block.heading}" lists ${String(volume.block.claims.length)} claim${volume.block.claims.length === 1 ? "" : "s"}, so provenance field "claim evidence" cannot be "none".`,
+            repair:
+              'cite each claim\'s backing chapter key, weekly-log row, or source locator in "claim evidence".',
+          }),
         ),
       );
     }
@@ -200,7 +213,11 @@ export function volumeHealthFindings(input: {
         foldFinding(
           "inferred-health",
           claim.line,
-          `Volume "${volume.block.heading}" has an Inferred claim holding a health word. Repair: remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.`,
+          refusalLine({
+            problem: `Volume "${volume.block.heading}" has an Inferred claim holding a health word.`,
+            repair:
+              "remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.",
+          }),
         ),
       );
     }
@@ -221,7 +238,10 @@ function volumeTitleCountFinding(
   return foldFinding(
     "fold-title-differs",
     volume.block.headingLine,
-    `Volume "${volume.block.heading}" states ${String(volume.chapterCount)} chapter${volume.chapterCount === 1 ? "" : "s"}, but foldedChapters lists ${String(volume.foldedChapters.length)}. Repair: match the volume title count to foldedChapters.`,
+    refusalLine({
+      problem: `Volume "${volume.block.heading}" states ${String(volume.chapterCount)} chapter${volume.chapterCount === 1 ? "" : "s"}, but foldedChapters lists ${String(volume.foldedChapters.length)}.`,
+      repair: "match the volume title count to foldedChapters.",
+    }),
   );
 }
 
@@ -251,7 +271,10 @@ function volumeSummaryStemFinding(
   return foldFinding(
     "fold-title-differs",
     volume.block.summaryLineNumber ?? volume.block.headingLine,
-    `Volume "${volume.block.heading}" summary line ("${volume.block.summaryLineRaw}") does not match the required summary stem ("${expectedStem.summaryStem}"). Repair: copy summaryStem from chapter plan for volume "${volume.volumeKey}".`,
+    refusalLine({
+      problem: `Volume "${volume.block.heading}" summary line ("${volume.block.summaryLineRaw}") does not match the required summary stem ("${expectedStem.summaryStem}").`,
+      repair: `copy summaryStem from chapter plan for volume "${volume.volumeKey}".`,
+    }),
   );
 }
 
@@ -300,7 +323,10 @@ export function missingFoldedKeyFindings(input: {
           foldFinding(
             "fold-key-dropped",
             reportLine,
-            `Previously folded chapter "${key}" was dropped from volume "${volumeKey}". Repair: keep every previously folded chapter key in volume "${volumeKey}" foldedChapters.`,
+            refusalLine({
+              problem: `Previously folded chapter "${key}" was dropped from volume "${volumeKey}".`,
+              repair: `keep every previously folded chapter key in volume "${volumeKey}" foldedChapters.`,
+            }),
           ),
         );
       }

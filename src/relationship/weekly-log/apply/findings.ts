@@ -10,6 +10,7 @@ import {
   parseWeeklyLogRelativePath,
 } from "../rules.ts";
 import { formatWeeklyLogSealFindingText } from "../seal/rules.ts";
+import { refusalLine, repairLine } from "../../../shared/refusal-line.ts";
 
 const maxRefusalMessageCharacters = 1800;
 
@@ -43,7 +44,7 @@ export function findingsRefusalText(
     maxCharacters: maxRefusalMessageCharacters,
     fullSuffix: suffix,
     truncatedSuffix: suffix,
-    emptyOmittedRepair: "Repair: run with --json to inspect every finding.",
+    emptyOmittedRepair: repairLine("run with --json to inspect every finding."),
   });
 }
 
@@ -110,7 +111,11 @@ export function formatInvalidLogFindings(
   const message = findingsRefusalText(
     `Weekly log apply refused because the existing weekly log has ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: `,
     findings,
-    ". Repair: fix every weekly-log or seal finding and run family check --wiki <root> before retrying weekly-log apply.",
+    refusalLine({
+      problem: ".",
+      repair:
+        "fix every weekly-log or seal finding and run family check --wiki <root> before retrying weekly-log apply.",
+    }),
   );
   return { kind: "log-invalid", message, findings };
 }

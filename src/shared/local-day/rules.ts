@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isRealIsoDay } from "../rules.ts";
+import { refusalLine } from "../refusal-line.ts";
 
 const timeZoneNameBrand: unique symbol = Symbol("TimeZoneName");
 export type TimeZoneName = string & { readonly [timeZoneNameBrand]: true };
@@ -82,8 +83,9 @@ export function isTimeZoneName(value: string): boolean {
   try {
     localDayFormatterFor(value);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
   }
 }
 
@@ -131,7 +133,11 @@ export function parseLocalDay(value: string): LocalDay | null {
 function assertValidTimeZone(timeZone: string): void {
   if (typeof timeZone !== "string" || !isTimeZoneName(timeZone)) {
     throw new Error(
-      `Invalid time zone "${String(timeZone)}". Repair: pass "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon").`,
+      refusalLine({
+        problem: `Invalid time zone "${String(timeZone)}".`,
+        repair:
+          'pass "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon").',
+      }),
     );
   }
 }
@@ -147,7 +153,11 @@ function parseInstantMilliseconds(instant: Date | number | string): number {
           : Number.NaN;
   if (!Number.isFinite(epochMilliseconds)) {
     throw new Error(
-      `Invalid instant "${String(instant)}". Repair: pass a valid Date, finite epoch milliseconds, or an ISO-8601 instant string.`,
+      refusalLine({
+        problem: `Invalid instant "${String(instant)}".`,
+        repair:
+          "pass a valid Date, finite epoch milliseconds, or an ISO-8601 instant string.",
+      }),
     );
   }
   return epochMilliseconds;
@@ -187,7 +197,10 @@ export function localDayOf(
   const parsed = localDayShape.safeParse(day);
   if (!parsed.success) {
     throw new Error(
-      `Formatted local day "${day}" is not a valid ISO day. Repair: pass a valid instant and time zone to localDayOf.`,
+      refusalLine({
+        problem: `Formatted local day "${day}" is not a valid ISO day.`,
+        repair: "pass a valid instant and time zone to localDayOf.",
+      }),
     );
   }
   return parsed.data;
@@ -319,7 +332,10 @@ export function firstInstantOfLocalDay(
 ): Date {
   if (typeof localDay !== "string" || !isRealIsoDay(localDay)) {
     throw new Error(
-      `Invalid local day "${String(localDay)}". Repair: pass a real calendar date in YYYY-MM-DD format.`,
+      refusalLine({
+        problem: `Invalid local day "${String(localDay)}".`,
+        repair: "pass a real calendar date in YYYY-MM-DD format.",
+      }),
     );
   }
   assertValidTimeZone(timeZone);

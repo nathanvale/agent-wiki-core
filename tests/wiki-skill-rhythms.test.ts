@@ -58,12 +58,12 @@ const requiredPhrases: readonly (readonly [string, string])[] = [
     "monthly or quarterly chapters",
     "monthly or quarterly by the record's chapter length",
   ],
-  ["the live draft", "live draft"],
+  ["the draft chapter", "draft chapter"],
   ["the moment title", "picks the moment title"],
   ["capture at any time", "at any time with `reflection add`"],
   [
     "the private settings sentence",
-    "The consumer's schedule, machine and connector list live in its private settings",
+    "The consumer's schedule, machine and connector list sit in its private settings",
   ],
   ["the pointer to relationships", "[relationships](relationships.md)"],
 ];

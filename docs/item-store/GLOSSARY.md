@@ -7,6 +7,13 @@ here.
 
 ## Language
 
+### The item store's identity
+
+**Store ID**:
+The identity a wiki gives its item store. A moved or cloned wiki that keeps it
+uses the same item store; an independent wiki has its own.
+_Avoid_: wiki ID, database name; root path (a path is not an identity)
+
 ### Time and coverage
 
 **Event time**:

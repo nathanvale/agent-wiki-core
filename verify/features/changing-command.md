@@ -31,9 +31,9 @@ that blocks the next change to the same thing.
 Preconditions: `verify.ts ready src/cli.ts` lists a command whose
 `effectClass` is not `inspect`, and a run folder from `launch`. The scenario
 below drives the author skill's example, `moons`: `visit <planet>` writes
-the planet's page under `MOONS_HOME`, then starts the program `MOONS_OPENER`
-names with that page. Here `MOONS_OPENER` names a test opener that exits 0
-at once, except for venus's page, where it waits.
+the planet's file under `MOONS_HOME`, then starts the program `MOONS_OPENER`
+names with that file. Here `MOONS_OPENER` names a test opener that exits 0
+at once, except for venus's file, where it waits.
 
 ```json
 {

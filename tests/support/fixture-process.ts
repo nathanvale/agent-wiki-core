@@ -3,7 +3,6 @@ import {
   type Finished,
   runChildAndWait,
   startChild,
-  type StreamName,
   streamErrorMessage,
 } from "../../scripts/process-runner.ts";
 import {
@@ -12,8 +11,7 @@ import {
 } from "../../scripts/test-timeout.ts";
 import { boundedWait } from "./bounded-wait.ts";
 import { signalGroup } from "./process-groups.ts";
-import { captureByteLimit, captureLimitMessage } from "./process-output.ts";
-import type { CappedText } from "./process-output.ts";
+import { captureByteLimit } from "./process-output.ts";
 
 export const root = join(import.meta.dir, "../..");
 
@@ -139,20 +137,10 @@ export function fixtureProcessRunOf(input: {
   readonly timeout: TimedOut | null;
   readonly signalCode: string | null;
   readonly exitCode: number | null;
-  readonly stdout: CappedText;
-  readonly stderr: CappedText;
+  readonly stdout: string;
+  readonly stderr: string;
 }): FixtureProcessRun {
-  const streams = [
-    ...(input.stdout.truncated ? ["stdout"] : []),
-    ...(input.stderr.truncated ? ["stderr"] : []),
-  ];
-  if (streams.length > 0) {
-    throw new Error(
-      captureLimitMessage(`${input.label} ${streams.join(" and ")}`),
-    );
-  }
-  const stdout = input.stdout.text;
-  const stderr = input.stderr.text;
+  const { stdout, stderr } = input;
   if (input.timeout !== null) {
     return { kind: "timed-out", ...input.timeout, stdout, stderr };
   }
@@ -201,25 +189,16 @@ function fixtureProcessRunFrom(
   input: {
     readonly label: string;
     readonly timeoutMilliseconds: number;
-    readonly passedCap: ReadonlySet<StreamName>;
     readonly holderAtLimit: PipeHolder | null;
   },
 ): FixtureProcessRun {
-  if (finished.kind === "stream-error" && !input.passedCap.has(finished.stream))
+  if (finished.kind === "stream-error")
     throw new Error(`${input.label} ${streamErrorMessage(finished)}`);
-  const capped = (stream: StreamName, text: string): CappedText => ({
-    text,
-    truncated: input.passedCap.has(stream),
-  });
-  const ended =
-    finished.kind === "exited"
-      ? finished
-      : { exitCode: null, signalCode: null, timedOut: false };
   const signalCode =
-    ended.signalCode === null ? null : String(ended.signalCode);
+    finished.signalCode === null ? null : String(finished.signalCode);
   return fixtureProcessRunOf({
     label: input.label,
-    timeout: ended.timedOut
+    timeout: finished.timedOut
       ? {
           holder:
             input.holderAtLimit ??
@@ -228,9 +207,9 @@ function fixtureProcessRunFrom(
         }
       : null,
     signalCode,
-    exitCode: ended.exitCode,
-    stdout: capped("stdout", finished.stdout),
-    stderr: capped("stderr", finished.stderr),
+    exitCode: finished.exitCode,
+    stdout: finished.stdout,
+    stderr: finished.stderr,
   });
 }
 
@@ -246,12 +225,9 @@ export function captureProcess(
     limitMilliseconds: timeoutMilliseconds,
     outputLimitBytes: captureByteLimit,
   });
-  if (finished.kind === "stream-error")
-    throw new Error(captureLimitMessage(input.label));
   return fixtureProcessRunFrom(finished, {
     label: input.label,
     timeoutMilliseconds,
-    passedCap: new Set(),
     holderAtLimit: null,
   });
 }
@@ -273,16 +249,13 @@ function barrierRefusal(
     readonly label: string;
     readonly barrier: string;
     readonly timeoutMilliseconds: number;
-    readonly passedCap: ReadonlySet<StreamName>;
   },
 ): Error {
   const { label, barrier } = input;
-  if (finished.kind === "stream-error" && input.passedCap.has(finished.stream))
-    return new Error(
-      `${label} passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what it writes to ${finished.stream} before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
-    );
   if (finished.kind === "stream-error")
-    return new Error(`${label} ${streamErrorMessage(finished)}`);
+    return new Error(
+      `${label} before "${barrier}" ${streamErrorMessage(finished)}`,
+    );
   if (finished.timedOut)
     return new Error(
       `${label} timed out after ${String(input.timeoutMilliseconds)} ms before "${barrier}", so its whole process group was stopped. Repair: find the wait it never left before its pause point, or raise its timeoutMilliseconds.`,
@@ -295,8 +268,6 @@ function barrierRefusal(
 export function startProcess(input: ProcessCommand): RunningProcess {
   const timeoutMilliseconds =
     input.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const passedCap = new Set<StreamName>();
-  const streamBytes = { stdout: 0, stderr: 0 };
   const decoder = new TextDecoder();
   let stderrSoFar = "";
   let barrierWatch: {
@@ -319,9 +290,7 @@ export function startProcess(input: ProcessCommand): RunningProcess {
         streamCloseMilliseconds: pipeCloseMilliseconds,
         outputLimitBytes: captureByteLimit,
         onOutput: (stream, chunk) => {
-          streamBytes[stream] += chunk.byteLength;
-          if (streamBytes[stream] > captureByteLimit) passedCap.add(stream);
-          if (stream !== "stderr" || passedCap.has("stderr")) return;
+          if (stream !== "stderr") return;
           stderrSoFar += decoder.decode(chunk, { stream: true });
           if (
             barrierWatch !== null &&
@@ -357,7 +326,7 @@ export function startProcess(input: ProcessCommand): RunningProcess {
         limitMilliseconds: settleLimitMilliseconds,
         what,
       }),
-      { label: input.label, timeoutMilliseconds, passedCap, holderAtLimit },
+      { label: input.label, timeoutMilliseconds, holderAtLimit },
     );
   return {
     untilStderr: async (barrier) => {
@@ -380,7 +349,6 @@ export function startProcess(input: ProcessCommand): RunningProcess {
           label: input.label,
           barrier,
           timeoutMilliseconds,
-          passedCap,
         });
       } finally {
         barrierWatch = null;

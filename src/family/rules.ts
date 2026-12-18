@@ -34,6 +34,7 @@ import {
 } from "../note-name/rules.ts";
 import { bodyOf, rawSectionsOf, sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type Check =
   | "archetype"
@@ -279,8 +280,12 @@ export function noteArchetypeFindings(input: {
                     path,
                     check: "archetype" as const,
                     kind: "archetype-table-invalid",
-                    detail:
-                      "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
+                    detail: refusalLine({
+                      problem:
+                        "Archetype table archetypes.json is invalid and must be fixed first.",
+                      repair:
+                        "fix the findings at archetypes.json and run family check again.",
+                    }),
                   },
                 ]
               : []),

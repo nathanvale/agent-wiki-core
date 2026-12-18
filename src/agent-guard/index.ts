@@ -122,8 +122,9 @@ function canOpenFamilyTable(wikiRoot: string): boolean {
   try {
     descriptor = openSync(tablePath, constants.O_RDONLY);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return false;
+    throw error;
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
   }
@@ -141,8 +142,9 @@ function lstatForWalk(
     );
     if (info === undefined) return { kind: "missing" };
     return { kind: "entry", isSymbolicLink: info.isSymbolicLink() };
-  } catch {
-    return { kind: "error" };
+  } catch (error) {
+    if (errorCode(error) !== undefined) return { kind: "error" };
+    throw error;
   }
 }
 
@@ -181,8 +183,9 @@ function expandSymlink(
   let linkTarget: string;
   try {
     linkTarget = readlinkSync(linkPath);
-  } catch {
-    return "link";
+  } catch (error) {
+    if (errorCode(error) !== undefined) return "link";
+    throw error;
   }
   if (isAbsolute(linkTarget)) {
     state.current = parse(linkTarget).root;
@@ -194,8 +197,9 @@ function expandSymlink(
 function resolveRealPath(pathText: string): string | null {
   try {
     return realpathSync.native(pathText);
-  } catch {
-    return null;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return null;
+    throw error;
   }
 }
 

@@ -32,6 +32,7 @@ import {
   runRumdlCheck,
   verifyRumdlVersion,
 } from "./rumdl-runs.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export const defaultNotesBudgetMilliseconds = 10_000;
 
@@ -125,7 +126,10 @@ function buildCheckOutcome(options: {
     budgetExceeded ? "error" : "info",
   );
 
-  const budgetMessage = `Markdown check took ${String(durationMilliseconds)} ms for ${String(filesChecked)} file${filesChecked === 1 ? "" : "s"}, exceeding the ${String(request.budgetMilliseconds)} ms budget. Repair: Inspect the diagnostics log for slow files, move generated Markdown out of wiki/ and templates/ (${canonicalRouteNames.noteCheck} reads every Markdown file there, whatever .gitignore says), and run ${canonicalRouteNames.noteCheck} again.`;
+  const budgetMessage = refusalLine({
+    problem: `Markdown check took ${String(durationMilliseconds)} ms for ${String(filesChecked)} file${filesChecked === 1 ? "" : "s"}, exceeding the ${String(request.budgetMilliseconds)} ms budget.`,
+    repair: `Inspect the diagnostics log for slow files, move generated Markdown out of wiki/ and templates/ (${canonicalRouteNames.noteCheck} reads every Markdown file there, whatever .gitignore says), and run ${canonicalRouteNames.noteCheck} again.`,
+  });
   const primary = groups[0];
   if (primary === undefined) {
     if (budgetExceeded) {
@@ -195,7 +199,11 @@ export async function runNoteCheck(
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: `Missing rumdl settings file at ${configPath}. Repair: add .rumdl.toml at the repository root or pass a valid rumdl settings path, then run note check again.`,
+      message: refusalLine({
+        problem: `Missing rumdl settings file at ${configPath}.`,
+        repair:
+          "add .rumdl.toml at the repository root or pass a valid rumdl settings path, then run note check again.",
+      }),
     };
   }
   const rumdlBinary = resolvePinnedRumdl(
@@ -214,7 +222,10 @@ export async function runNoteCheck(
     return {
       kind: "refused",
       causeCode: "DOMAIN_NOTES_LINTER_MISSING",
-      message: `Pinned rumdl ${pinnedRumdlVersion} is missing or not executable. Repair: Run bun install --frozen-lockfile in the repository root to install pinned rumdl ${pinnedRumdlVersion}.`,
+      message: refusalLine({
+        problem: `Pinned rumdl ${pinnedRumdlVersion} is missing or not executable.`,
+        repair: `Run bun install --frozen-lockfile in the repository root to install pinned rumdl ${pinnedRumdlVersion}.`,
+      }),
     };
   }
 
@@ -239,7 +250,10 @@ export async function runNoteCheck(
     return {
       kind: "refused",
       causeCode: "DOMAIN_NOTES_LINTER_FAILED",
-      message: `${owned.reason}. Repair: Ensure .rumdl.toml is a readable UTF-8 file under 1 MiB with valid permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+      message: refusalLine({
+        problem: `${owned.reason}.`,
+        repair: `Ensure .rumdl.toml is a readable UTF-8 file under 1 MiB with valid permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+      }),
     };
   }
   if (owned.kind === "linked") {
@@ -247,7 +261,10 @@ export async function runNoteCheck(
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: `${owned.linkedPath} is a symlink inside the wiki root, and ${canonicalRouteNames.noteCheck} does not follow a link under wiki/ or templates/, so what it points at would go unchecked. Repair: Replace ${owned.linkedPath} with the real file or folder it points at, or remove it, then run ${canonicalRouteNames.noteCheck} again.`,
+      message: refusalLine({
+        problem: `${owned.linkedPath} is a symlink inside the wiki root, and ${canonicalRouteNames.noteCheck} does not follow a link under wiki/ or templates/, so what it points at would go unchecked.`,
+        repair: `Replace ${owned.linkedPath} with the real file or folder it points at, or remove it, then run ${canonicalRouteNames.noteCheck} again.`,
+      }),
     };
   }
   if (owned.kind === "special-file") {
@@ -255,7 +272,10 @@ export async function runNoteCheck(
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: `${owned.path} is a ${owned.entryKind} inside the wiki root, and ${canonicalRouteNames.noteCheck} only reads regular Markdown files under wiki/ and templates/. Repair: Remove ${owned.path} or replace it with a regular Markdown file, then run ${canonicalRouteNames.noteCheck} again.`,
+      message: refusalLine({
+        problem: `${owned.path} is a ${owned.entryKind} inside the wiki root, and ${canonicalRouteNames.noteCheck} only reads regular Markdown files under wiki/ and templates/.`,
+        repair: `Remove ${owned.path} or replace it with a regular Markdown file, then run ${canonicalRouteNames.noteCheck} again.`,
+      }),
     };
   }
   const executed = await runRumdlCheck({

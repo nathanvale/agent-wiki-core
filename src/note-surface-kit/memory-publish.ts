@@ -31,8 +31,9 @@ function parseJsonObject(text: string | null): Record<string, unknown> | null {
     ) {
       return Object.fromEntries(Object.entries(parsed));
     }
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
   return null;
 }

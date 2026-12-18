@@ -417,7 +417,11 @@ describe("the block marker module stands alone", () => {
     const files = collectFilesRecursively(folder).filter((name) =>
       name.endsWith(".ts"),
     );
-    expect(files.toSorted()).toEqual(["rules.ts", "write/rules.ts"]);
+    expect(files.toSorted()).toEqual([
+      "refusal-line.ts",
+      "rules.ts",
+      "write/rules.ts",
+    ]);
     const leaving = files.flatMap((file) =>
       specifiersLeavingFolder({
         folder,

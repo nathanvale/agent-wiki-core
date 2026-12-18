@@ -33,6 +33,7 @@ import {
   parseLogRowId,
   parseLogRowSummaryText,
 } from "../../rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 const recordIdPattern = new RegExp(ingestionStringShapes.recordId);
 
@@ -115,8 +116,11 @@ export function parseRowEvidenceField(input: {
           path,
           line,
           kind: "evidence-link-malformed",
-          message:
-            'Malformed link reference in evidence cell. Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits).',
+          message: refusalLine({
+            problem: "Malformed link reference in evidence cell.",
+            repair:
+              'cite a valid link reference ("link x" followed by 24 lowercase hex digits).',
+          }),
         }),
       };
     } else {
@@ -302,7 +306,10 @@ function parseSingleRefPart(input: {
         line,
         kind: isDone ? "done-refs" : "log-row-refs",
         message: isDone
-          ? `Done row ref "${refId}" belongs to record "${targetRecord}", not "${record}". Repair: cite an earlier open row ID for record "${record}".`
+          ? refusalLine({
+              problem: `Done row ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
+              repair: `cite an earlier open row ID for record "${record}".`,
+            })
           : `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
       }),
     };
@@ -336,7 +343,12 @@ export function parseRowReferences(input: {
             line,
             kind: isDone ? "done-refs" : "log-row-refs",
             message: isDone
-              ? 'Log kind "done" requires at least one earlier open row ID in refs. Repair: cite an earlier row ID of kind next-time, commitment, plan, booking, or care for this record.'
+              ? refusalLine({
+                  problem:
+                    'Log kind "done" requires at least one earlier open row ID in refs.',
+                  repair:
+                    "cite an earlier row ID of kind next-time, commitment, plan, booking, or care for this record.",
+                })
               : `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
           }),
         ],

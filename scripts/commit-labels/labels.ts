@@ -3,6 +3,12 @@ import {
   gitEnvironment,
   stagedEnvironment,
 } from "../../scripts/git-environment.ts";
+import {
+  type RefusalDocsUrl,
+  type RefusalLine,
+  refusalDocsUrl,
+  refusalLine,
+} from "../../scripts/refusal-entry.ts";
 
 const testPathRules = {
   folders: ["tests", "test", "__tests__", "fixtures", "test-support"],
@@ -56,12 +62,27 @@ export function labelRefusals(
 export const labelRepair =
   "reword the commit or pull request title to the type that describes what it changes (for example `fix:`, `feat:` or `refactor:`), or move its non-test paths into their own commit, then run the commit label gate again";
 
-export function formatLabelRefusal(refusal: LabelRefusal): string {
-  return `${refusal.short} "${refusal.subject}" is labelled \`${refusal.label}\` but changes non-test paths: ${refusal.nonTestPaths.join(", ")}.`;
+const labelRefusalDocs: RefusalDocsUrl = refusalDocsUrl({
+  page: "check-commit-labels",
+  fragment: "test-label-non-test-paths",
+});
+
+export function formatLabelRefusal(
+  refusal: LabelRefusal,
+  repair: string = labelRepair,
+): RefusalLine {
+  return refusalLine({
+    cause: `${refusal.short} "${refusal.subject}" is labelled \`${refusal.label}\` but changes non-test paths: ${refusal.nonTestPaths.join(", ")}.`,
+    repair,
+    docs: labelRefusalDocs,
+  });
 }
 
 const rangeGitRepair =
   "fetch the base with full history (for example git fetch origin main), then run the commit label gate again";
+
+const gitTimeoutMilliseconds = 30_000;
+const gitMaxBufferBytes = 16 * 1024 * 1024;
 
 function git(
   root: string,
@@ -76,9 +97,18 @@ function git(
     env,
     stdout: "pipe",
     stderr: "pipe",
-    timeout: 30_000,
+    timeout: gitTimeoutMilliseconds,
+    maxBuffer: gitMaxBufferBytes,
     killSignal: "SIGKILL",
   });
+  if (ran.exitedDueToTimeout)
+    throw new Error(
+      `git ${args[0] ?? ""} did not finish within ${gitTimeoutMilliseconds} ms. Repair: ${repair}.`,
+    );
+  if (ran.signalCode !== null && ran.signalCode !== undefined)
+    throw new Error(
+      `git ${args[0] ?? ""} stopped on signal ${ran.signalCode}. Repair: ${repair}.`,
+    );
   if (ran.exitCode !== 0)
     throw new Error(
       `git ${args.join(" ")} exited ${String(ran.exitCode)}: ${ran.stderr.toString().trim()}. Repair: ${repair}.`,
@@ -93,7 +123,6 @@ export function rangeCommits(
 ): readonly RangeCommit[] {
   const listed = git(root, [
     "rev-list",
-    "--no-merges",
     "--reverse",
     "--no-commit-header",
     "--format=%H %h %s",
@@ -108,6 +137,8 @@ export function rangeCommits(
       const [sha = "", short = "", ...subject] = line.split(" ");
       const paths = git(root, [
         "diff-tree",
+        "-m",
+        "--first-parent",
         "--root",
         "--no-commit-id",
         "--no-renames",

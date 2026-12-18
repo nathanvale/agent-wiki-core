@@ -13,6 +13,7 @@ import type {
   WikiHelpOptions,
   WikiHelpStartCandidate,
 } from "./help-rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type {
   WikiHelpOptions,
@@ -87,12 +88,18 @@ function buildDefaultAgentStartEntry(input: {
 }): AgentStartEntry {
   if (input.command.length > maxAgentStartCommandLength) {
     throw new Error(
-      `Invalid wiki help cli: rendered agentStart command exceeds ${String(maxAgentStartCommandLength)} characters (${String(input.command.length)}). Repair: pass a shorter cli name so every agentStart command stays within ${String(maxAgentStartCommandLength)} characters.`,
+      refusalLine({
+        problem: `Invalid wiki help cli: rendered agentStart command exceeds ${String(maxAgentStartCommandLength)} characters (${String(input.command.length)}).`,
+        repair: `pass a shorter cli name so every agentStart command stays within ${String(maxAgentStartCommandLength)} characters.`,
+      }),
     );
   }
   if (input.summary.length > maxAgentStartSummaryLength) {
     throw new Error(
-      `Invalid wiki help summary: agentStart summary exceeds ${String(maxAgentStartSummaryLength)} characters. Repair: shorten the agentStart entry summary.`,
+      refusalLine({
+        problem: `Invalid wiki help summary: agentStart summary exceeds ${String(maxAgentStartSummaryLength)} characters.`,
+        repair: "shorten the agentStart entry summary.",
+      }),
     );
   }
   return { command: input.command, summary: input.summary };

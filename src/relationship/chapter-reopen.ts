@@ -39,6 +39,7 @@ import {
   parseReopenCommandMode,
 } from "./chapter-reopen/rules.ts";
 import { chapterReopenStations } from "./chapter-reopen/stations.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -151,8 +152,10 @@ async function runReopenTransaction(params: {
       if (operationId === null) {
         holder.preRecordFailure = {
           kind: "unavailable",
-          message:
-            "The state add-on returned an invalid operation ID. Repair: check the state folder and run chapter reopen again.",
+          message: refusalLine({
+            problem: "The state add-on returned an invalid operation ID.",
+            repair: "check the state folder and run chapter reopen again.",
+          }),
           retryAfterMs: null,
         };
         return;
@@ -247,9 +250,12 @@ function transactionRefusalMessage(
     const repairText =
       repair.length > 0 ? repair : "run state report and retry.";
     const punctuated = lead.endsWith(".") ? lead : `${lead}.`;
-    return `${punctuated} Repair: ${repairText}`;
+    return refusalLine({ problem: `${punctuated}`, repair: `${repairText}` });
   }
-  return `Chapter reopen refused (${txOutcome.kind}). Repair: run state report and retry.`;
+  return refusalLine({
+    problem: `Chapter reopen refused (${txOutcome.kind}).`,
+    repair: "run state report and retry.",
+  });
 }
 
 function classifyReopenOutcome(
@@ -290,8 +296,10 @@ function classifyReopenOutcome(
     return {
       kind: "no-effects",
       causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-      message:
-        "Chapter reopen stopped before recording an effect. Repair: check the state folder and run chapter reopen again.",
+      message: refusalLine({
+        problem: "Chapter reopen stopped before recording an effect.",
+        repair: "check the state folder and run chapter reopen again.",
+      }),
       data: { retryAfterMs: null },
     };
   }
@@ -307,7 +315,11 @@ function classifyReopenOutcome(
       message:
         refusalMessage.length > 0
           ? refusalMessage
-          : "Chapter reopen started and did not confirm. Repair: run state report and run the same chapter reopen command again.",
+          : refusalLine({
+              problem: "Chapter reopen started and did not confirm.",
+              repair:
+                "run state report and run the same chapter reopen command again.",
+            }),
       transaction: txOutcome.proof,
     };
   }

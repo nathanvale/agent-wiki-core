@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { markedBlockOf, markedBlockProblems } from "./marked-block.ts";
-import { runEntry } from "./refusal-entry.ts";
+import {
+  markedBlockOf,
+  markedBlockProblems,
+  markedBlockRecord,
+} from "./marked-block.ts";
+import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
 
 export const standardsBlockName = "agent-repo-template-coding-standards";
 export const checkRoutesBlockName = "agent-repo-template-check-routes";
@@ -15,7 +19,7 @@ export const issueTrackerBlockName = "agent-repo-template-issue-tracker";
 export const supportTrackerBlockName = "agent-repo-template-support-tracker";
 export const triageLabelsBlockName = "agent-repo-template-triage-labels";
 export const domainDocsBlockName = "agent-repo-template-domain-docs";
-const templateFile = ".template.json";
+export const templateFile = ".template.json";
 
 type RecordedBlock = {
   readonly file: string;
@@ -51,6 +55,12 @@ export const agentDocBlocks = [
   },
 ] as const satisfies readonly RecordedBlock[];
 
+export const glossaryBlock = {
+  file: "GLOSSARY.md",
+  block: "agent-repo-template-glossary",
+  field: "glossaryBlockSha256",
+} as const satisfies RecordedBlock;
+
 const recordedBlocks: readonly RecordedBlock[] = [
   {
     file: "CODING_STANDARDS.md",
@@ -83,7 +93,67 @@ const recordedBlocks: readonly RecordedBlock[] = [
     field: "pullRequestsBlockSha256",
   },
   ...agentDocBlocks,
+  glossaryBlock,
 ];
+
+export const templateFilesField = "templateFilesSha256";
+
+function stampFieldsOf(stampText: string): Map<string, unknown> {
+  let stamp: unknown;
+  try {
+    stamp = JSON.parse(stampText);
+  } catch (error) {
+    throw new Error(
+      refusalLine({
+        cause: `${templateFile} is not valid JSON, so the prose gate cannot tell which Marked blocks the template owns`,
+        repair: `restore ${templateFile}, or run the Template upgrade`,
+        docs: refusalDocsUrl({ page: "check-names" }),
+      }),
+      { cause: error },
+    );
+  }
+  return new Map<string, unknown>(
+    typeof stamp === "object" && stamp !== null ? Object.entries(stamp) : [],
+  );
+}
+
+// Interface: a Marked block is the repository's own text only when the
+// template owns it and the stamp does not record it; with no stamp (the
+// template itself) every template block is its own text.
+export function skipsMarkedBlock(
+  stampText: string | undefined,
+): (path: string, name: string) => boolean {
+  if (stampText === undefined)
+    return (_path, name) => !recordedBlocks.some(({ block }) => block === name);
+  const fields = stampFieldsOf(stampText);
+  return (path, name) => {
+    const owned = recordedBlocks.filter(({ block }) => block === name);
+    return (
+      owned.length === 0 ||
+      owned.some(
+        ({ file, field }) =>
+          file === path && typeof fields.get(field) === "string",
+      )
+    );
+  };
+}
+
+// Interface: a whole file is template text, not the repository's own prose,
+// while its text still hashes to what Bootstrap recorded for it; once the
+// repository edits it, it is judged like any other file. With no stamp (the
+// template itself) no file is skipped.
+export function skipsTemplateFile(
+  stampText: string | undefined,
+): (path: string, text: string) => boolean {
+  if (stampText === undefined) return () => false;
+  const recorded = stampFieldsOf(stampText).get(templateFilesField);
+  if (typeof recorded !== "object" || recorded === null) return () => false;
+  const hashes = new Map<string, unknown>(Object.entries(recorded));
+  return (path, text) => {
+    const hash = hashes.get(path);
+    return typeof hash === "string" && hash === markedBlockRecord(text);
+  };
+}
 
 function recordedSha256(root: string, field: string): string {
   const parsed: unknown = JSON.parse(
@@ -152,7 +222,8 @@ if (import.meta.main)
     {
       check: "check:standards-block",
       repair:
-        "run it from a repository that holds package.json, .template.json, CODING_STANDARDS.md, AGENTS.md and the docs/agents/ pages it checks; restore a missing or unreadable one from the Template upgrade, then run bun run check:standards-block again.",
+        "run it from a repository that holds package.json, .template.json, CODING_STANDARDS.md, AGENTS.md, GLOSSARY.md and the docs/agents/ pages it checks; restore a missing or unreadable one from the Template upgrade, then run bun run check:standards-block again.",
+      docs: refusalDocsUrl({ page: "check-standards-block" }),
       exitCode: 2,
     },
     () => {

@@ -26,6 +26,7 @@ import type { ItemStoreSelection } from "./identity.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { storeRefusalFrom, unknownErasureRequestIdText } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
+import { refusalLine } from "../refusal-line.ts";
 
 type StoreFloorPendingCheck =
   | { readonly kind: "ok" }
@@ -121,8 +122,10 @@ export function checkStoreForErasure(
       return {
         kind: "erasure-refused",
         findings: [{ position: "$", kind: "missing-store" }],
-        message:
-          "The item store does not exist yet. Repair: push at least one batch before erasing.",
+        message: refusalLine({
+          problem: "The item store does not exist yet.",
+          repair: "push at least one batch before erasing.",
+        }),
       };
     }
     database = openExistingItemStore(selection, { mode: "read-transaction" });
@@ -130,8 +133,10 @@ export function checkStoreForErasure(
       return {
         kind: "erasure-refused",
         findings: [{ position: "$", kind: "missing-store" }],
-        message:
-          "The item store does not exist yet. Repair: push at least one batch before erasing.",
+        message: refusalLine({
+          problem: "The item store does not exist yet.",
+          repair: "push at least one batch before erasing.",
+        }),
       };
     }
     const formatVersion = storeFormatVersionOf(database);
@@ -149,8 +154,11 @@ export function checkStoreForErasure(
         return {
           kind: "erasure-refused",
           findings: [{ position: "requestId", kind: "request-id-held" }],
-          message:
-            "The item store already holds that erasure request ID. Repair: generate a fresh UUID v4 for a new erasure, or run --resume-erase to continue an existing one.",
+          message: refusalLine({
+            problem: "The item store already holds that erasure request ID.",
+            repair:
+              "generate a fresh UUID v4 for a new erasure, or run --resume-erase to continue an existing one.",
+          }),
         };
       }
       const plan = buildErasurePlanIn(
@@ -163,8 +171,11 @@ export function checkStoreForErasure(
         return {
           kind: "erasure-refused",
           findings: [{ position: "record", kind: "no-history" }],
-          message:
-            "The item store holds no history for the requested record. Repair: check the record ID and wiki before retrying.",
+          message: refusalLine({
+            problem:
+              "The item store holds no history for the requested record.",
+            repair: "check the record ID and wiki before retrying.",
+          }),
         };
       }
       return { kind: "ready-erase", storeEpoch: dbEpoch };

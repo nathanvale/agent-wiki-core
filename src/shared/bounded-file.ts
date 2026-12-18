@@ -2,12 +2,8 @@ import { basename, dirname, resolve } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
-
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
-const strictUtf8PreserveBom = new TextDecoder("utf-8", {
-  fatal: true,
-  ignoreBOM: true,
-});
+import { decodeUtf8 } from "./strict-text.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 type BoundedFileRefusalReason =
   | RootedRefusal["reason"]
@@ -41,19 +37,17 @@ export function readBoundedUtf8File(
   }
   if (read.kind === "missing") return { ok: false, reason: "missing" };
   if (read.kind === "refused") return { ok: false, reason: read.reason };
-  const decoder =
-    options?.rejectBom === true ? strictUtf8PreserveBom : strictUtf8;
-  let text: string;
-  try {
-    text = decoder.decode(read.bytes);
-  } catch (error) {
-    void error;
+  const decoded =
+    options?.rejectBom === true
+      ? decodeUtf8(read.bytes)
+      : decodeUtf8(read.bytes, { stripByteOrderMark: true });
+  if (decoded.kind !== "ok") {
     return { ok: false, reason: "invalid-utf8" };
   }
-  if (options?.rejectBom === true && text.startsWith("\uFEFF")) {
+  if (options?.rejectBom === true && decoded.text.startsWith("\uFEFF")) {
     return { ok: false, reason: "utf8-bom" };
   }
-  return { ok: true, text };
+  return { ok: true, text: decoded.text };
 }
 
 export const noteEditFileLimitBytes = 256 * 1024;
@@ -74,7 +68,7 @@ export function readBoundedInputUtf8File(
   request: BoundedInputFileRequest,
 ): BoundedInputFileRead {
   const trimmed = request.rawPath.trim();
-  const repair = `Repair: pass ${request.flagName} one regular UTF-8 file of at most ${String(request.limitBytes)} bytes.`;
+  const repair = `pass ${request.flagName} one regular UTF-8 file of at most ${String(request.limitBytes)} bytes.`;
   const capitalizedLabel =
     request.label.length > 0
       ? `${request.label.slice(0, 1).toUpperCase()}${request.label.slice(1)}`
@@ -82,7 +76,10 @@ export function readBoundedInputUtf8File(
   if (trimmed === "") {
     return {
       ok: false,
-      message: `${capitalizedLabel} path cannot be blank. ${repair}`,
+      message: refusalLine({
+        problem: `${capitalizedLabel} path cannot be blank.`,
+        repair,
+      }),
     };
   }
   const absolute = resolve(trimmed);
@@ -95,8 +92,14 @@ export function readBoundedInputUtf8File(
   if (!read.ok) {
     const message =
       read.reason === "utf8-bom"
-        ? `The ${request.label} file starts with a UTF-8 BOM. Repair: save the ${request.label} file as UTF-8 without a BOM and run the command again.`
-        : `The ${request.label} file cannot be read (${read.reason}). ${repair}`;
+        ? refusalLine({
+            problem: `The ${request.label} file starts with a UTF-8 BOM.`,
+            repair: `save the ${request.label} file as UTF-8 without a BOM and run the command again.`,
+          })
+        : refusalLine({
+            problem: `The ${request.label} file cannot be read (${read.reason}).`,
+            repair,
+          });
     return { ok: false, message };
   }
   return { ok: true, text: read.text };

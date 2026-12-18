@@ -74,7 +74,8 @@ function parseBirthdayRowsOrRefuse(
 ): Promise<BirthdaysReadOutcome> {
   return Promise.resolve()
     .then(() => parseBirthdayRows(value, from, to))
-    .catch(
+    .then(
+      (outcome) => outcome,
       (): BirthdaysReadOutcome => ({
         kind: "refused",
         reason: "Birthdays reader returned rows that threw when read.",
@@ -112,7 +113,6 @@ export async function readBirthdaysForRecord(input: {
       signal: readerController.signal,
     }),
   );
-  void readPromise.catch(() => undefined);
   const timeoutPromise: Promise<RaceOutcome> = Promise.resolve()
     .then(() => wait(effectiveTimeoutMs, timerController.signal))
     .then(

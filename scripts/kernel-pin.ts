@@ -70,9 +70,13 @@ type SelectedCatalogContainer =
       readonly value: unknown;
     };
 
+// Interface: the one object Bun 1.4.5 reads catalogs from (Package.rs,
+// catalog parsing): `workspaces` when it holds `catalog` or `catalogs`, else
+// the top level, and only when a `workspaces` key exists. With no catalog Bun
+// reads, refusals name `workspaces.catalog`, where an added entry is read.
 interface CatalogScope {
-  readonly workspaces: ReadonlyMap<string, unknown> | undefined;
-  readonly packageFields: ReadonlyMap<string, unknown>;
+  readonly fields: ReadonlyMap<string, unknown> | undefined;
+  readonly prefix: string;
 }
 
 function readRecordField(
@@ -127,19 +131,6 @@ function containerOf(catalog: CatalogField): SelectedCatalogContainer {
   }
 }
 
-function selectCatalogContainer(options: {
-  readonly primary: CatalogField;
-  readonly fallback: CatalogField;
-}): SelectedCatalogContainer {
-  if (options.primary.field.status !== "absent") {
-    return containerOf(options.primary);
-  }
-  const fallback = containerOf(options.fallback);
-  return fallback.status === "absent"
-    ? { status: "absent", location: options.primary.location }
-    : fallback;
-}
-
 function pinFrom(value: unknown, source: KernelPinSource): ResolvedKernelPin {
   const commit =
     typeof value === "string"
@@ -174,15 +165,9 @@ function readCatalogEntry(
 }
 
 function selectDefaultCatalog(scope: CatalogScope): SelectedCatalogContainer {
-  return selectCatalogContainer({
-    primary: {
-      field: readRecordField(scope.workspaces, "catalog"),
-      location: "workspaces.catalog",
-    },
-    fallback: {
-      field: readRecordField(scope.packageFields, "catalog"),
-      location: "catalog",
-    },
+  return containerOf({
+    field: readRecordField(scope.fields, "catalog"),
+    location: `${scope.prefix}catalog`,
   });
 }
 
@@ -190,15 +175,9 @@ function selectNamedCatalog(
   scope: CatalogScope,
   catalogName: string,
 ): SelectedCatalogContainer {
-  const catalogs = selectCatalogContainer({
-    primary: {
-      field: readRecordField(scope.workspaces, "catalogs"),
-      location: "workspaces.catalogs",
-    },
-    fallback: {
-      field: readRecordField(scope.packageFields, "catalogs"),
-      location: "catalogs",
-    },
+  const catalogs = containerOf({
+    field: readRecordField(scope.fields, "catalogs"),
+    location: `${scope.prefix}catalogs`,
   });
   const namedLocation = `${catalogs.location}.${catalogName}`;
   switch (catalogs.status) {
@@ -248,10 +227,24 @@ export function resolveKernelPin(
   packageFields: ReadonlyMap<string, unknown>,
 ): ResolvedKernelPin {
   const dependenciesField = readRecordField(packageFields, "dependencies");
-  const value =
-    dependenciesField.status === "present"
-      ? dependenciesField.entries.get(KERNEL_PACKAGE_NAME)
-      : undefined;
+  let value: unknown;
+  switch (dependenciesField.status) {
+    case "malformed":
+      return {
+        status: "malformed",
+        location: "dependencies",
+        value: dependenciesField.value,
+      };
+    case "absent":
+      return { status: "missing", source: { kind: "dependency" } };
+    case "present":
+      value = dependenciesField.entries.get(KERNEL_PACKAGE_NAME);
+      break;
+    default: {
+      const unhandled: never = dependenciesField;
+      return unhandled;
+    }
+  }
   if (value === undefined) {
     return { status: "missing", source: { kind: "dependency" } };
   }
@@ -266,13 +259,16 @@ export function resolveKernelPin(
       value: workspacesField.value,
     };
   }
-  const scope: CatalogScope = {
-    workspaces:
-      workspacesField.status === "present"
-        ? workspacesField.entries
-        : undefined,
-    packageFields,
-  };
+  const workspaces =
+    workspacesField.status === "present" ? workspacesField.entries : undefined;
+  const holdsCatalogs = (fields: ReadonlyMap<string, unknown> | undefined) =>
+    fields !== undefined && (fields.has("catalog") || fields.has("catalogs"));
+  const scope: CatalogScope = holdsCatalogs(workspaces)
+    ? { fields: workspaces, prefix: "workspaces." }
+    : packageFields.has("workspaces") &&
+        (workspaces === undefined || holdsCatalogs(packageFields))
+      ? { fields: packageFields, prefix: "" }
+      : { fields: undefined, prefix: "workspaces." };
   const catalogName = value.slice(CATALOG_PREFIX.length).trim();
   if (catalogName === "" || catalogName === DEFAULT_CATALOG_NAME) {
     return resolveDefaultCatalogPin(scope);
@@ -312,10 +308,7 @@ export function kernelPinRefusalText(
   switch (refusal.status) {
     case "missing":
       return {
-        cause:
-          refusal.source.kind === "dependency"
-            ? `${PACKAGE_FILE} has no dependencies.${KERNEL_PACKAGE_NAME} Pin`
-            : `${PACKAGE_FILE} ${entryName(refusal.source)} is missing`,
+        cause: `${PACKAGE_FILE} ${entryName(refusal.source)} is missing`,
         repair: `add "${KERNEL_PACKAGE_NAME}" pinned to ${FULL_COMMIT} in ${placeName(refusal.source)}`,
       };
     case "invalid":

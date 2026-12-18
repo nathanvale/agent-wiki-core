@@ -3,21 +3,27 @@ import type { FamilyCheckCommandOptions } from "../family/check-read.ts";
 import { familyDriftFor } from "../family/drift.ts";
 import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
-import { assertFamilyOptions, familyRenderFor } from "../family/render.ts";
-import type { FamilyOptions } from "../family/render.ts";
+import {
+  assertFamilyOptions,
+  familyRenderFor,
+  type FamilyOptions,
+} from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
 import { ingestionCauses } from "../ingestion/causes/rules.ts";
-import { assertIngestionOption } from "../ingestion/option.ts";
-import type { IngestionOption } from "../ingestion/option.ts";
+import {
+  assertIngestionOption,
+  type IngestionOption,
+} from "../ingestion/option.ts";
 import { ingestionBatchPlanFor } from "../ingestion/plan.ts";
 import { ingestionBatchPushFor } from "../ingestion/push.ts";
-import { assertIngestionDeclarations } from "../ingestion/rules.ts";
-import type { IngestionDeclarations } from "../ingestion/rules.ts";
+import {
+  assertIngestionDeclarations,
+  type IngestionDeclarations,
+} from "../ingestion/rules.ts";
 import { stateReportFor } from "../ingestion/state-report.ts";
 import { itemStoreSummaryFor } from "../ingestion/summary.ts";
 import { notesCauses } from "../note/causes.ts";
-import { noteCheckFor } from "../note/check.ts";
-import type { NoteCheckOptions } from "../note/check.ts";
+import { noteCheckFor, type NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
 import { noteEditApplyFor, noteEditPlanFor } from "../note/edit.ts";
 import { noteEditExampleFor } from "../note/edit/example.ts";
@@ -40,18 +46,27 @@ import {
 import { relationshipCauses } from "../relationship/causes.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
-import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
-import type { RelationshipSettings } from "../relationship/settings/rules.ts";
-import { assertCalendars } from "../shared/calendar/rules.ts";
-import type { CalendarSettings, Calendars } from "../shared/calendar/rules.ts";
+import {
+  assertRelationshipSettings,
+  type RelationshipSettings,
+} from "../relationship/settings/rules.ts";
+import {
+  assertCalendars,
+  type CalendarSettings,
+  type Calendars,
+} from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
-import { stateReportIdentity } from "../shared/state-folders.ts";
 import { unattendedCauses } from "../shared/unattended/causes.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import {
   chapterCommandsFor,
   commandOwnedSectionsFor,
 } from "./chapter-commands.ts";
+import {
+  assertStateHandle,
+  assertStrictestIngestionKinds,
+  mountError,
+} from "./mount-options.ts";
 
 export type WikiStateHandle = IngestionOption["state"];
 
@@ -86,8 +101,9 @@ function calendarSettingsFrom(options: WikiCoreOptions): CalendarSettings {
       options.calendar === null ||
       Array.isArray(options.calendar))
   ) {
-    throw new Error(
-      "Invalid calendar option: calendar must be an object. Repair: pass an object with optional timeZone and clock fields as calendar, or omit it.",
+    throw mountError(
+      "Invalid calendar option: calendar must be an object.",
+      "pass an object with optional timeZone and clock fields as calendar, or omit it.",
     );
   }
   return {
@@ -120,27 +136,6 @@ function probeSurfaceProfile(
   } catch (error) {
     if (error instanceof Error) return null;
     throw error;
-  }
-}
-
-function assertStrictestIngestionKinds(
-  ingestion: IngestionDeclarations,
-  relationship: RelationshipSettings | undefined,
-): void {
-  const hasStrictestKind = Object.values(ingestion.kinds).some(
-    (kind) => kind.holds === "strictest",
-  );
-  if (!hasStrictestKind) return;
-  if (relationship === undefined) {
-    throw new Error(
-      'Invalid ingestion declarations: an item kind with holds "strictest" requires a wiki that may hold strictest notes, but relationship settings are not enabled. Repair: remove holds "strictest" from this wiki\'s ingestion declarations, or enable relationship with highestLevel "strictest" on a note surface whose SurfaceProfile.highestLevel is "strictest".',
-    );
-  }
-  const highestLevel = wikiHighestLevelOf(relationship);
-  if (highestLevel !== "strictest") {
-    throw new Error(
-      `Invalid ingestion declarations: an item kind with holds "strictest" requires a wiki that may hold strictest notes, but wiki highest level is "${highestLevel}". Repair: remove holds "strictest" from this wiki's ingestion declarations, or raise relationship.highestLevel to "strictest" on a note surface whose SurfaceProfile.highestLevel is "strictest".`,
-    );
   }
 }
 
@@ -248,19 +243,6 @@ function baseCommandsFor<const Cli extends string>(
       calendar: options.calendars.family,
     }),
   ] as const;
-}
-
-function assertStateHandle(cli: string, state: WikiStateHandle): void {
-  const step = state.descriptor.ifNoResult.step;
-  if (
-    step.kind !== "command" ||
-    step.command !== stateReportIdentity(cli) ||
-    step.args.length !== 0
-  ) {
-    throw new Error(
-      "The state add-on must report through the core's state report command with no arguments. Repair: build the state add-on with report: stateReportIdentity(cli).",
-    );
-  }
 }
 
 function noteWriteCommandsFor<const Cli extends string>(

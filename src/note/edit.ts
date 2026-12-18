@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 import { changing, command, commonCauses } from "agent-cli-kernel";
-import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
-import { surfaceProfileFor } from "../shared/surface-profile.ts";
+import {
+  surfaceProfileFor,
+  type SurfaceRootProfile,
+} from "../shared/surface-profile.ts";
 import {
   unattendedModeOf,
   unattendedOption,
@@ -18,31 +20,37 @@ import {
   wikiOption,
   wikiStations,
   withWikiRootAsync,
+  type WikiHelpGroup,
 } from "../shared/wiki-command.ts";
-import type { WikiHelpGroup } from "../shared/wiki-command.ts";
 import { noteEditDiagnosticsFor } from "./edit/diagnostics.ts";
 import {
   noteEditSurfaceRefusal,
   parseNoteEditAddress,
   readPlannedNoteEdit,
   resolveNoteEditNote,
+  type NoteEditAddress,
 } from "./edit/note.ts";
-import type { NoteEditAddress } from "./edit/note.ts";
 import { noteEditJsonSchemaFile } from "./edit/parse/rules.ts";
 import { noteEditPlainLines } from "./edit/plain.ts";
-import { parseNoteFingerprint } from "./edit/rules.ts";
-import type { NoteFingerprint } from "./edit/rules.ts";
+import { parseNoteFingerprint, type NoteFingerprint } from "./edit/rules.ts";
 import { noteEditApplyStations } from "./edit/stations.ts";
 import {
   noteEditTransactionAnswer,
   prepareNoteEditApply,
   runNoteEditTransaction,
   writeEffect,
+  type NoteEditApplyOptions,
+  type NoteEditPlanOptions,
 } from "./edit/transaction.ts";
-import type {
-  NoteEditApplyOptions,
-  NoteEditPlanOptions,
-} from "./edit/transaction.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
+
+function editRefusal<R extends string>(
+  reason: R,
+  problem: string,
+  repair: string,
+): { readonly ok: false; readonly reason: R; readonly message: string } {
+  return { ok: false, reason, message: refusalLine({ problem, repair }) };
+}
 
 const noteOption = stringOption(
   "--note",
@@ -103,11 +111,11 @@ function resolveCommandTargetAndProfile(input: {
   readonly route: "note edit plan" | "note edit apply";
 }): PrecheckOutcome {
   if (input.signal.aborted) {
-    return {
-      ok: false,
-      reason: "aborted",
-      message: `${input.route} was aborted. Repair: retry without an aborted signal.`,
-    };
+    return editRefusal(
+      "aborted",
+      `${input.route} was aborted.`,
+      "retry without an aborted signal.",
+    );
   }
   const address = parseNoteEditAddress({
     rawNote: input.rawNote,
@@ -148,24 +156,20 @@ function parseApplyPrecheck(input: {
   readonly rawAfter: string;
   readonly noteSurface: NoteEditPlanOptions["noteSurface"];
 }): ApplyInputCheck {
-  if (input.signal.aborted) {
-    return {
-      ok: false,
-      reason: "aborted",
-      message:
-        "Note edit apply was aborted. Repair: retry without an aborted signal.",
-    };
-  }
+  if (input.signal.aborted)
+    return editRefusal(
+      "aborted",
+      "Note edit apply was aborted.",
+      "retry without an aborted signal.",
+    );
   const expectedBase = parseNoteFingerprint(input.rawBase);
   const expectedAfter = parseNoteFingerprint(input.rawAfter);
-  if (expectedBase === null || expectedAfter === null) {
-    return {
-      ok: false,
-      reason: "precondition",
-      message:
-        "Invalid fingerprint option: expected a 64-character lowercase hex SHA-256 fingerprint. Repair: run note edit plan --wiki <root> --edit-file <path> and pass its baseFingerprint and afterFingerprint.",
-    };
-  }
+  if (expectedBase === null || expectedAfter === null)
+    return editRefusal(
+      "precondition",
+      "Invalid fingerprint option: expected a 64-character lowercase hex SHA-256 fingerprint.",
+      "run note edit plan --wiki <root> --edit-file <path> and pass its baseFingerprint and afterFingerprint.",
+    );
   const checked = resolveCommandTargetAndProfile({
     signal: input.signal,
     rawWiki: input.rawWiki,
@@ -432,12 +436,12 @@ export function noteEditApplyFor<const Cli extends string>(
         }
         if (context.signal.aborted) {
           diag.refused(preconditionCode, "aborted");
-          return context.result(
-            preconditionUnmet(identity),
-            refused(
-              "Note edit apply was aborted before starting the transaction. Repair: retry without an aborted signal.",
-            ),
+          const { message } = editRefusal(
+            "aborted",
+            "Note edit apply was aborted before starting the transaction.",
+            "retry without an aborted signal.",
           );
+          return context.result(preconditionUnmet(identity), refused(message));
         }
         const prepared = rootOutcome.value;
         const ran = await runNoteEditTransaction({

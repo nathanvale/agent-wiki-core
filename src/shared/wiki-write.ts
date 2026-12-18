@@ -34,6 +34,7 @@ import {
   resolveWritePaths,
 } from "./wiki-write-expected.ts";
 import type { WikiWriteSeam } from "./wiki-write-paths.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 export {
   WikiWriteRefusal,
@@ -87,7 +88,10 @@ function writeAllBytes(
       throw new WikiWriteRefusal(
         originalPath,
         "read-back-mismatch",
-        `Short write to temporary file for ${originalPath}. Repair: check disk space and retry.`,
+        refusalLine({
+          problem: `Short write to temporary file for ${originalPath}.`,
+          repair: "check disk space and retry.",
+        }),
       );
     }
     offset += written;
@@ -121,7 +125,10 @@ function openAndFsyncTemporaryFile(
       throw new WikiWriteRefusal(
         tempRelativePath,
         "symbolic-link",
-        `${tempRelativePath} is a symbolic link. Repair: replace or remove the link inside ${realRoot}.`,
+        refusalLine({
+          problem: `${tempRelativePath} is a symbolic link.`,
+          repair: `replace or remove the link inside ${realRoot}.`,
+        }),
       );
     }
     throw error;
@@ -132,7 +139,10 @@ function openAndFsyncTemporaryFile(
       throw new WikiWriteRefusal(
         tempRelativePath,
         "not-regular",
-        `${tempRelativePath} is not a regular unlinked file. Repair: remove it and retry.`,
+        refusalLine({
+          problem: `${tempRelativePath} is not a regular unlinked file.`,
+          repair: "remove it and retry.",
+        }),
       );
     }
     writeAllBytes(fd, bytes, tempRelativePath);
@@ -193,7 +203,10 @@ function verifyRootedReadBack(
     throw new WikiWriteRefusal(
       relativePath,
       "read-back-mismatch",
-      `Read-back mismatch for ${relativePath}. Repair: check disk health and retry.`,
+      refusalLine({
+        problem: `Read-back mismatch for ${relativePath}.`,
+        repair: "check disk health and retry.",
+      }),
     );
   }
 }
@@ -230,7 +243,10 @@ function assertTempUnchanged(
     throw new WikiWriteRefusal(
       tempRelativePath,
       "outside-root",
-      `${tempRelativePath} changed before rename. Repair: retry once nothing is replacing the path.`,
+      refusalLine({
+        problem: `${tempRelativePath} changed before rename.`,
+        repair: "retry once nothing is replacing the path.",
+      }),
     );
   }
 }
@@ -406,7 +422,10 @@ export async function writeRootedBytesStaged(
     throw new WikiWriteRefusal(
       relativePath,
       "missing-file",
-      `${relativePath} is missing on disk. Repair: restore the note file and retry.`,
+      refusalLine({
+        problem: `${relativePath} is missing on disk.`,
+        repair: "restore the note file and retry.",
+      }),
     );
   }
   const opened = openAndFsyncTemporaryFile(
@@ -463,7 +482,10 @@ export async function writeRootedBytesStaged(
       throw new WikiWriteRefusal(
         relativePath,
         "missing-file",
-        `${relativePath} is missing before rename. Repair: restore the note file and retry.`,
+        refusalLine({
+          problem: `${relativePath} is missing before rename.`,
+          repair: "restore the note file and retry.",
+        }),
       );
     }
     fchmodSync(opened.fd, targetBeforeRename.mode & 0o777);

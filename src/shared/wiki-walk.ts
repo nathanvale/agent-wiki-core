@@ -8,6 +8,7 @@ import type {
   WalkFailure,
   WalkWikiFilesResult,
 } from "./rumdl-config.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 export const ownedFolders = ["wiki", "templates"] as const;
 
@@ -37,16 +38,27 @@ export function wikiRootRefusal(wikiRoot: string): string | null {
     lstatSync(join(wikiRoot, "wiki"), { throwIfNoEntry: false }),
   );
   if (wikiInfo?.isSymbolicLink()) {
-    return "wiki/ is a symbolic link; a wiki root needs a real folder. Repair: Replace wiki/ with a real folder.";
+    return refusalLine({
+      problem: "wiki/ is a symbolic link; a wiki root needs a real folder.",
+      repair: "Replace wiki/ with a real folder.",
+    });
   }
   if (wikiInfo === undefined || !wikiInfo.isDirectory()) {
-    return "That path is not a wiki root: it has no wiki/ folder inside it. Repair: pass --wiki pointing at the folder that contains wiki/.";
+    return refusalLine({
+      problem:
+        "That path is not a wiki root: it has no wiki/ folder inside it.",
+      repair: "pass --wiki pointing at the folder that contains wiki/.",
+    });
   }
   const templatesInfo = statIfPresent(() =>
     lstatSync(join(wikiRoot, "templates"), { throwIfNoEntry: false }),
   );
   if (templatesInfo?.isSymbolicLink()) {
-    return "templates/ is a symbolic link; a wiki root needs a real folder. Repair: Replace templates/ with a real folder.";
+    return refusalLine({
+      problem:
+        "templates/ is a symbolic link; a wiki root needs a real folder.",
+      repair: "Replace templates/ with a real folder.",
+    });
   }
   return null;
 }

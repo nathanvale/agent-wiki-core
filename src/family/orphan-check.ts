@@ -17,6 +17,7 @@ import { listSurfaceRecords } from "../shared/note-surface.ts";
 import type { Finding } from "./rules.ts";
 import { resolveFamilyItemStore } from "./surface-check.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type OrphanCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
@@ -44,7 +45,11 @@ export function orphanedItemFindings(
       path: "wiki/",
       check: "item-store",
       kind: "orphaned-items",
-      detail: `Record "${entry.record}" has ${String(entry.itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --wiki <root> --erase.`,
+      detail: refusalLine({
+        problem: `Record "${entry.record}" has ${String(entry.itemCount)} orphaned ${itemNoun} and no filed note of an enabled family.`,
+        repair:
+          "file a note with that record ID again, or erase the record's items with ingestion-batch push --wiki <root> --erase.",
+      }),
     };
   });
 }
@@ -69,7 +74,10 @@ export function peopleListMissingRecordFindings(
       path: "wiki/",
       check: "item-store",
       kind: "people-list-record-missing",
-      detail: `People list row points to record "${entry.record}", which has ${String(entry.itemCount)} party-keyed ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID or update people-list.json.`,
+      detail: refusalLine({
+        problem: `People list row points to record "${entry.record}", which has ${String(entry.itemCount)} party-keyed ${itemNoun} and no filed note of an enabled family.`,
+        repair: "file a note with that record ID or update people-list.json.",
+      }),
     };
   });
 }

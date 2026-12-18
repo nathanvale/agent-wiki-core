@@ -1,6 +1,7 @@
 import type { BlockBodyItem } from "../../section/body/rules.ts";
 import type { ShapeFinding } from "../../shape/rules.ts";
 import { type ParsedVolumeBlock, volumeClaimLimits } from "../rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export function volumeShapeFindings(input: {
   readonly block: ParsedVolumeBlock;
@@ -71,7 +72,11 @@ export function volumeShapeFindings(input: {
   ) {
     findings.push({
       kind: "shape-provenance-malformed",
-      detail: `Volume "${block.heading}" lists ${String(block.claims.length)} claim${block.claims.length === 1 ? "" : "s"}, so provenance field "claim evidence" cannot be "none". Repair: cite each claim's backing chapter key, weekly-log row, or source locator in "claim evidence".`,
+      detail: refusalLine({
+        problem: `Volume "${block.heading}" lists ${String(block.claims.length)} claim${block.claims.length === 1 ? "" : "s"}, so provenance field "claim evidence" cannot be "none".`,
+        repair:
+          'cite each claim\'s backing chapter key, weekly-log row, or source locator in "claim evidence".',
+      }),
       isProvenance: true,
     });
   }
@@ -92,8 +97,12 @@ export function volumeOrderFindings(
     if (previousKey !== null && key >= previousKey) {
       findings.push({
         kind: "shape-block-order",
-        detail:
-          "Volumes must appear in strictly descending order newest first. Repair: order volumes newest first with one volume per calendar volume.",
+        detail: refusalLine({
+          problem:
+            "Volumes must appear in strictly descending order newest first.",
+          repair:
+            "order volumes newest first with one volume per calendar volume.",
+        }),
       });
     }
     previousKey = key;

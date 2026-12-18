@@ -39,6 +39,7 @@ import {
   hasSealedLogTail,
   parseDraftRowsForApply,
 } from "./rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type StateHandle = Pick<
   ReturnType<typeof stateAddon>,
@@ -153,7 +154,10 @@ export function resolveWeeklyLogFiles(input: {
     if (prevBytes === undefined) {
       return {
         ok: false,
-        message: `${previousPath} disappeared before write. Repair: inspect ${previousPath} and retry.`,
+        message: refusalLine({
+          problem: `${previousPath} disappeared before write.`,
+          repair: `inspect ${previousPath} and retry.`,
+        }),
       };
     }
     previousYearTarget = {
@@ -190,7 +194,10 @@ function checkTrailingUnchanged(input: {
   if (lastBytes === undefined) {
     return {
       kind: "log-unreadable",
-      message: `${lastFile.path} disappeared during read. Repair: inspect ${lastFile.path} and retry.`,
+      message: refusalLine({
+        problem: `${lastFile.path} disappeared during read.`,
+        repair: `inspect ${lastFile.path} and retry.`,
+      }),
     };
   }
   return {
@@ -228,15 +235,20 @@ function sealAndAssembleApply(input: {
   if (appendedIds === null) {
     return {
       kind: "precondition-unmet",
-      message:
-        "Draft row ID is missing after audit. Repair: check the draft row IDs and run weekly-log apply again.",
+      message: refusalLine({
+        problem: "Draft row ID is missing after audit.",
+        repair: "check the draft row IDs and run weekly-log apply again.",
+      }),
     };
   }
   const sealed = sealDraftLogRows({ tail: context.weeklyLog.tail, rows });
   if (!sealed.ok) {
     return {
       kind: "precondition-unmet",
-      message: `Draft row ${String(sealed.index + 1)} must carry "-" in its seal cell. Repair: set the seal cell to "-" and run weekly-log apply again.`,
+      message: refusalLine({
+        problem: `Draft row ${String(sealed.index + 1)} must carry "-" in its seal cell.`,
+        repair: 'set the seal cell to "-" and run weekly-log apply again.',
+      }),
     };
   }
   const targets = resolveWeeklyLogFiles({
@@ -256,7 +268,10 @@ function sealAndAssembleApply(input: {
     return {
       kind: "over-size-limit",
       targetFile,
-      message: `${targetFile} would be ${String(nextBytes.byteLength)} bytes, exceeding the ${String(weeklyLogFileLimitBytes)}-byte limit. Repair: reduce the draft size and run weekly-log apply again.`,
+      message: refusalLine({
+        problem: `${targetFile} would be ${String(nextBytes.byteLength)} bytes, exceeding the ${String(weeklyLogFileLimitBytes)}-byte limit.`,
+        repair: "reduce the draft size and run weekly-log apply again.",
+      }),
     };
   }
   return {
@@ -290,8 +305,11 @@ async function buildReadyApply(input: {
   if (parsedDraft.kind === "empty") {
     return {
       kind: "precondition-unmet",
-      message:
-        "Draft file has no rows to append. Repair: add one or more weekly log rows to the draft file and run weekly-log apply again.",
+      message: refusalLine({
+        problem: "Draft file has no rows to append.",
+        repair:
+          "add one or more weekly log rows to the draft file and run weekly-log apply again.",
+      }),
     };
   }
   if (parsedDraft.kind === "rows" && parsedDraft.canCheckUnchanged) {
@@ -316,15 +334,21 @@ async function buildReadyApply(input: {
       message: findingsRefusalText(
         `Weekly log draft refused with ${String(audit.findings.length)} finding${audit.findings.length === 1 ? "" : "s"}: `,
         audit.findings,
-        ". Repair: fix every finding in the draft and run weekly-log apply again.",
+        refusalLine({
+          problem: ".",
+          repair:
+            "fix every finding in the draft and run weekly-log apply again.",
+        }),
       ),
     };
   }
   if (parsedDraft.kind !== "rows") {
     return {
       kind: "precondition-unmet",
-      message:
-        "Draft file could not be parsed after audit. Repair: check the draft file format and run weekly-log apply again.",
+      message: refusalLine({
+        problem: "Draft file could not be parsed after audit.",
+        repair: "check the draft file format and run weekly-log apply again.",
+      }),
     };
   }
   return sealAndAssembleApply({
@@ -400,7 +424,10 @@ export async function prepareWeeklyLogApply(input: {
   if (latestKey !== null && todayIso.fileKey < latestKey) {
     return {
       kind: "clock-before-latest",
-      message: `Clock ISO week-year ${todayIso.fileKey} is earlier than the latest weekly log file ${latestKey}. Repair: check the wiki clock and run weekly-log apply again.`,
+      message: refusalLine({
+        problem: `Clock ISO week-year ${todayIso.fileKey} is earlier than the latest weekly log file ${latestKey}.`,
+        repair: "check the wiki clock and run weekly-log apply again.",
+      }),
     };
   }
   const targetFile = parseWeeklyLogRelativePath(
@@ -409,8 +436,10 @@ export async function prepareWeeklyLogApply(input: {
   if (targetFile === null) {
     return {
       kind: "precondition-unmet",
-      message:
-        "Target weekly log path is invalid. Repair: check the wiki clock and retry.",
+      message: refusalLine({
+        problem: "Target weekly log path is invalid.",
+        repair: "check the wiki clock and retry.",
+      }),
     };
   }
   return buildReadyApply({

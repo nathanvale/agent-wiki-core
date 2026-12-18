@@ -7,7 +7,7 @@ Repository tracker: `nathanvale/agent-wiki-core` (Linear syncs issues in).
 - **Spec**: one issue drafted with `to-spec`, titled `Spec <letter>: <outcome>`.
 - **Ticket**: one vertical slice, titled `Spec <letter>, ticket <n>: <slice>`, a sub-issue of its spec, with blocked-by edges to the tickets it waits on.
 - **Words**: titles and bodies use glossary words ([domain.md](domain.md)). An issue is the GitHub item; a **Finding** is what a check reports.
-- **Labels**: a spec ticket carries one category (`bug` or `enhancement`) and one triage label from [triage-labels.md](triage-labels.md). A Wayfinder map and its tickets carry only their `wayfinder:` label.
+- **Labels**: a spec ticket carries one of `bug` or `enhancement` and one triage label from [triage-labels.md](triage-labels.md). A Wayfinder map and its tickets carry only their `wayfinder:` label.
 - **Filing**: the repository owner asks for specs, tickets and maps. A problem you find yourself, here or upstream, follows [support-tracker.md](support-tracker.md).
 
 ## Additional commands
@@ -20,6 +20,8 @@ Repository tracker: `nathanvale/agent-wiki-core` (Linear syncs issues in).
 - **Label**: `gh issue edit <n> --add-label <l>` or `--remove-label <l>`.
 
 <!-- BEGIN:agent-repo-template-issue-tracker -->
+
+Bootstrap wrote this block, and the Template upgrade rewrites it; a check refuses a hand edit inside it. Write this repository's own lines above or below it.
 
 Specs, tickets and Wayfinder maps are GitHub issues; keep them out of the repository's files. Use `gh` for every operation. Labels are in [triage-labels.md](triage-labels.md); a problem met outside a task follows [support-tracker.md](support-tracker.md).
 

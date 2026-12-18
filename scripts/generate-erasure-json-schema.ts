@@ -5,7 +5,7 @@ import {
   erasureRequestSchema,
   erasureSchemaId,
 } from "../src/ingestion/erasure/rules.ts";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export function generatedErasureJsonSchema(): Record<string, unknown> {
@@ -25,6 +25,7 @@ if (import.meta.main)
     {
       check: "generate-erasure-json-schema",
       repair: "run bun run regenerate again from the repository root.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     () => {
       writeFormattedJson(

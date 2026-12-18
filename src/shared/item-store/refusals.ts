@@ -4,12 +4,16 @@ import { errorCode } from "../rumdl-config.ts";
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { StoreRefusalReason } from "./rules.ts";
+import { refusalLine } from "../refusal-line.ts";
 
 export const epochFloorRepair =
   "discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.";
 
-export const unknownErasureRequestIdText =
-  "The item store holds no erasure for that request ID. Repair: check the request ID from your original erasure request file or earlier command output (note: state report lists only unfinished operations) and run --resume-erase again.";
+export const unknownErasureRequestIdText = refusalLine({
+  problem: "The item store holds no erasure for that request ID.",
+  repair:
+    "check the request ID from your original erasure request file or earlier command output (note: state report lists only unfinished operations) and run --resume-erase again.",
+});
 
 function erasurePendingRepair(requestId: ErasureRequestId): string {
   return `run ingestion-batch push --wiki <root> --resume-erase ${requestId} to finish the pending erasure.`;
@@ -121,12 +125,19 @@ function rollbackRefusalOf(storePath: string): {
     case "writable":
       return {
         reason: "interrupted-write",
-        message: `The item store cannot be used: its last write never finished. Repair: ${interruptedWriteRepair}`,
+        message: refusalLine({
+          problem:
+            "The item store cannot be used: its last write never finished.",
+          repair: `${interruptedWriteRepair}`,
+        }),
       };
     case "unknown":
       return {
         reason: "store-error",
-        message: `The item store cannot be used: its last write never finished, and checking whether the store can be written failed (${writability.code}). Repair: ${defaultStoreRepair}`,
+        message: refusalLine({
+          problem: `The item store cannot be used: its last write never finished, and checking whether the store can be written failed (${writability.code}).`,
+          repair: `${defaultStoreRepair}`,
+        }),
       };
     case "denied":
       return null;
@@ -148,14 +159,20 @@ export function storeRefusalFrom(
   if (error instanceof ItemStoreErasurePending) {
     return {
       reason: "erasure-pending",
-      message: `The item store has a pending erasure (${error.requestId}). Repair: ${erasurePendingRepair(error.requestId)}`,
+      message: refusalLine({
+        problem: `The item store has a pending erasure (${error.requestId}).`,
+        repair: `${erasurePendingRepair(error.requestId)}`,
+      }),
       pendingRequestId: error.requestId,
     };
   }
   if (error instanceof ItemStoreProblem) {
     return {
       reason: error.reason,
-      message: `The item store cannot be used: ${error.message}. Repair: ${error.repair}`,
+      message: refusalLine({
+        problem: `The item store cannot be used: ${error.message}.`,
+        repair: `${error.repair}`,
+      }),
     };
   }
   const code: unknown = Reflect.get(Object(error), "code");
@@ -165,13 +182,19 @@ export function storeRefusalFrom(
   ) {
     return {
       reason: "busy",
-      message: `The item store cannot be used: the store is busy. Repair: ${busyStoreRepair}`,
+      message: refusalLine({
+        problem: "The item store cannot be used: the store is busy.",
+        repair: `${busyStoreRepair}`,
+      }),
     };
   }
   if (code === "SQLITE_CORRUPT" || code === "SQLITE_NOTADB") {
     return {
       reason: "corrupt",
-      message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
+      message: refusalLine({
+        problem: "The item store cannot be used: the store file is corrupt.",
+        repair: `${defaultStoreRepair}`,
+      }),
     };
   }
   const rollback =
@@ -180,17 +203,28 @@ export function storeRefusalFrom(
   if (isReadonlySqliteCode(code) || code === "EACCES" || code === "EPERM") {
     return {
       reason: "not-writable",
-      message: `The item store cannot be used: the store or its folder is not writable. Repair: ${storeFolderRepair}`,
+      message: refusalLine({
+        problem:
+          "The item store cannot be used: the store or its folder is not writable.",
+        repair: `${storeFolderRepair}`,
+      }),
     };
   }
   if (isInaccessiblePathCode(code)) {
     return {
       reason: "not-writable",
-      message: `The item store cannot be used: the item-store path cannot be accessed. Repair: ${storeFolderRepair}`,
+      message: refusalLine({
+        problem:
+          "The item store cannot be used: the item-store path cannot be accessed.",
+        repair: `${storeFolderRepair}`,
+      }),
     };
   }
   return {
     reason: "store-error",
-    message: `The item store cannot be used: the store cannot be opened (${typeof code === "string" ? code : "unknown error"}). Repair: ${defaultStoreRepair}`,
+    message: refusalLine({
+      problem: `The item store cannot be used: the store cannot be opened (${typeof code === "string" ? code : "unknown error"}).`,
+      repair: `${defaultStoreRepair}`,
+    }),
   };
 }

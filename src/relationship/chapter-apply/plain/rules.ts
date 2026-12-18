@@ -3,6 +3,11 @@ import {
   singleLine,
 } from "../../../shared/text/rules.ts";
 import { chapterRepairPlainLines } from "../repair/rules.ts";
+import {
+  hasRepair,
+  refusalLine,
+  repairLine,
+} from "../../../shared/refusal-line.ts";
 
 const maxRefusalMessageCharacters = 1800;
 
@@ -33,7 +38,7 @@ function writtenPlainLines(
 
 function hasExplicitRepairAction(detail: string): boolean {
   return (
-    detail.includes("Repair:") ||
+    hasRepair(detail) ||
     /(?:^|[\s.])Run: /.test(detail) ||
     detail.includes("Put back what the command wrote.") ||
     detail.includes("Remove it and run:")
@@ -44,7 +49,10 @@ function findingDetailWithRepair(detail: string, kind: string): string {
   if (hasExplicitRepairAction(detail)) return detail;
   const trimmed = detail.trimEnd();
   const punctuated = /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-  return `${punctuated} Repair: fix the ${kind} finding in the draft and run chapter apply again.`;
+  return refusalLine({
+    problem: `${punctuated}`,
+    repair: `fix the ${kind} finding in the draft and run chapter apply again.`,
+  });
 }
 
 function findingPlainLines(findings: readonly unknown[]): readonly string[] {
@@ -76,7 +84,7 @@ export function findingsRefusalText(
     maxCharacters: maxRefusalMessageCharacters,
     fullSuffix: "",
     truncatedSuffix: ".",
-    emptyOmittedRepair: "Repair: run with --json to inspect every finding.",
+    emptyOmittedRepair: repairLine("run with --json to inspect every finding."),
   });
 }
 
@@ -88,7 +96,7 @@ function faultPlainLines(value: unknown): readonly string[] {
   const kind = readStringField(fault, "kind");
   const repair = readStringField(fault, "repair");
   if (kind === null || repair === null) return [];
-  const repairText = repair.includes("Repair:") ? repair : `Repair: ${repair}`;
+  const repairText = hasRepair(repair) ? repair : repairLine(repair);
   return [`- (${kind}): ${repairText}`];
 }
 

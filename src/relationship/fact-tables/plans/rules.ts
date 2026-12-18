@@ -14,6 +14,7 @@ import {
   parseNonEmptyEvidence,
   parseRowEntryHeader,
 } from "../shared/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export const plansHeading = "Plans";
 
@@ -168,7 +169,11 @@ function parseOnePlanRowMetaSegment(input: {
     input.faults.push({
       kind: "fact-evidence-empty",
       rowNumber: parsedNumber,
-      detail: `Plans row ${String(parsedNumber)} must carry at least one evidence entry. Repair: cite a source locator, chapter reference, or weekly log reference.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(parsedNumber)} must carry at least one evidence entry.`,
+        repair:
+          "cite a source locator, chapter reference, or weekly log reference.",
+      }),
     });
     return;
   }

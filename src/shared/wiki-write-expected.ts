@@ -8,6 +8,7 @@ import {
   walkParentFolders,
 } from "./wiki-write-paths.ts";
 import type { WikiWriteRefusalReason } from "./wiki-write-paths.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 export type ExpectedRootedFile =
   | { readonly kind: "absent" }
@@ -124,7 +125,10 @@ export function assertExpectedRootedFile(
     throw new WikiWriteRefusal(
       relativePath,
       "target-changed",
-      `${relativePath} changed on disk before write. Repair: inspect ${relativePath} and retry.`,
+      refusalLine({
+        problem: `${relativePath} changed on disk before write.`,
+        repair: `inspect ${relativePath} and retry.`,
+      }),
     );
   }
   throw new WikiWriteRefusal(relativePath, outcome.reason, outcome.message);

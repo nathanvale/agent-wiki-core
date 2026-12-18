@@ -1,6 +1,10 @@
+import { refusalLine } from "../refusal-line.ts";
 export function textRefusal(value: string, key: string): string | null {
   if (value.isWellFormed()) return null;
-  return `Key "${key}" contains a lone surrogate. Repair: remove or replace the unpaired UTF-16 surrogate in "${key}" and try again.`;
+  return refusalLine({
+    problem: `Key "${key}" contains a lone surrogate.`,
+    repair: `remove or replace the unpaired UTF-16 surrogate in "${key}" and try again.`,
+  });
 }
 
 export function textOrder(left: string, right: string): number {
@@ -21,6 +25,8 @@ export function routeFromCommandIdentity(commandIdentity: string): string {
   const parts = commandIdentity.split(".");
   return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
 }
+
+import { hasRepair } from "../refusal-line.ts";
 
 export function singleLine(text: string): string {
   return text.replaceAll(/\s+/g, " ").trim();
@@ -59,10 +65,7 @@ export function formatBoundedFindingsRefusal(
   const omitted = input.parts.length - included.length;
   if (included.length === 0) {
     const summary = `${input.prefix}and ${String(omitted)} more (use --json for all)${input.truncatedSuffix}`;
-    if (
-      input.emptyOmittedRepair !== undefined &&
-      !summary.includes("Repair:")
-    ) {
+    if (input.emptyOmittedRepair !== undefined && !hasRepair(summary)) {
       return `${summary} ${input.emptyOmittedRepair}`;
     }
     return summary;

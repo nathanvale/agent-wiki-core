@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { partyKey } from "agent-wiki-core/ingestion";
 import type { PartyKeyOptions } from "agent-wiki-core/ingestion";
 import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
+
+const partyKeyExampleDocs = refusalDocsUrl({ page: "entry-refusal" });
 
 const exampleSecretHex =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -88,7 +90,12 @@ function buildOptions(
 function runPartyKeyExample(argv: readonly string[]): number {
   if (argv.length > 4) {
     process.stderr.write(
-      `Too many arguments (got ${String(argv.length)}, expected 3 or 4). Repair: pass secret file, handle kind, handle and optional default calling code.\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
+      `${refusalLine({
+        cause: `Too many arguments (got ${String(argv.length)}, expected 3 or 4).`,
+        repair:
+          "pass secret file, handle kind, handle and optional default calling code.",
+        docs: partyKeyExampleDocs,
+      })}\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
     );
     return 2;
   }
@@ -101,14 +108,24 @@ function runPartyKeyExample(argv: readonly string[]): number {
           ? "handle kind and handle"
           : "handle";
     process.stderr.write(
-      `Missing required arguments (${missing}). Repair: pass secret file, handle kind, handle and optional default calling code.\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
+      `${refusalLine({
+        cause: `Missing required arguments (${missing}).`,
+        repair:
+          "pass secret file, handle kind, handle and optional default calling code.",
+        docs: partyKeyExampleDocs,
+      })}\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
     );
     return 2;
   }
   const secretOutcome = readPartyKeySecretFromFile(secretFile);
   if (!secretOutcome.ok) {
     process.stderr.write(
-      `Secret cannot be read (${secretOutcome.reason}). Repair: pass an owner-only file (0600) holding 64 lower-case hexadecimal characters.\n`,
+      `${refusalLine({
+        cause: `Secret cannot be read (${secretOutcome.reason}).`,
+        repair:
+          "pass an owner-only file (0600) holding 64 lower-case hexadecimal characters.",
+        docs: partyKeyExampleDocs,
+      })}\n`,
     );
     return 1;
   }
@@ -120,14 +137,22 @@ function runPartyKeyExample(argv: readonly string[]): number {
   );
   if (input === null) {
     process.stderr.write(
-      "Invalid handle kind or missing calling code. Repair: pass phone (with calling code), email or name.\n",
+      `${refusalLine({
+        cause: "Invalid handle kind or missing calling code.",
+        repair: "pass phone (with calling code), email or name.",
+        docs: partyKeyExampleDocs,
+      })}\n`,
     );
     return 2;
   }
   const outcome = partyKey(input);
   if (!outcome.ok) {
     process.stderr.write(
-      `Party key refused (${outcome.unusable}). Repair: supply a valid handle and 32-byte secret.\n`,
+      `${refusalLine({
+        cause: `Party key refused (${outcome.unusable}).`,
+        repair: "supply a valid handle and 32-byte secret.",
+        docs: partyKeyExampleDocs,
+      })}\n`,
     );
     return 1;
   }
@@ -141,6 +166,7 @@ if (import.meta.main)
       check: "verify-party-key-example",
       repair:
         "pass secret file, handle kind, handle and optional default calling code, then rerun scripts/verify-party-key-example.ts.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     () => runPartyKeyExample(process.argv.slice(2)),
   );

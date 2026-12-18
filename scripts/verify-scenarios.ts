@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 
 const verifyHelper = join(
   "node_modules",
@@ -57,6 +57,7 @@ if (import.meta.main)
       check: "verify",
       repair:
         "run bun install and then bun run verify from the repository root.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     main,
   );

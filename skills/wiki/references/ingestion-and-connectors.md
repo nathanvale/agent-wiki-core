@@ -1,6 +1,6 @@
 # Ingestion and connectors
 
-Read this page when writing, checking or running a connector, or opening an original.
+Read this reference when writing, checking or running a connector, or opening an original.
 
 ## Batches and the push
 
@@ -56,21 +56,21 @@ Declare `scheduled: true` on a source in `IngestionDeclarations` when its record
 - **Future-item chapter cutoff:** `chapter plan` never selects items whose `occurred` is past the cutoff, so a scheduled item counts toward a chapter only after it has happened (as a contact episode of the other class).
 - **Moved events and cancellations:** when an event moves, push an item revision with the same item ID and source locator and the new `occurred` instant. When an event is cancelled, retract it so it stops being eligible.
 - **Multi-person events:** push one item per subject, each with its own item ID and sharing the same source locator. Store only the event time, subject, kind, channel and source locator; titles, places and descriptions stay at the source and are read through the original resolver.
-- **Read-only rule:** connectors never write back to calendars or propose events. Proposing an event is a suggestion the owner accepts in the source's own tool, and no wiki core command writes to an external source.
+- **Read-only rule:** connectors never write back to calendars or propose events. Proposing an event is a suggestion the owner accepts in the source's own tool, and no shared command writes to an external source.
 
 ## What every connector provides
 
 Every connector provides two things, and the core tests both:
 
 1. A stable **source locator** for every item, built from a lasting identity and encoded under a declared, versioned **locator scheme**.
-2. An **original resolver**: a read-only function kept in the consumer's private wiki and never in the wiki core, taking a source locator and returning the original text live or one of three fixed failures.
+2. An **original resolver**: a read-only function kept in the consumer's private wiki and never in the wiki core, taking a source locator and returning the original text on demand or one of three fixed failures.
 
 ## Identity preference order
 
 Pick the first identity kind the source supports and declare it in `locator.identity`:
 
-1. `source-id` (**native identity**): the source's own lasting global identifier for the record, such as a global message ID, a mail `Message-ID` header, a calendar event `UID`, or a page ID paired with a block ID.
-2. `content` (**content identity**): the SHA-256 fingerprint of the original bytes when the source has no native identity, such as an audio file or an exported document. Byte-identical originals share one record and one source locator; the locator survives renames and moves and changes when the bytes change.
+1. `source-id` (**native identity**): the source's own lasting global identifier for the record, such as a global message ID, a mail `Message-ID` header, a calendar event `UID`, or an external note ID (such as a meeting-tool `page-...` ID) paired with a block ID.
+2. `content` (**content identity**): the SHA-256 fingerprint of the original bytes when the source has no native identity, such as an audio file or an exported file. Byte-identical originals share one record and one source locator; the locator survives renames and moves and changes when the bytes change.
 
 Never build a source locator from a local row number, an offset, a position in an export, or a file path. Encode the full identity, never a prefix of it. When a record's identity has several parts, encode all of them.
 
@@ -96,7 +96,7 @@ When a source declares a scheme, `checkBatch` requires every item's locator to m
 Use `opaqueCode(bytes)` and `opaqueBytes(code)` from `agent-wiki-core/ingestion` to encode and decode identities without throwing:
 
 - `opaqueCode` prefixes `b` before unpadded lower-case RFC 4648 base32 so every digit run touches a letter and digit-only identities pass the strict contact check.
-- `opaqueCode` accepts up to 124 input bytes (200 output characters). If a source's native identity can exceed 124 bytes, declare a new scheme version (for example `v2`) over a fixed-width SHA-256 digest of the native identity and keep `v1` readable.
+- `opaqueCode` accepts up to 124 input bytes (200 output characters). If a source's native identity can exceed 124 bytes, declare a new scheme version (for example `v2`) over a fixed-width SHA-256 fingerprint of the native identity and keep `v1` readable.
 
 ## Conformance kit
 
@@ -110,15 +110,15 @@ The kit checks nine areas and returns findings carrying only `{ check, kind }` (
 4. `export-stability-and-distinctness`: repeatable locators, identical mappings across `sourceReads` (`first` and `reorderedMoved`), and distinct locators for distinct records or distinct bytes.
 5. `prefix-resistance`: identities sharing a long prefix produce distinct locators.
 6. `version-compatibility`: every declared version is covered and decodes; undeclared versions return `{ status: "version-unknown" }`.
-7. `original-resolver`: live resolver returns `found` with expected text, `not-found` for deleted records, and `version-unknown` for unknown versions; unreachable resolver returns `unavailable`; neither throws.
+7. `original-resolver`: a working resolver returns `found` with expected text, `not-found` for deleted records, and `version-unknown` for unknown versions; unreachable resolver returns `unavailable`; neither throws.
 8. `sample-batches`: every sample batch passes `checkBatch` under the connector's declarations.
 9. `scheduled-move`: when the source declares `scheduled: true`, `scheduledMoveFixture` is required and proves that moving an event keeps the same item ID and source locator, changes `occurred`, and produces valid batches under `checkBatch`.
 
-Copy and own `examples/ingestion/fixture-resolver.ts` alongside `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point so copied connectors can resolve `./fixture-resolver.ts`. The kit proves stability across exports, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
+Copy and own `examples/ingestion/fixture-resolver.ts` alongside `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point so copied connectors can resolve `./fixture-resolver.ts`. The kit proves stability across source reads, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
 
 ## Original resolver contract
 
-An `OriginalResolver` (`(locator: string) => Promise<OriginalOutcome>`) is read-only, reads the source live on the owner's machine inside the consumer's private wiki, keeps no copy, and never lives in or runs from the wiki core.
+An `OriginalResolver` (`(locator: string) => Promise<OriginalOutcome>`) is read-only, reads the source directly on the owner's machine inside the consumer's private wiki, keeps no copy, and never sits in or runs from the wiki core.
 
 A resolver never throws. Every failure returns one of three fixed statuses:
 
@@ -134,7 +134,7 @@ When `evidence show` returns a source-locator entry, it includes an `original` f
 
 1. `none`: the item's source declares no `locator` scheme, or the item is not held as eligible for this record in the item store (absent, retracted, or belonging to another record). Do not call an original resolver.
 2. `ask-owner`: the source declares a `locator` scheme, the item is held as eligible for this record, and the reply's `draftLevel` is `"strictest"` (a strictest note in a wiki whose `highestLevel` is `"strictest"`). Ask the owner before calling the consumer wiki's own original resolver.
-3. `open`: the source declares a `locator` scheme, the item is held as eligible for this record, and `draftLevel` is not `"strictest"`. The consumer wiki's own original resolver may be called live for the owner.
+3. `open`: the source declares a `locator` scheme, the item is held as eligible for this record, and `draftLevel` is not `"strictest"`. The consumer wiki's own original resolver may be called on demand for the owner.
 
 Link reference entries, chapter references, and weekly log entries carry no `original` field. The wiki core never calls an original resolver, and nothing a resolver returns is written to a note, the weekly log or the item store.
 
@@ -148,10 +148,10 @@ All examples below are fictional.
 - Native identity: global message ID `msg-global-4812`.
 - Locator: `chat:thread/v1.bnvzwollhnrxweylmfu2dqmjs` (`opaqueCode` of the UTF-8 bytes of `msg-global-4812`).
 
-### Meeting notes with page ID and transcript line block ID
+### Meeting notes with external note ID and transcript line block ID
 
 - Source: `meeting-notes`, scheme `{ "identity": "source-id", "versions": [1] }`.
-- Native identity: page ID and line block ID joined as `page-702/block-19`.
+- Native identity: meeting-tool note ID and line block ID joined as `page-702/block-19`.
 - Locator: `meeting-notes:line/v1.bobqwozjng4ydel3cnrxwg2znge4q` (`opaqueCode` of the UTF-8 bytes of `page-702/block-19`).
 
 ### Calendar with event UID and repeating occurrence start

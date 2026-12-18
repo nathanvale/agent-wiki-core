@@ -26,6 +26,7 @@ import {
   isInsideSpan,
   isoDayPattern,
 } from "./dates/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type FactRetentionFinding = {
   readonly check: "draft-audit";
@@ -213,7 +214,11 @@ function retentionFindingDetail(
   line: number,
   displayText: string,
 ): string {
-  return `Draft line ${String(line)} mentions ${kind} "${displayText}" with no backing row in a fact table or the weekly log. Repair: record the fact in Standing facts, Plans, Superseded facts, or the weekly log, or add an ordinary noun to relationship.ordinaryWords.`;
+  return refusalLine({
+    problem: `Draft line ${String(line)} mentions ${kind} "${displayText}" with no backing row in a fact table or the weekly log.`,
+    repair:
+      "record the fact in Standing facts, Plans, Superseded facts, or the weekly log, or add an ordinary noun to relationship.ordinaryWords.",
+  });
 }
 
 function collectRetentionTargets(input: {

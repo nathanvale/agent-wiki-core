@@ -8,6 +8,7 @@ import {
   parseLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { hasControlCharacter } from "../../../shared/text/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export const summaryMonthNames = [
   "Jan",
@@ -128,8 +129,11 @@ export function parseProvenanceRevisionFields(input: {
       faults: [
         {
           kind: "shape-provenance-missing-field",
-          detail:
-            'Provenance field "revised" requires "replaces <seal>" straight after it. Repair: add "; replaces <seal>" straight after the revised field.',
+          detail: refusalLine({
+            problem:
+              'Provenance field "revised" requires "replaces <seal>" straight after it.',
+            repair: 'add "; replaces <seal>" straight after the revised field.',
+          }),
         },
       ],
     };
@@ -140,8 +144,12 @@ export function parseProvenanceRevisionFields(input: {
       faults: [
         {
           kind: "shape-provenance-missing-field",
-          detail:
-            'Provenance field "replaces" requires "revised <YYYY-MM-DD>" straight before it. Repair: add "revised <YYYY-MM-DD>; " straight before the replaces field.',
+          detail: refusalLine({
+            problem:
+              'Provenance field "replaces" requires "revised <YYYY-MM-DD>" straight before it.',
+            repair:
+              'add "revised <YYYY-MM-DD>; " straight before the replaces field.',
+          }),
         },
       ],
     };
@@ -167,8 +175,11 @@ function parseRevisionReasonLine(input: {
   if (!input.text.startsWith(revisedBecausePrefix)) {
     return {
       ok: false,
-      detail:
-        'A revision reason line must read "Revised because: <reason>". Repair: format the line as "Revised because: <reason>".',
+      detail: refusalLine({
+        problem:
+          'A revision reason line must read "Revised because: <reason>".',
+        repair: 'format the line as "Revised because: <reason>".',
+      }),
     };
   }
   const reason = input.text.slice(revisedBecausePrefix.length);
@@ -179,8 +190,11 @@ function parseRevisionReasonLine(input: {
   ) {
     return {
       ok: false,
-      detail:
-        'A revision reason line must carry non-empty single-line text after "Revised because: ". Repair: provide single-line reason text after "Revised because: ".',
+      detail: refusalLine({
+        problem:
+          'A revision reason line must carry non-empty single-line text after "Revised because: ".',
+        repair: 'provide single-line reason text after "Revised because: ".',
+      }),
     };
   }
   return { ok: true, reason };
@@ -214,8 +228,10 @@ export function readChapterRevisionReasonLine(input: {
     return {
       kind: "invalid",
       text: entry.text,
-      detail:
-        'A draft chapter must not carry a "Revised because:" line. Repair: remove the "Revised because:" line from the draft chapter.',
+      detail: refusalLine({
+        problem: 'A draft chapter must not carry a "Revised because:" line.',
+        repair: 'remove the "Revised because:" line from the draft chapter.',
+      }),
       line: entry.line,
     };
   }
@@ -223,8 +239,11 @@ export function readChapterRevisionReasonLine(input: {
     return {
       kind: "invalid",
       text: entry.text,
-      detail:
-        'A non-revised approved chapter must not carry a "Revised because:" line. Repair: remove the "Revised because:" line from this chapter.',
+      detail: refusalLine({
+        problem:
+          'A non-revised approved chapter must not carry a "Revised because:" line.',
+        repair: 'remove the "Revised because:" line from this chapter.',
+      }),
       line: entry.line,
     };
   }

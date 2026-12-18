@@ -5,7 +5,7 @@ The kernel's skills are installed under `.agents/skills/` (and linked under `.cl
 - Write commands on the agent-cli-kernel package: read `.agents/skills/agent-cli-kernel/SKILL.md`.
 - Prove that a CLI built on agent-cli-kernel really works, the way a user meets it: read `.agents/skills/verify-cli/SKILL.md`.
 
-Maintainer skill (public boundary, subpath exports, kernel Pin, shipped pointer, glossary token count): read `.agents/skills/maintain-agent-wiki-core/SKILL.md`.
+Maintainer skill (public boundary, package subpaths, kernel Pin, shipped pointer, glossary token count): read `.agents/skills/maintain-agent-wiki-core/SKILL.md`.
 
 Use the existing repository CLI at src/cli.ts. Add commands through src/commands.ts.
 Keep domain implementation in separate files and preserve one public application CLI.
@@ -56,16 +56,16 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 ## Comments
 
-Lint refuses a comment in code, so say it in a name, a type or a test title.
+ESLint refuses a comment in code, so say it in a name, a type or a test title.
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
-The lint rule files in config/ are the template's. Change a lint rule in the template, not here.
+The ESLint rule files in config/ are the template's. Change an ESLint rule in the template, not here.
 
 <!-- BEGIN:agent-repo-template-upgrade-routes -->
 
 ## Template upgrades
 
-`.template.json` is this repository's stamp: the template commit it was made from (`templateRevision`) and the records of the template's Marked blocks. A Template upgrade reads it from the committed HEAD and rewrites it, so never edit it by hand.
+`.template.json` is this repository's stamp: the template commit it was made from (`templateRevision`), the records of the template's Marked blocks, and the hash of each Markdown file Bootstrap wrote (`templateFilesSha256`). A Template upgrade reads it from the committed HEAD and rewrites it, so never edit it by hand.
 
 Take a Template upgrade from a checkout of the template (nathanvale/agent-repo-template), not from here, with PATH set to this repository's folder. Preview first, then apply onto a branch:
 

@@ -10,6 +10,7 @@ import {
   openableLogKinds,
   parseLogKind,
 } from "../rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 const openableLogKindSet: ReadonlySet<string> = new Set(openableLogKinds);
 
@@ -72,7 +73,10 @@ function nextTimeFindings(row: WeeklyLogRow): readonly WeeklyLogFinding[] {
       path: row.file,
       line: row.line,
       kind: "next-time-dated",
-      detail: `${row.file}:${String(row.line)}: Row "${row.id}" is a next-time note and never holds a copied date. Repair: set the event cell to "-".`,
+      detail: refusalLine({
+        problem: `${row.file}:${String(row.line)}: Row "${row.id}" is a next-time note and never holds a copied date.`,
+        repair: 'set the event cell to "-".',
+      }),
     },
   ];
 }
@@ -97,7 +101,10 @@ function doneRefFindings(
         path: row.file,
         line: row.line,
         kind: "done-refs",
-        detail: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}", which does not resolve to an earlier row for record "${row.record}". Repair: cite an earlier open row ID (next-time, commitment, plan, booking, or care) for record "${row.record}".`,
+        detail: refusalLine({
+          problem: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}", which does not resolve to an earlier row for record "${row.record}".`,
+          repair: `cite an earlier open row ID (next-time, commitment, plan, booking, or care) for record "${row.record}".`,
+        }),
       });
       continue;
     }
@@ -106,7 +113,10 @@ function doneRefFindings(
         path: row.file,
         line: row.line,
         kind: "done-refs",
-        detail: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}", which belongs to record "${target.record}", not "${row.record}". Repair: cite an earlier open row ID for record "${row.record}".`,
+        detail: refusalLine({
+          problem: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}", which belongs to record "${target.record}", not "${row.record}".`,
+          repair: `cite an earlier open row ID for record "${row.record}".`,
+        }),
       });
       continue;
     }
@@ -118,7 +128,10 @@ function doneRefFindings(
         path: row.file,
         line: row.line,
         kind: "done-refs",
-        detail: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}" of kind "${target.kind.name}", which cannot be closed by done. Repair: cite an earlier row of kind next-time, commitment, plan, booking, or care for record "${row.record}".`,
+        detail: refusalLine({
+          problem: `${row.file}:${String(row.line)}: Done row "${row.id}" references "${refId}" of kind "${target.kind.name}", which cannot be closed by done.`,
+          repair: `cite an earlier row of kind next-time, commitment, plan, booking, or care for record "${row.record}".`,
+        }),
       });
     }
   }
@@ -138,7 +151,10 @@ function suggestionFindings(input: {
         path: row.file,
         line: row.line,
         kind: "suggestion-kind",
-        detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" must open with "<proposed-kind>: ". Repair: prefix the summary with "<proposed-kind>: " naming a core log kind or an archetype kind active on record "${row.record}".`,
+        detail: refusalLine({
+          problem: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" must open with "<proposed-kind>: ".`,
+          repair: `prefix the summary with "<proposed-kind>: " naming a core log kind or an archetype kind active on record "${row.record}".`,
+        }),
       },
     ];
   }
@@ -148,7 +164,11 @@ function suggestionFindings(input: {
         path: row.file,
         line: row.line,
         kind: "suggestion-kind",
-        detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" cannot propose "${proposed}". Repair: propose a core log kind or active archetype kind other than suggestion, done, correction, pattern-confirmed, pattern-dismissed, or owner-note.`,
+        detail: refusalLine({
+          problem: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" cannot propose "${proposed}".`,
+          repair:
+            "propose a core log kind or active archetype kind other than suggestion, done, correction, pattern-confirmed, pattern-dismissed, or owner-note.",
+        }),
       },
     ];
   }
@@ -165,7 +185,10 @@ function suggestionFindings(input: {
       path: row.file,
       line: row.line,
       kind: "suggestion-kind",
-      detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" proposes "${safeProposed}", which is neither a core log kind nor an active archetype kind for record "${row.record}". Repair: prefix the summary with a valid core log kind or an archetype kind active on record "${row.record}".`,
+      detail: refusalLine({
+        problem: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" proposes "${safeProposed}", which is neither a core log kind nor an active archetype kind for record "${row.record}".`,
+        repair: `prefix the summary with a valid core log kind or an archetype kind active on record "${row.record}".`,
+      }),
     },
   ];
 }

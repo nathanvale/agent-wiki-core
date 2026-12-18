@@ -9,6 +9,7 @@ import {
 import type { ChapterKey } from "../../shared/item-store/rules.ts";
 import { hasRelationshipWordRun, wordsPattern } from "../rules.ts";
 import type { Bytes } from "../weekly-log/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const bytesSchema = z.int().min(0).brand<"Bytes">();
 
@@ -42,8 +43,11 @@ export function parseReopenCommandMode(parsed: {
   }
   return {
     ok: false,
-    message:
-      "Chapter reopen needs one of --because-file <path>, --from-edit, or --dismiss. Repair: pass one mode option and run chapter reopen again.",
+    message: refusalLine({
+      problem:
+        "Chapter reopen needs one of --because-file <path>, --from-edit, or --dismiss.",
+      repair: "pass one mode option and run chapter reopen again.",
+    }),
   };
 }
 
@@ -71,39 +75,56 @@ export function parseReopenReason(input: {
     return {
       ok: false,
       kind: "empty",
-      message:
-        "The reopen reason file is empty. Repair: write one non-empty line explaining why the chapter is being reopened and run chapter reopen again.",
+      message: refusalLine({
+        problem: "The reopen reason file is empty.",
+        repair:
+          "write one non-empty line explaining why the chapter is being reopened and run chapter reopen again.",
+      }),
     };
   }
   if (hasControlOrLineEnd(trimmed)) {
     return {
       ok: false,
       kind: "multiline-or-control",
-      message:
-        "The reopen reason must be a single line with no line breaks or control characters. Repair: replace the file with one plain line and run chapter reopen again.",
+      message: refusalLine({
+        problem:
+          "The reopen reason must be a single line with no line breaks or control characters.",
+        repair:
+          "replace the file with one plain line and run chapter reopen again.",
+      }),
     };
   }
   if ([...trimmed].length > reopenReasonLimit) {
     return {
       ok: false,
       kind: "too-long",
-      message: `The reopen reason exceeds ${String(reopenReasonLimit)} characters. Repair: shorten the reason to at most ${String(reopenReasonLimit)} characters and run chapter reopen again.`,
+      message: refusalLine({
+        problem: `The reopen reason exceeds ${String(reopenReasonLimit)} characters.`,
+        repair: `shorten the reason to at most ${String(reopenReasonLimit)} characters and run chapter reopen again.`,
+      }),
     };
   }
   if (trimmed.startsWith(">")) {
     return {
       ok: false,
       kind: "blockquote",
-      message:
-        "The reopen reason must not be a blockquote. Repair: state the reason in your own plain sentence without leading '>' and run chapter reopen again.",
+      message: refusalLine({
+        problem: "The reopen reason must not be a blockquote.",
+        repair:
+          "state the reason in your own plain sentence without leading '>' and run chapter reopen again.",
+      }),
     };
   }
   if (hasRelationshipWordRun(trimmed)) {
     return {
       ok: false,
       kind: "quote-run",
-      message:
-        "The reopen reason must not contain a quoted run of four or more words. Repair: summarize the reason in your own words without long quotes and run chapter reopen again.",
+      message: refusalLine({
+        problem:
+          "The reopen reason must not contain a quoted run of four or more words.",
+        repair:
+          "summarize the reason in your own words without long quotes and run chapter reopen again.",
+      }),
     };
   }
   const labelPattern = wordsPattern(input.labelWords);
@@ -111,16 +132,24 @@ export function parseReopenReason(input: {
     return {
       ok: false,
       kind: "label-word",
-      message:
-        "The reopen reason contains a label word that is not allowed in relationship notes. Repair: describe what changed in plain factual words and run chapter reopen again.",
+      message: refusalLine({
+        problem:
+          "The reopen reason contains a label word that is not allowed in relationship notes.",
+        repair:
+          "describe what changed in plain factual words and run chapter reopen again.",
+      }),
     };
   }
   if (contactValues(trimmed, { mode: "strict" }).length > 0) {
     return {
       ok: false,
       kind: "contact-value",
-      message:
-        "The reopen reason contains a contact value (phone number or email address). Repair: remove all phone numbers and email addresses from the reason file and run chapter reopen again.",
+      message: refusalLine({
+        problem:
+          "The reopen reason contains a contact value (phone number or email address).",
+        repair:
+          "remove all phone numbers and email addresses from the reason file and run chapter reopen again.",
+      }),
     };
   }
   const branded = parseReopenReasonBrand(trimmed);
@@ -128,8 +157,11 @@ export function parseReopenReason(input: {
     return {
       ok: false,
       kind: "empty",
-      message:
-        "The reopen reason is not valid. Repair: write one plain line of at most 200 characters and run chapter reopen again.",
+      message: refusalLine({
+        problem: "The reopen reason is not valid.",
+        repair:
+          "write one plain line of at most 200 characters and run chapter reopen again.",
+      }),
     };
   }
   return { ok: true, reason: branded };

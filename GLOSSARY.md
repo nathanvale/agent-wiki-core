@@ -43,7 +43,7 @@ _Avoid_: upgrade, bump; Pin move (unqualified: the template owns Pin move)
 
 **Shared command**:
 A command the wiki core ships for consumer wikis to mount.
-_Avoid_: core command, generic command, plugin
+_Avoid_: core command, generic command; plugin (Obsidian's)
 
 **Mount**:
 To add a shared command to a consumer wiki's own command-line tool, under
@@ -53,7 +53,7 @@ _Avoid_: install (a pointer skill is installed), register, wire
 **Capability**:
 A named part of the wiki core that a consumer wiki switches on. A consumer
 that leaves it off gets none of its fields, rules or commands.
-_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on);
+_Avoid_: feature (verify-cli's); module; plugin (Obsidian's); add-on (the kernel owns Add-on);
 capabilities (a kernel command's list of the add-ons it uses)
 
 **Wiki skill**:
@@ -126,17 +126,17 @@ _Avoid_: installed family (that is a family whose template is in the wiki)
 
 **Wiki**:
 One domain's Markdown knowledge: its notes and its family templates.
-_Avoid_: vault, second brain, knowledge base
+_Avoid_: second brain, knowledge base; vault (Obsidian's)
 
 **Wiki root**:
 The folder that holds one wiki. A shared command's `--wiki` option takes a
 wiki root. Obsidian calls it a vault.
-_Avoid_: vault, repo, workspace
+_Avoid_: repo; vault (Obsidian's); workspace (Obsidian's)
 
 **Wiki folder**:
 The `wiki/` folder inside a wiki root. It holds the family folders and the
 family-free folders.
-_Avoid_: vault; wiki (for the folder: a wiki is the whole)
+_Avoid_: vault (Obsidian's); wiki (for the folder: a wiki is the whole)
 
 **Unfiled folder**:
 The one folder inside the wiki folder where notes wait before they are filed. A
@@ -151,11 +151,6 @@ the owner's own. No ingested item is overwritten, and only an erasure removes
 one; a block entry is replaced when its block is written again.
 _Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual
 name); store (unqualified: the kernel has a rooted store)
-
-**Store ID**:
-The identity a wiki gives its item store. A moved or cloned wiki that keeps it
-uses the same item store; an independent wiki has its own.
-_Avoid_: wiki ID, database name; root path (a path is not an identity)
 
 **Note**:
 One Markdown file inside the wiki folder, or its counterpart on a note surface
@@ -446,7 +441,7 @@ _Avoid_: direct edit, note patch
 One thing a check reports about one path, with a kind and a detail, or about one
 position in a batch, with a kind only. A finding of `family check` also names
 the check that reported it. Code may say problem and error.
-_Avoid_: issue, violation
+_Avoid_: issue (a GitHub issue is a tracker item, not a finding), violation
 
 **Note check**:
 The check that runs the pinned Markdown linter over a wiki root's notes and
@@ -511,3 +506,14 @@ Said of a section that has not changed since it was added.
 **Tool status**:
 What the status command reports: that the command-line tool runs. It is not a
 record's status.
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+A decision record: one hard-to-reverse design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

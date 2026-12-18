@@ -24,6 +24,7 @@ import type {
   StoreSummaryData,
   StoreSummaryPartiesBySource,
 } from "./summary/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type ItemStoreSummaryOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -101,7 +102,10 @@ async function runItemStoreSummary(
   if (!tableOutcome.ok) {
     return {
       kind: "refused",
-      message: `${tableOutcome.path} cannot be used (${tableOutcome.detail}). Repair: fix family-table.json and run the command again.`,
+      message: refusalLine({
+        problem: `${tableOutcome.path} cannot be used (${tableOutcome.detail}).`,
+        repair: "fix family-table.json and run the command again.",
+      }),
     };
   }
   const listedOutcome = await listSurfaceRecords(

@@ -168,6 +168,14 @@ export function findUnboundCatchLines(
 }
 
 function expressionContainsRepairText(node: ts.Node): boolean {
+  if (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    (node.expression.text === "refusalLine" ||
+      node.expression.text === "repairLine")
+  ) {
+    return true;
+  }
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     return node.text.includes("Repair:");
   }

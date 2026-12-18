@@ -35,6 +35,7 @@ import {
   recordTitleOf,
 } from "./record-lists.ts";
 import type { RhythmRecordLists } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type RhythmRecordsOptions = {
   readonly cli: string;
@@ -69,8 +70,10 @@ function refusalOf(
     case "weekly-log-problem":
       return {
         kind: "refused",
-        message:
-          "Weekly log is invalid. Repair: fix the weekly-log finding that family check names.",
+        message: refusalLine({
+          problem: "Weekly log is invalid.",
+          repair: "fix the weekly-log finding that family check names.",
+        }),
       };
     default: {
       const unhandled: never = outcome;

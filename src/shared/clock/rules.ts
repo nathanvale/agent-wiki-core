@@ -1,3 +1,4 @@
+import { refusalLine } from "../refusal-line.ts";
 export type ClockSettingKey =
   | "calendar.clock"
   | "family.clock"
@@ -29,14 +30,20 @@ export function readClock(
       const reason = detail === "" ? "" : ` (${detail})`;
       return {
         ok: false,
-        message: `The configured clock threw while reading the current instant${reason}. Repair: return a valid Date from ${settingKey} without throwing and run the command again.`,
+        message: refusalLine({
+          problem: `The configured clock threw while reading the current instant${reason}.`,
+          repair: `return a valid Date from ${settingKey} without throwing and run the command again.`,
+        }),
       };
     }
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     return {
       ok: false,
-      message: `The configured clock returned an invalid instant. Repair: return a valid Date from ${settingKey} and run the command again.`,
+      message: refusalLine({
+        problem: "The configured clock returned an invalid instant.",
+        repair: `return a valid Date from ${settingKey} and run the command again.`,
+      }),
     };
   }
   return { ok: true, now };

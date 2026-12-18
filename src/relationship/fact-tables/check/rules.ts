@@ -27,6 +27,7 @@ import {
   contactValueFindingsForRow,
   headerAndUnexpectedFindingsFor,
 } from "./shared/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 const classifiedRowExample =
   "group=<group>; known-by=<known-by>; evidence=<entries>";
@@ -98,6 +99,54 @@ function checkFactTableBlock<
   return findings;
 }
 
+function pushFactRowBaseFindings(input: {
+  readonly findings: FactTableFinding[];
+  readonly tableHeading: string;
+  readonly rowNumber: number;
+  readonly line: number;
+  readonly fact: string;
+  readonly value: string;
+  readonly since: unknown;
+}): void {
+  const { findings, tableHeading, rowNumber, line, fact, value, since } = input;
+  if (
+    fact.trim() === "" ||
+    fact === "-" ||
+    value.trim() === "" ||
+    value === "-"
+  ) {
+    findings.push({
+      kind: "fact-row-shape",
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(rowNumber)} must have non-empty Fact and Value entries.`,
+        repair: `provide both Fact and Value for row ${String(rowNumber)}.`,
+      }),
+      line,
+    });
+  }
+  if (fact.trim().toLowerCase() === "birthday") {
+    findings.push({
+      kind: "fact-held-by-contact",
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(rowNumber)} records a Birthday, which belongs in your contact source rather than the table.`,
+        repair: `remove the Birthday row from ${tableHeading}.`,
+      }),
+      line,
+    });
+  }
+  if (since === null) {
+    findings.push({
+      kind: "fact-since-invalid",
+      detail: refusalLine({
+        problem: `${tableHeading} row ${String(rowNumber)} has a malformed Since value.`,
+        repair:
+          'use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.',
+      }),
+      line,
+    });
+  }
+}
+
 function standingFactRowFindingsFor(
   row: StandingFactRow,
   hasQuoteRun: (text: string) => boolean,
@@ -113,49 +162,41 @@ function standingFactRowFindingsFor(
   if (row.parsed.kind === "wrong-shape") {
     findings.push({
       kind: "fact-row-shape",
-      detail: `Standing facts row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(standingFactsHeader.length)} (${standingFactsHeader.join(" | ")}). Repair: keep exactly four pipe-separated entries on one line.`,
+      detail: refusalLine({
+        problem: `Standing facts row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(standingFactsHeader.length)} (${standingFactsHeader.join(" | ")}).`,
+        repair: "keep exactly four pipe-separated entries on one line.",
+      }),
       line: row.line,
     });
     return findings;
   }
   const { fact, value, since, asOf } = row.parsed;
-  if (
-    fact.trim() === "" ||
-    fact === "-" ||
-    value.trim() === "" ||
-    value === "-"
-  ) {
-    findings.push({
-      kind: "fact-row-shape",
-      detail: `Standing facts row ${String(row.rowNumber)} must have non-empty Fact and Value entries. Repair: provide both Fact and Value for row ${String(row.rowNumber)}.`,
-      line: row.line,
-    });
-  }
-  if (fact.trim().toLowerCase() === "birthday") {
-    findings.push({
-      kind: "fact-held-by-contact",
-      detail: `Standing facts row ${String(row.rowNumber)} records a Birthday, which belongs in your contact source rather than the table. Repair: remove the Birthday row from Standing facts.`,
-      line: row.line,
-    });
-  }
-  if (since === null) {
-    findings.push({
-      kind: "fact-since-invalid",
-      detail: `Standing facts row ${String(row.rowNumber)} has a malformed Since value. Repair: use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.`,
-      line: row.line,
-    });
-  }
+  pushFactRowBaseFindings({
+    findings,
+    tableHeading: "Standing facts",
+    rowNumber: row.rowNumber,
+    line: row.line,
+    fact,
+    value,
+    since,
+  });
   if (asOf === null) {
     findings.push({
       kind: "fact-as-of-invalid",
-      detail: `Standing facts row ${String(row.rowNumber)} has a malformed As of value. Repair: use a real YYYY-MM-DD date, optionally followed by " check".`,
+      detail: refusalLine({
+        problem: `Standing facts row ${String(row.rowNumber)} has a malformed As of value.`,
+        repair: 'use a real YYYY-MM-DD date, optionally followed by " check".',
+      }),
       line: row.line,
     });
   }
   if (hasQuoteRun(fact) || hasQuoteRun(value)) {
     findings.push({
       kind: "quote-run",
-      detail: `Standing facts row ${String(row.rowNumber)} carries a double-quoted run of four or more words. Repair: paraphrase the fact in plain words.`,
+      detail: refusalLine({
+        problem: `Standing facts row ${String(row.rowNumber)} carries a double-quoted run of four or more words.`,
+        repair: "paraphrase the fact in plain words.",
+      }),
       line: row.line,
     });
   }
@@ -204,7 +245,10 @@ function planRowFindingsFor(input: {
   if (row.parsed.kind === "wrong-shape") {
     findings.push({
       kind: "fact-row-shape",
-      detail: `Plans row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(plansHeader.length)} (${plansHeader.join(" | ")}). Repair: keep exactly three pipe-separated entries on one line.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(plansHeader.length)} (${plansHeader.join(" | ")}).`,
+        repair: "keep exactly three pipe-separated entries on one line.",
+      }),
       line: row.line,
     });
     return findings;
@@ -213,35 +257,51 @@ function planRowFindingsFor(input: {
   if (plan.trim() === "" || plan === "-") {
     findings.push({
       kind: "fact-row-shape",
-      detail: `Plans row ${String(row.rowNumber)} must have a non-empty Plan entry. Repair: provide a Plan description for row ${String(row.rowNumber)}.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} must have a non-empty Plan entry.`,
+        repair: `provide a Plan description for row ${String(row.rowNumber)}.`,
+      }),
       line: row.line,
     });
   }
   if (asOf === null) {
     findings.push({
       kind: "fact-as-of-invalid",
-      detail: `Plans row ${String(row.rowNumber)} has a malformed As of value. Repair: use a real YYYY-MM-DD date, optionally followed by " check".`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} has a malformed As of value.`,
+        repair: 'use a real YYYY-MM-DD date, optionally followed by " check".',
+      }),
       line: row.line,
     });
   }
   if (planStatus === null) {
     findings.push({
       kind: "plan-status-invalid",
-      detail: `Plans row ${String(row.rowNumber)} has an invalid Plan status value. Repair: use open, done, or dropped.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} has an invalid Plan status value.`,
+        repair: "use open, done, or dropped.",
+      }),
       line: row.line,
     });
   }
   if (hasQuoteRun(plan)) {
     findings.push({
       kind: "quote-run",
-      detail: `Plans row ${String(row.rowNumber)} carries a double-quoted run of four or more words. Repair: paraphrase the plan in plain words.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} carries a double-quoted run of four or more words.`,
+        repair: "paraphrase the plan in plain words.",
+      }),
       line: row.line,
     });
   }
   if (labelPattern !== null && labelPattern.test(plan)) {
     findings.push({
       kind: "label-word",
-      detail: `Plans row ${String(row.rowNumber)} carries a label word. Repair: describe the plan in plain actions without labelling the person.`,
+      detail: refusalLine({
+        problem: `Plans row ${String(row.rowNumber)} carries a label word.`,
+        repair:
+          "describe the plan in plain actions without labelling the person.",
+      }),
       line: row.line,
     });
   }
@@ -294,49 +354,42 @@ function supersededFactRowFindingsFor(
   if (row.parsed.kind === "wrong-shape") {
     findings.push({
       kind: "fact-row-shape",
-      detail: `Superseded facts row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(supersededFactsHeader.length)} (${supersededFactsHeader.join(" | ")}). Repair: keep exactly four pipe-separated entries on one line.`,
+      detail: refusalLine({
+        problem: `Superseded facts row ${String(row.rowNumber)} has ${String(row.rawEntries.length)} entries; expected ${String(supersededFactsHeader.length)} (${supersededFactsHeader.join(" | ")}).`,
+        repair: "keep exactly four pipe-separated entries on one line.",
+      }),
       line: row.line,
     });
     return findings;
   }
   const { fact, value, since, until } = row.parsed;
-  if (
-    fact.trim() === "" ||
-    fact === "-" ||
-    value.trim() === "" ||
-    value === "-"
-  ) {
-    findings.push({
-      kind: "fact-row-shape",
-      detail: `Superseded facts row ${String(row.rowNumber)} must have non-empty Fact and Value entries. Repair: provide both Fact and Value for row ${String(row.rowNumber)}.`,
-      line: row.line,
-    });
-  }
-  if (fact.trim().toLowerCase() === "birthday") {
-    findings.push({
-      kind: "fact-held-by-contact",
-      detail: `Superseded facts row ${String(row.rowNumber)} records a Birthday, which belongs in your contact source rather than the table. Repair: remove the Birthday row from Superseded facts.`,
-      line: row.line,
-    });
-  }
-  if (since === null) {
-    findings.push({
-      kind: "fact-since-invalid",
-      detail: `Superseded facts row ${String(row.rowNumber)} has a malformed Since value. Repair: use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.`,
-      line: row.line,
-    });
-  }
+  pushFactRowBaseFindings({
+    findings,
+    tableHeading: "Superseded facts",
+    rowNumber: row.rowNumber,
+    line: row.line,
+    fact,
+    value,
+    since,
+  });
   if (until === null) {
     findings.push({
       kind: "fact-until-invalid",
-      detail: `Superseded facts row ${String(row.rowNumber)} has a malformed Until value. Repair: use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.`,
+      detail: refusalLine({
+        problem: `Superseded facts row ${String(row.rowNumber)} has a malformed Until value.`,
+        repair:
+          'use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.',
+      }),
       line: row.line,
     });
   }
   if (hasQuoteRun(fact) || hasQuoteRun(value)) {
     findings.push({
       kind: "quote-run",
-      detail: `Superseded facts row ${String(row.rowNumber)} carries a double-quoted run of four or more words. Repair: paraphrase the fact in plain words.`,
+      detail: refusalLine({
+        problem: `Superseded facts row ${String(row.rowNumber)} carries a double-quoted run of four or more words.`,
+        repair: "paraphrase the fact in plain words.",
+      }),
       line: row.line,
     });
   }

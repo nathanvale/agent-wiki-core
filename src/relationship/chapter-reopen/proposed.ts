@@ -46,6 +46,7 @@ import {
   readExistingReopenRequest,
   readSectionAndChapter,
 } from "./prepare.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 async function verifyChapterSealedReadBack(params: {
   readonly access: SectionAccess;
@@ -328,7 +329,10 @@ async function prepareBrokenSealFromEdit(params: {
       ok: false,
       failure: mapSurfaceFault({
         kind: "invalid-edit",
-        repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit again.`,
+        repair: refusalLine({
+          problem: `${details}`,
+          repair: `fix the note header fields in ${section.note.location.label} and run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit again.`,
+        }),
       }),
     };
   }
@@ -349,7 +353,11 @@ async function prepareBrokenSealFromEdit(params: {
         ok: false,
         failure: {
           kind: "precondition",
-          message: `Proposed reopen lines exceed ${String(reopenProposedLinesLimit)} characters. Repair: shorten the hand edit or dismiss the existing proposal before running chapter reopen --from-edit again.`,
+          message: refusalLine({
+            problem: `Proposed reopen lines exceed ${String(reopenProposedLinesLimit)} characters.`,
+            repair:
+              "shorten the hand edit or dismiss the existing proposal before running chapter reopen --from-edit again.",
+          }),
         },
       };
     }
@@ -376,7 +384,10 @@ async function prepareBrokenSealFromEdit(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} did not need restoration. Repair: run family check --wiki <root> and retry.`,
+        message: refusalLine({
+          problem: `Chapter ${input.chapterKey} did not need restoration.`,
+          repair: "run family check --wiki <root> and retry.",
+        }),
       },
     };
   }
@@ -434,7 +445,10 @@ export async function prepareProposedReopen(params: {
       ok: false,
       failure: {
         kind: "precondition",
-        message: `Chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair to restore it.`,
+        message: refusalLine({
+          problem: `Chapter ${input.chapterKey} is missing from the note.`,
+          repair: `run chapter apply --wiki <root> --record ${input.recordId} --repair to restore it.`,
+        }),
       },
     };
   }

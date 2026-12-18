@@ -22,6 +22,7 @@ import type {
   resolveApprovedChapterForRevision,
 } from "../../revisions/rules.ts";
 import { parseChapterProvenance } from "../../section/provenance/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type ChapterApplyInput =
   | { readonly kind: "repair" }
@@ -48,8 +49,11 @@ export function parseChapterApplyInput(parsed: {
   if (draftPath === undefined) {
     return {
       ok: false,
-      message:
-        "Chapter apply needs either --draft <path> or --repair. Repair: pass --draft <path> to audit and write a section, or --repair to restore approved chapters.",
+      message: refusalLine({
+        problem: "Chapter apply needs either --draft <path> or --repair.",
+        repair:
+          "pass --draft <path> to audit and write a section, or --repair to restore approved chapters.",
+      }),
     };
   }
   const rawRevise = parsed["--revise"];
@@ -60,8 +64,10 @@ export function parseChapterApplyInput(parsed: {
   if (chapterKey === null) {
     return {
       ok: false,
-      message:
-        "Chapter key for --revise must use yyyy-mm format. Repair: pass --revise <yyyy-mm> and run chapter apply again.",
+      message: refusalLine({
+        problem: "Chapter key for --revise must use yyyy-mm format.",
+        repair: "pass --revise <yyyy-mm> and run chapter apply again.",
+      }),
     };
   }
   return { ok: true, input: { kind: "revise", draftPath, chapterKey } };
@@ -133,15 +139,31 @@ function unresolvedRevisionMessage(
 ): string {
   switch (reason) {
     case "folded":
-      return `Chapter ${chapterKey} has been folded out of the note and cannot be revised. Repair: choose an approved chapter still in the note.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has been folded out of the note and cannot be revised.`,
+        repair: "choose an approved chapter still in the note.",
+      });
     case "draft":
-      return `Chapter ${chapterKey} is a draft chapter and cannot be revised with --revise. Repair: apply it without --revise.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is a draft chapter and cannot be revised with --revise.`,
+        repair: "apply it without --revise.",
+      });
     case "hand-kept":
-      return `Chapter ${chapterKey} is a hand-kept chapter and has no sealed block entry to revise. Repair: edit hand-kept chapters directly.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is a hand-kept chapter and has no sealed block entry to revise.`,
+        repair: "edit hand-kept chapters directly.",
+      });
     case "unknown":
-      return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --revise <yyyy-mm> and run chapter apply again.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} was not found as an approved chapter in this record.`,
+        repair: "check --revise <yyyy-mm> and run chapter apply again.",
+      });
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has an invalid block entry in the item store.`,
+        repair:
+          "run family check --wiki <root> and inspect the item store before retrying.",
+      });
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -164,7 +186,10 @@ function openRevisionStateOf(input: {
     return nextVersion === null
       ? {
           kind: "ineligible",
-          message: `Chapter ${chapterKey} has an invalid next block version. Repair: inspect the item store before retrying.`,
+          message: refusalLine({
+            problem: `Chapter ${chapterKey} has an invalid next block version.`,
+            repair: "inspect the item store before retrying.",
+          }),
         }
       : { kind: "to-write", request, entry, noteState, nextVersion };
   }
@@ -187,7 +212,10 @@ function openRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+    message: refusalLine({
+      problem: `Open reopen request for chapter ${chapterKey} targets seal "${request.targetSeal}", which no longer matches the in-force block entry seal "${entry.seal}".`,
+      repair: `run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+    }),
   };
 }
 
@@ -214,7 +242,10 @@ function closedRevisionStateOf(input: {
   }
   return {
     kind: "ineligible",
-    message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed). Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+    message: refusalLine({
+      problem: `Chapter ${chapterKey} has no open reopen request for record "${recordId}" (its reopen request is closed).`,
+      repair: `run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+    }),
   };
 }
 
@@ -229,13 +260,19 @@ export function chapterRevisionStateOf(input: {
   if (request === null) {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+      message: refusalLine({
+        problem: `Chapter ${chapterKey} has no open reopen request for record "${recordId}".`,
+        repair: `run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+      }),
     };
   }
   if (request.state === "proposed") {
     return {
       kind: "ineligible",
-      message: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}". Repair: confirm it with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
+      message: refusalLine({
+        problem: `Chapter ${chapterKey} only has a proposed reopen request for record "${recordId}".`,
+        repair: `confirm it with chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> before revising.`,
+      }),
     };
   }
   if (!resolved.ok) {
@@ -287,9 +324,15 @@ export function revisionNoteStateRefusalText(input: {
 }): string {
   switch (input.state.kind) {
     case "seal-broken":
-      return `Revised chapter ${input.chapterKey} no longer matches its seal on disk. Repair: run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`;
+      return refusalLine({
+        problem: `Revised chapter ${input.chapterKey} no longer matches its seal on disk.`,
+        repair: `run chapter reopen --wiki <root> --record ${input.recordId} --reference ${input.chapterKey} --from-edit to preserve any hand edit and restore the sealed chapter.`,
+      });
     case "missing":
-      return `Revised chapter ${input.chapterKey} is missing from the note. Repair: run chapter apply --wiki <root> --record ${input.recordId} --repair reusing the wiki root from this command to restore the missing chapter block.`;
+      return refusalLine({
+        problem: `Revised chapter ${input.chapterKey} is missing from the note.`,
+        repair: `run chapter apply --wiki <root> --record ${input.recordId} --repair reusing the wiki root from this command to restore the missing chapter block.`,
+      });
     default: {
       const unhandled: never = input.state;
       return unhandled;

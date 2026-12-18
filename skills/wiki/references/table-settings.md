@@ -25,7 +25,7 @@ Hard rules are always on in every consumer wiki and have no table setting. This 
 
 | Hard rule | Command that breaks without it |
 | --- | --- |
-| Notes live under `wiki/` and family templates under `templates/` | Every shared command (`note check`, `family check`, `family drift`, `family render`) locates notes and family templates by these folders; a wiki root may also hold code |
+| Notes sit under `wiki/` and family templates under `templates/` | Every shared command (`note check`, `family check`, `family drift`, `family render`) locates notes and family templates by these folders; a wiki root may also hold code |
 | No symbolic link, pipe, or device inside `wiki/` or `templates/` | `note check` and every shared command would act outside the wiki root, and a reader would hang on a pipe or device |
 | Family, reserved, and family-free folders are flat: no note sits in a folder below their top (`note-in-subfolder`) | `note create` and `note file` place a note at its family folder plus its note name, `family check` reports any nested note (`note-in-subfolder`), and no route moves nested notes yet |
 | A note with a `family` header field sits in its family folder, never directly under `wiki/` (`outside-family-folder`) | `family check` expects every note with `family` to sit in its declared family folder, and no route moves a filed note between folders yet |

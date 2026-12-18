@@ -24,8 +24,15 @@ export function asPlainObject(
 }
 
 export function parseJsonValue(text: string): JsonParseResult {
+  if (text.startsWith("\uFEFF")) {
+    return {
+      kind: "invalid",
+      detail:
+        "unexpected leading UTF-8 byte-order mark (U+FEFF); save the file as UTF-8 without a byte-order mark",
+    };
+  }
   try {
-    return { kind: "ok", value: JSON.parse(text) as unknown };
+    return { kind: "ok", value: JSON.parse(text) };
   } catch (error) {
     return {
       kind: "invalid",

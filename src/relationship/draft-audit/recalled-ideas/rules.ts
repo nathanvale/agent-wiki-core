@@ -1,6 +1,7 @@
 import { parseRecalledIdeasBooks } from "../../section/provenance/fields/rules.ts";
 import { parseChapterProvenance } from "../../section/provenance/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type RecalledIdeasAuditFindingKind =
   | "recalled-ideas-missing"
@@ -80,7 +81,10 @@ export function recalledIdeasAuditFindings(input: {
         auditFinding(
           "recalled-ideas-missing",
           line,
-          `New chapter "${chapter.heading}" is missing recalled ideas for active lens "${book}". Repair: add "${book}: <idea 1> / <idea 2> / <idea 3>" to the chapter provenance "recalled ideas" field.`,
+          refusalLine({
+            problem: `New chapter "${chapter.heading}" is missing recalled ideas for active lens "${book}".`,
+            repair: `add "${book}: <idea 1> / <idea 2> / <idea 3>" to the chapter provenance "recalled ideas" field.`,
+          }),
         ),
       );
     }
@@ -92,7 +96,10 @@ export function recalledIdeasAuditFindings(input: {
         auditFinding(
           "recalled-ideas-unknown",
           line,
-          `New chapter "${chapter.heading}" lists recalled ideas for "${book}", which is not an active lens on this record. Repair: remove "${book}" from the chapter provenance "recalled ideas" field.`,
+          refusalLine({
+            problem: `New chapter "${chapter.heading}" lists recalled ideas for "${book}", which is not an active lens on this record.`,
+            repair: `remove "${book}" from the chapter provenance "recalled ideas" field.`,
+          }),
         ),
       );
     }

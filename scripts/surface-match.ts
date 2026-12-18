@@ -1,4 +1,88 @@
+import {
+  type RefusalDocsUrl,
+  type RefusalLine,
+  refusalDocsUrl,
+  refusalLine,
+} from "./refusal-entry.ts";
+
 export const publicSurfaceFile = "public-surface.json";
+
+const namesDocs: {
+  readonly avoid: RefusalDocsUrl;
+  readonly qualify: RefusalDocsUrl;
+  readonly staleHit: RefusalDocsUrl;
+  readonly unusedTerm: RefusalDocsUrl;
+  readonly staleUnused: RefusalDocsUrl;
+} = {
+  avoid: refusalDocsUrl({ page: "check-names", fragment: "avoid-word" }),
+  qualify: refusalDocsUrl({ page: "check-names", fragment: "qualify-word" }),
+  staleHit: refusalDocsUrl({
+    page: "check-names",
+    fragment: "stale-recorded-hit",
+  }),
+  unusedTerm: refusalDocsUrl({ page: "check-names", fragment: "unused-term" }),
+  staleUnused: refusalDocsUrl({
+    page: "check-names",
+    fragment: "stale-unused-term",
+  }),
+};
+
+const repairDelimiter = /Repair:\s+/;
+
+export function formatNameHit(
+  subject: string,
+  hit: { readonly problem: string; readonly rule: "Avoid" | "Qualify" },
+): RefusalLine {
+  const full = `${subject}${hit.problem}`;
+  const match = repairDelimiter.exec(full);
+  return refusalLine({
+    cause: match === null ? full : full.slice(0, match.index).trim(),
+    repair:
+      match === null
+        ? "Look in the glossary first and rename it."
+        : full.slice(match.index + match[0].length).trim(),
+    docs: hit.rule === "Avoid" ? namesDocs.avoid : namesDocs.qualify,
+  });
+}
+
+export function formatStaleHit(options: {
+  readonly recordedFile?: string;
+  readonly word: string;
+  readonly path: string;
+}): RefusalLine {
+  const file = options.recordedFile ?? "recorded-hits/names-check.json";
+  return refusalLine({
+    cause: `${file} records "${options.word}" in ${options.path}, which no longer occurs`,
+    repair: "remove the recorded hit",
+    docs: namesDocs.staleHit,
+  });
+}
+
+export function formatUnusedTerm(options: {
+  readonly name: string;
+  readonly source: string;
+  readonly recordedFile?: string;
+}): RefusalLine {
+  const file = options.recordedFile ?? "recorded-hits/unused-terms.json";
+  return refusalLine({
+    cause: `"${options.name}" appears in no tracked file outside the glossary files`,
+    repair: `use it, remove it from ${options.source}, or record it in ${file} with the ticket that will use it`,
+    docs: namesDocs.unusedTerm,
+  });
+}
+
+export function formatStaleUnusedTerm(options: {
+  readonly recordedFile?: string;
+  readonly term: string;
+  readonly detail: string;
+}): RefusalLine {
+  const file = options.recordedFile ?? "recorded-hits/unused-terms.json";
+  return refusalLine({
+    cause: `${file} records "${options.term}", ${options.detail}`,
+    repair: "remove the entry",
+    docs: namesDocs.staleUnused,
+  });
+}
 
 export type ContentPath = string & { readonly __brand: "ContentPath" };
 
@@ -8,6 +92,7 @@ export type PublicSurface = {
   readonly importers: readonly string[];
   readonly templateDeclarations?: readonly string[];
   readonly templatePaths?: readonly string[];
+  readonly templateOwnedPaths?: readonly string[];
   readonly recordedLists?: readonly string[];
   readonly contentPaths?: readonly ContentPath[];
 };
@@ -46,16 +131,23 @@ const reservedFolders = new Set([
   "packages",
   "recorded-hits",
 ]);
-const codeExtensions = new Set([
-  "ts",
-  "tsx",
-  "js",
-  "jsx",
-  "mjs",
-  "cjs",
-  "mts",
-  "cts",
-]);
+const contentExtensions = [
+  "md",
+  "markdown",
+  "gitkeep",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "avif",
+  "svg",
+  "pdf",
+];
+const listedExtensions = `${contentExtensions
+  .slice(0, -1)
+  .map((extension) => `.${extension}`)
+  .join(", ")} or .${contentExtensions.at(-1) ?? ""}`;
 
 function literalTail(segment: string): string {
   return (segment.split(notLiteral).at(-1) ?? "").toLowerCase();
@@ -83,9 +175,9 @@ const contentPathRules: readonly (readonly [
     (segments) => {
       const tail = literalTail(segments.at(-1) ?? "");
       const extension = /\.([\p{L}\p{N}]+)$/u.exec(tail)?.[1];
-      return extension === undefined || codeExtensions.has(extension);
+      return extension === undefined || !contentExtensions.includes(extension);
     },
-    `does not end in a literal non-code file extension, so it could match a .ts, .tsx, .js, .mjs or .cjs file. Repair: end it with the content's file extension, such as ${contentPathExample}.`,
+    `does not end in a content file extension (${listedExtensions}), so it could match code, scripts or config. Repair: end it with the content's file extension, such as ${contentPathExample}.`,
   ],
 ];
 
@@ -131,6 +223,12 @@ function contentPathOf(
   return entry;
 }
 
+export function earlierContentPathsOf(list: unknown): readonly ContentPath[] {
+  return Array.isArray(list)
+    ? list.filter((entry): entry is ContentPath => typeof entry === "string")
+    : [];
+}
+
 export function contentPathsOf(
   list: unknown,
   code: Pick<PublicSurface, "exports" | "consumedExports" | "importers">,
@@ -140,4 +238,113 @@ export function contentPathsOf(
       `${publicSurfaceFile}: "contentPaths" is not an array of glob patterns. Repair: write it as an array such as [${contentPathExample}], or remove it.`,
     );
   return list.map((entry: unknown, index) => contentPathOf(entry, index, code));
+}
+
+const approvalsShape = `{ "contentPaths": { "<content path>": "<ticket or pull request>" } }`;
+
+function plainObject(value: unknown): ReadonlyMap<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? new Map(Object.entries(value))
+    : undefined;
+}
+
+function approvalTexts(value: unknown): ReadonlyMap<string, unknown> {
+  const fields = plainObject(value);
+  const approved = fields?.has("approved")
+    ? plainObject(fields.get("approved"))
+    : new Map<string, unknown>();
+  const byPattern = approved?.has("contentPaths")
+    ? plainObject(approved.get("contentPaths"))
+    : new Map<string, unknown>();
+  if (
+    approved === undefined ||
+    byPattern === undefined ||
+    [...approved.keys()].some((key) => key !== "contentPaths")
+  )
+    throw new Error(
+      `${publicSurfaceFile}: "approved" is not ${approvalsShape}. Repair: write each approval as a string under approved.contentPaths, keyed by its content path.`,
+    );
+  return byPattern;
+}
+
+export function contentPathApprovals(
+  value: unknown,
+  contentPaths: readonly string[],
+): ReadonlyMap<string, string> {
+  const approvals = new Map<string, string>();
+  for (const [pattern, text] of approvalTexts(value)) {
+    if (!contentPaths.includes(pattern))
+      throw new Error(
+        `${publicSurfaceFile}: approved.contentPaths "${pattern}" approves no entry in contentPaths. Repair: remove the approval, or list its pattern in contentPaths in the same reviewed change.`,
+      );
+    if (typeof text !== "string")
+      throw new Error(
+        `${publicSurfaceFile}: approved.contentPaths "${pattern}" is not a string. Repair: write the approval as a string naming the ticket or pull request that agreed it.`,
+      );
+    if (text.trim() !== "") approvals.set(pattern, text.trim());
+  }
+  return approvals;
+}
+
+export function noteAvoidWords(line: string, label: string): string[] {
+  if (!line.startsWith(label)) return [];
+  const marked = line.slice(label.length).replace(/\([^()]*\)/g, "\u0000");
+  return marked.split(";").flatMap((run) => {
+    const words = run.split(",");
+    const lastNoted = words.findLastIndex((w) => w.includes("\u0000"));
+    if (lastNoted < 0) return [];
+    return words
+      .slice(0, lastNoted + 1)
+      .join(",")
+      .replaceAll("\u0000", "")
+      .split(",")
+      .map((w) => w.trim())
+      .filter((w) => /[a-zA-Z0-9]/.test(w));
+  });
+}
+
+export function avoidTermKeys(line: string, label: string): string[] {
+  if (!line.startsWith(label)) return [];
+  const keys = new Set<string>();
+  for (const part of line
+    .slice(label.length)
+    .replace(/\([^()]*\)/g, "")
+    .split(/[;,]/)) {
+    const words = splitWords(part);
+    if (words.length === 0) continue;
+    keys.add(words.join(" "));
+    for (const word of words) keys.add(word);
+  }
+  return [...keys];
+}
+
+export function avoidProblem(
+  source: string,
+  terms: readonly string[],
+  action: "rename" | "replace" = "rename",
+): string {
+  const listed = terms.map((term) => `"${term}"`).join(", ");
+  return `, which ${source} lists under Avoid for ${listed}. Repair: Look in the glossary first; ${action} it with ${listed}.`;
+}
+
+function pluralOf(word: string): string {
+  return /[^aeiou]y$/.test(word)
+    ? `(?:${word}|${word.slice(0, -1)}ies)`
+    : `${word}(?:e?s)?`;
+}
+
+export function usePattern(term: string): RegExp {
+  const words = splitWords(term);
+  const last = pluralOf(words.pop() ?? "");
+  const edge = "[\\p{L}\\p{N}]";
+  return new RegExp(
+    `(?<!${edge})${[...words, last].join("[\\s_-]*")}(?!${edge})`,
+    "iu",
+  );
+}
+const templateRequiredName =
+  /(?:^|\/)(?:refusal-entry\.ts|strict-text\.ts|branch-changes\.ts|tests|tests\/support|tests\/support\/test-folder\.ts|src\/shared)$/;
+
+export function isTemplateRequiredName(path: string): boolean {
+  return templateRequiredName.test(path);
 }

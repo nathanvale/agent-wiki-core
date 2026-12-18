@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runEntry } from "./refusal-entry.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 import { writeExampleFlowFixture } from "./verify-party-key-example.ts";
 
 const partyA =
@@ -388,6 +388,7 @@ if (import.meta.main)
       check: "verify:party-key-fixture",
       repair:
         "pass a valid action and scratch folder, then rerun scripts/verify-party-key-fixture.ts.",
+      docs: refusalDocsUrl({ page: "entry-refusal" }),
     },
     main,
   );

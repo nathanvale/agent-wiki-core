@@ -11,6 +11,7 @@ import {
   expectedTopicTemplate,
   multiFamilyTable,
   nullBaseTagTable,
+  readRenderedTemplate,
   variantFamilyTable,
 } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture, runCoreCli } from "./support/family-wiki.ts";
@@ -144,6 +145,52 @@ describe("family render --wiki", () => {
     );
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("family-table.json");
+  });
+
+  test("falls back to quoted text when a field value with {{title}} makes Bun.YAML.parse throw SyntaxError or RangeError", () => {
+    const syntaxErrorValue = "[{{title}}";
+    const rangeErrorValue = `${"[".repeat(10_000)}{{title}}${"]".repeat(10_000)}`;
+    expect(() => Bun.YAML.parse(syntaxErrorValue)).toThrow(SyntaxError);
+    expect(() => Bun.YAML.parse(rangeErrorValue)).toThrow(RangeError);
+    const wiki = familyWikiFixture({
+      table: {
+        ...multiFamilyTable,
+        families: [
+          {
+            family: "project",
+            folder: "wiki/projects/",
+            familyFields: [
+              { name: "broken_syntax", value: syntaxErrorValue },
+              { name: "deep_nesting", value: rangeErrorValue },
+            ],
+            headings: [
+              {
+                name: "Purpose",
+                hint: "Why this project matters.",
+                optional: false,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const run = runCoreCli([
+      "family",
+      "render",
+      "--wiki",
+      wiki,
+      "--family",
+      "project",
+      "--title",
+      "Ada",
+    ]);
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    const rendered = readRenderedTemplate(run.envelope.result.data);
+    expect(rendered).toContain('broken_syntax: "[Ada"');
+    expect(rendered).toContain(
+      `deep_nesting: "${"[".repeat(10_000)}Ada${"]".repeat(10_000)}"`,
+    );
   });
 });
 

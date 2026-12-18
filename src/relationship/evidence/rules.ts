@@ -3,6 +3,7 @@ import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { chapterClaimsOf, recordedClaimEvidenceOf } from "../section/rules.ts";
 import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
 import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type EvidenceFinding = {
   readonly kind: string;
@@ -62,7 +63,10 @@ function chapterEntryFinding(input: {
   if (claim.mark !== "Pattern" && entry.key === chapterKey) {
     return {
       kind: "evidence-chapter-order",
-      detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", but chapters sharing key "${chapterKey}" cannot be told apart by a chapter reference. Repair: cite that chapter's source locators instead.`,
+      detail: refusalLine({
+        problem: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", but chapters sharing key "${chapterKey}" cannot be told apart by a chapter reference.`,
+        repair: "cite that chapter's source locators instead.",
+      }),
     };
   }
   return {
@@ -87,7 +91,10 @@ function entryFinding(input: EntryFindingInput): EvidenceFinding | null {
       if (declaredSources !== undefined && !declaredSources.has(entry.source)) {
         return {
           kind: "evidence-undeclared-source",
-          detail: `Chapter "${heading}" claim ${String(position)} cites undeclared source "${entry.source}" in "${entry.raw}". Repair: declare "${entry.source}" in ingestion.sources (keeping retired source names declared if an unsealed chapter cites them) or cite a declared source.`,
+          detail: refusalLine({
+            problem: `Chapter "${heading}" claim ${String(position)} cites undeclared source "${entry.source}" in "${entry.raw}".`,
+            repair: `declare "${entry.source}" in ingestion.sources (keeping retired source names declared if an unsealed chapter cites them) or cite a declared source.`,
+          }),
         };
       }
       return null;
@@ -96,7 +103,11 @@ function entryFinding(input: EntryFindingInput): EvidenceFinding | null {
     case "link-malformed":
       return {
         kind: "evidence-link-malformed",
-        detail: `Chapter "${heading}" claim ${String(position)} carries malformed link reference "${entry.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+        detail: refusalLine({
+          problem: `Chapter "${heading}" claim ${String(position)} carries malformed link reference "${entry.raw}".`,
+          repair:
+            'cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.',
+        }),
       };
     case "contact":
       return {

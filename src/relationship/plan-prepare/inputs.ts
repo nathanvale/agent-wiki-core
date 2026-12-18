@@ -32,6 +32,7 @@ import {
   readPlanTables,
 } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type PlanInputsRequest = {
   readonly cli: string;
@@ -97,7 +98,10 @@ export function readPlanInputs(
   const reflectionSource = request.relationship.reflectionSource;
   if (reflectionSource === undefined) {
     return preconditionFailure(
-      "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
+      refusalLine({
+        problem: "Relationship reflectionSource is missing.",
+        repair: "set relationship.reflectionSource and run the command again.",
+      }),
     );
   }
   const clockOutcome = request.calendar.read();

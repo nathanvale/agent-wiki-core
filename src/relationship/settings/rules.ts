@@ -12,6 +12,7 @@ import {
   linkGuardFault,
   linkGuardTimeoutMsFault,
 } from "../link-guard/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type DeclaredSourceMap = ReadonlyMap<
   string,
@@ -305,7 +306,10 @@ export function assertRelationshipSettings(
   );
   if (result !== null) {
     throw new Error(
-      `Invalid relationship settings: ${result.fault}. Repair: ${result.repair}`,
+      refusalLine({
+        problem: `Invalid relationship settings: ${result.fault}.`,
+        repair: `${result.repair}`,
+      }),
     );
   }
 }

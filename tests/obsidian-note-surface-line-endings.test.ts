@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { endMarker, startMarker } from "./support/block-marker-notes.ts";
@@ -110,5 +110,100 @@ describe("P1-C: CRLF line endings are preserved on keep-only and put writes", ()
     expect(readFileSync(noteFullPath, "utf8")).toBe(
       noteWithRawBody(expectedBody, "\r\n"),
     );
+  });
+
+  test("a note with a leading UTF-8 byte order mark reports unchanged on a no-op edit and preserves the byte order mark on a real edit", async () => {
+    const body = [
+      "## Fixture blocks",
+      "",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - Original line.",
+      ),
+    ].join("\n");
+    const initialBytes = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from(noteWithRawBody(body), "utf8"),
+    ]);
+    const wiki = ingestionWiki({
+      notes: { [noteRelativePath]: noteWithRawBody(body) },
+    });
+    const noteFullPath = join(wiki, noteRelativePath);
+    writeFileSync(noteFullPath, initialBytes);
+
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+
+    const readBefore = await surface.read(
+      "person_ada_example",
+      "Fixture blocks",
+    );
+    expect(readBefore.kind).toBe("read");
+    if (readBefore.kind !== "read") return;
+
+    const noOpPrepared = surface.prepare({
+      base: readBefore.note,
+      edit: readBefore.note.blocks.map((block) => ({ kind: "keep", block })),
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "p1-bom-noop",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+    expect(noOpPrepared.kind).toBe("ok");
+    if (noOpPrepared.kind !== "ok") return;
+    expect(noOpPrepared.prepared.changed).toBe(false);
+
+    const noOpPublished = await surface.publish(noOpPrepared.prepared, {
+      operationId: "op-p1-bom-noop",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+      signal: new AbortController().signal,
+      resume: null,
+      checkpoint: () => Promise.resolve(),
+    });
+    expect(noOpPublished.kind).toBe("unchanged");
+    expect(readFileSync(noteFullPath)).toEqual(initialBytes);
+
+    const { prepared: editPrepared, published: editPublished } =
+      await publishEdit(
+        surface,
+        readBefore.note,
+        [
+          {
+            kind: "put",
+            block: {
+              key: "Standing facts",
+              plain: "### Standing facts\n- Updated line.",
+              appearance: { kind: "command", writtenOn: "2026-12-01" },
+            },
+          },
+        ],
+        "p1-bom-edit",
+      );
+    expect(editPrepared.changed).toBe(true);
+    expect(editPublished.kind).toBe("written");
+
+    const expectedAfterEdit = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from(
+        noteWithRawBody(
+          [
+            "## Fixture blocks",
+            "",
+            ...marked(
+              "Standing facts",
+              "> [!info] Standing facts · written 1 Dec 2026",
+              ">",
+              "> - Updated line.",
+            ),
+          ].join("\n"),
+        ),
+        "utf8",
+      ),
+    ]);
+    expect(readFileSync(noteFullPath)).toEqual(expectedAfterEdit);
   });
 });

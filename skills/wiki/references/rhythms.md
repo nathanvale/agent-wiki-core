@@ -9,8 +9,8 @@ The wiki's work comes in three rhythms, plus capture, which has no time:
 - **Ad hoc capture**: the owner's own words, whenever they come. Capture has
   no time and is not a rhythm.
 
-The consumer's schedule, machine and connector list live in its private
-settings; this page names none of them.
+The consumer's schedule, machine and connector list sit in its private
+settings; this reference names none of them.
 
 ## The nightly order
 
@@ -103,7 +103,7 @@ week stays under "Needs you" until its check-in is done.
 ## The chapter
 
 Each record closes a chapter monthly or quarterly, by its chapter length. All
-period the chapter shows as a live draft. At its closing the owner reads the
+period the chapter shows as a draft chapter. At its closing the owner reads the
 draft, corrects it, picks the moment title and approves it; only then does
 `chapter apply` write it. A chapter to close stays under "Needs you" until
 the owner closes it.

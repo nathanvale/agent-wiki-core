@@ -11,6 +11,7 @@ import {
   spanWindowLabelFor,
   windowLabelForWindow,
 } from "../../section/title/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type SummaryMatchFinding = {
   readonly kind: "summary-mismatch";
@@ -77,7 +78,10 @@ function spanTitleMismatchFinding(
   expectedSpanLabel: string,
 ): SummaryMatchFinding {
   return mismatch(
-    `Chapter "${heading}" title ("${titleWindowLabel}") does not match span window ("${windowText}", expected "${expectedSpanLabel}"). Repair: title the chapter "${expectedSpanLabel}".`,
+    refusalLine({
+      problem: `Chapter "${heading}" title ("${titleWindowLabel}") does not match span window ("${windowText}", expected "${expectedSpanLabel}").`,
+      repair: `title the chapter "${expectedSpanLabel}".`,
+    }),
   );
 }
 
@@ -92,11 +96,18 @@ function nonCalendarApprovedWindowFinding(
   );
   if (expectedSpanLabel !== null) {
     return mismatch(
-      `Chapter "${heading}" approved window ("${windowText}") is a span window requiring title "${expectedSpanLabel}". Repair: title the chapter "${expectedSpanLabel}".`,
+      refusalLine({
+        problem: `Chapter "${heading}" approved window ("${windowText}") is a span window requiring title "${expectedSpanLabel}".`,
+        repair: `title the chapter "${expectedSpanLabel}".`,
+      }),
     );
   }
   return mismatch(
-    `Chapter "${heading}" approved window ("${windowText}") is not one calendar month or quarter. Repair: set the provenance window to one complete calendar month or quarter.`,
+    refusalLine({
+      problem: `Chapter "${heading}" approved window ("${windowText}") is not one calendar month or quarter.`,
+      repair:
+        "set the provenance window to one complete calendar month or quarter.",
+    }),
   );
 }
 
@@ -113,7 +124,10 @@ function draftTitleWindowFindings(
     return startsOnCalendarBoundary || window.lastLocalDate > expectedLast
       ? [
           mismatch(
-            `Chapter "${heading}" draft window ("${windowText}") does not fit "${title.windowLabel}" (must end on or before ${expectedLast}). Repair: align the draft window with its chapter plan.`,
+            refusalLine({
+              problem: `Chapter "${heading}" draft window ("${windowText}") does not fit "${title.windowLabel}" (must end on or before ${expectedLast}).`,
+              repair: "align the draft window with its chapter plan.",
+            }),
           ),
         ]
       : [];
@@ -123,7 +137,10 @@ function draftTitleWindowFindings(
     window.lastLocalDate > expected.lastLocalDate
     ? [
         mismatch(
-          `Chapter "${heading}" draft window ("${windowText}") must start on ${expected.firstLocalDate} and end inside "${expectedText}" for "${title.windowLabel}". Repair: align the draft window with its calendar ${title.chapterLength}.`,
+          refusalLine({
+            problem: `Chapter "${heading}" draft window ("${windowText}") must start on ${expected.firstLocalDate} and end inside "${expectedText}" for "${title.windowLabel}".`,
+            repair: `align the draft window with its calendar ${title.chapterLength}.`,
+          }),
         ),
       ]
     : [];
@@ -157,7 +174,10 @@ function spanApprovedTitleWindowFindings(input: {
     );
     return [
       mismatch(
-        `Chapter "${heading}" title ("${title.windowLabel}") does not match calendar ${title.chapterLength} window ("${windowText}", expected "${expectedCalendarLabel}"). Repair: title the chapter "${expectedCalendarLabel}".`,
+        refusalLine({
+          problem: `Chapter "${heading}" title ("${title.windowLabel}") does not match calendar ${title.chapterLength} window ("${windowText}", expected "${expectedCalendarLabel}").`,
+          repair: `title the chapter "${expectedCalendarLabel}".`,
+        }),
       ),
     ];
   }
@@ -173,7 +193,10 @@ function spanApprovedTitleWindowFindings(input: {
   }
   return [
     mismatch(
-      `Chapter "${heading}" approved window ("${windowText}") does not match "${title.windowLabel}" (expected end ${expectedLast}). Repair: set the provenance window to end on "${expectedLast}".`,
+      refusalLine({
+        problem: `Chapter "${heading}" approved window ("${windowText}") does not match "${title.windowLabel}" (expected end ${expectedLast}).`,
+        repair: `set the provenance window to end on "${expectedLast}".`,
+      }),
     ),
   ];
 }
@@ -191,7 +214,11 @@ function approvedTitleWindowFindings(
   if (actualLength !== null && actualLength !== title.chapterLength) {
     return [
       mismatch(
-        `Chapter "${heading}" title ("${title.windowLabel}") does not match provenance window ("${windowText}", a calendar ${actualLength}). Repair: change the chapter title or provenance window so both name the same calendar month or quarter.`,
+        refusalLine({
+          problem: `Chapter "${heading}" title ("${title.windowLabel}") does not match provenance window ("${windowText}", a calendar ${actualLength}).`,
+          repair:
+            "change the chapter title or provenance window so both name the same calendar month or quarter.",
+        }),
       ),
     ];
   }
@@ -225,7 +252,10 @@ function approvedTitleWindowFindings(
     window.lastLocalDate !== expected.lastLocalDate
     ? [
         mismatch(
-          `Chapter "${heading}" approved window ("${windowText}") is not the calendar ${title.chapterLength} "${expectedText}" for "${title.windowLabel}". Repair: set the provenance window to "${expectedText}".`,
+          refusalLine({
+            problem: `Chapter "${heading}" approved window ("${windowText}") is not the calendar ${title.chapterLength} "${expectedText}" for "${title.windowLabel}".`,
+            repair: `set the provenance window to "${expectedText}".`,
+          }),
         ),
       ]
     : [];
@@ -241,7 +271,11 @@ function validTitleWindowFindings(
   if (title.key !== windowKey) {
     const findings: SummaryMatchFinding[] = [
       mismatch(
-        `Chapter "${heading}" title key ("${title.key}") does not match provenance window first month ("${windowKey}"). Repair: align the chapter title key with the provenance window's first month.`,
+        refusalLine({
+          problem: `Chapter "${heading}" title key ("${title.key}") does not match provenance window first month ("${windowKey}").`,
+          repair:
+            "align the chapter title key with the provenance window's first month.",
+        }),
       ),
     ];
     if (!isDraft && classifyCalendarWindow(window) === null) {

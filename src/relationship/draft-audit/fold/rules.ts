@@ -25,6 +25,7 @@ import {
   volumeProvenanceFindings,
   volumeTitleAndSummaryFindings,
 } from "./volume/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type { FoldAuditFindingKind };
 
@@ -60,7 +61,10 @@ function checkRemovedFoldedChapter(input: {
       foldFinding(
         "fold-not-approved",
         line,
-        `Chapter "${chapterKey}" is hand-kept or unapproved and cannot be folded. Repair: keep "${chapterKey}" in the note and remove it from foldedChapters.`,
+        refusalLine({
+          problem: `Chapter "${chapterKey}" is hand-kept or unapproved and cannot be folded.`,
+          repair: `keep "${chapterKey}" in the note and remove it from foldedChapters.`,
+        }),
       ),
     ];
   }
@@ -69,7 +73,10 @@ function checkRemovedFoldedChapter(input: {
       foldFinding(
         "fold-too-recent",
         line,
-        `Chapter "${chapterKey}" belongs to the current calendar volume "${currentVolume}" and cannot be folded yet. Repair: keep "${chapterKey}" in full until 1 January.`,
+        refusalLine({
+          problem: `Chapter "${chapterKey}" belongs to the current calendar volume "${currentVolume}" and cannot be folded yet.`,
+          repair: `keep "${chapterKey}" in full until 1 January.`,
+        }),
       ),
     ];
   }
@@ -78,7 +85,11 @@ function checkRemovedFoldedChapter(input: {
       foldFinding(
         "fold-not-due",
         line,
-        `Chapter "${chapterKey}" is not due to fold. Repair: fold only approved chapters listed in chapter plan's foldDue.`,
+        refusalLine({
+          problem: `Chapter "${chapterKey}" is not due to fold.`,
+          repair:
+            "fold only approved chapters listed in chapter plan's foldDue.",
+        }),
       ),
     ];
   }
@@ -101,7 +112,10 @@ function checkRemovedFoldedChapter(input: {
     foldFinding(
       "fold-loses-fact",
       line,
-      `Folding chapter "${chapterKey}" would lose ${mention.kind} "${mention.displayText}" with no backing row in a fact table or the weekly log. Repair: record the fact in Standing facts, Plans, Superseded facts, or the weekly log before folding "${chapterKey}".`,
+      refusalLine({
+        problem: `Folding chapter "${chapterKey}" would lose ${mention.kind} "${mention.displayText}" with no backing row in a fact table or the weekly log.`,
+        repair: `record the fact in Standing facts, Plans, Superseded facts, or the weekly log before folding "${chapterKey}".`,
+      }),
     ),
   );
 }
@@ -121,7 +135,10 @@ function unlistedFoldKeyFindings(input: {
         foldFinding(
           "fold-not-due",
           volume.block.headingLine,
-          `Chapter "${chapterKey}" is still present in the note and cannot also be listed in foldedChapters. Repair: remove the chapter from the note when folding it into the volume, or remove "${chapterKey}" from foldedChapters.`,
+          refusalLine({
+            problem: `Chapter "${chapterKey}" is still present in the note and cannot also be listed in foldedChapters.`,
+            repair: `remove the chapter from the note when folding it into the volume, or remove "${chapterKey}" from foldedChapters.`,
+          }),
         ),
       );
       continue;
@@ -137,7 +154,10 @@ function unlistedFoldKeyFindings(input: {
         foldFinding(
           "fold-too-recent",
           volume.block.headingLine,
-          `Chapter "${chapterKey}" belongs to the current calendar volume "${input.currentVolume}" and cannot be folded yet. Repair: remove "${chapterKey}" from foldedChapters.`,
+          refusalLine({
+            problem: `Chapter "${chapterKey}" belongs to the current calendar volume "${input.currentVolume}" and cannot be folded yet.`,
+            repair: `remove "${chapterKey}" from foldedChapters.`,
+          }),
         ),
       );
     } else if (!input.foldDueSet.has(chapterKey)) {
@@ -145,7 +165,11 @@ function unlistedFoldKeyFindings(input: {
         foldFinding(
           "fold-not-due",
           volume.block.headingLine,
-          `Chapter "${chapterKey}" is not due to fold. Repair: list only approved chapters from foldDue in foldedChapters.`,
+          refusalLine({
+            problem: `Chapter "${chapterKey}" is not due to fold.`,
+            repair:
+              "list only approved chapters from foldDue in foldedChapters.",
+          }),
         ),
       );
     }

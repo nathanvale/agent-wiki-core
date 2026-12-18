@@ -4,6 +4,7 @@ import {
   headerKeyOrderFor,
   singleLineText,
 } from "../../note-contract/header/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type TemplateFill = {
   readonly date: string;
@@ -74,8 +75,11 @@ function escapeHtmlCommentText(text: string): string {
 function parseYamlValue(rawValue: string): unknown {
   try {
     return Bun.YAML.parse(rawValue);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof RangeError) {
+      return undefined;
+    }
+    throw error;
   }
 }
 
@@ -227,7 +231,10 @@ export function selectFamilyVariant(
     if (variantName !== undefined) {
       return {
         ok: false,
-        message: `Family "${family.family}" has no variants, so --variant "${variantName}" cannot be used. Repair: run family render --wiki <root> --family ${family.family} without --variant.`,
+        message: refusalLine({
+          problem: `Family "${family.family}" has no variants, so --variant "${variantName}" cannot be used.`,
+          repair: `run family render --wiki <root> --family ${family.family} without --variant.`,
+        }),
       };
     }
     return { ok: true, variant: undefined };
@@ -237,14 +244,20 @@ export function selectFamilyVariant(
   if (variantName === undefined) {
     return {
       ok: false,
-      message: `Family "${family.family}" requires --variant (${listed}). Repair: pass --variant with one of ${listed} and run the command again.`,
+      message: refusalLine({
+        problem: `Family "${family.family}" requires --variant (${listed}).`,
+        repair: `pass --variant with one of ${listed} and run the command again.`,
+      }),
     };
   }
   const variant = family.variants.find((entry) => entry.name === variantName);
   if (variant === undefined) {
     return {
       ok: false,
-      message: `Unknown variant "${variantName}" for family "${family.family}". Valid variants: ${listed}. Repair: pass --variant with one of ${listed} and run the command again.`,
+      message: refusalLine({
+        problem: `Unknown variant "${variantName}" for family "${family.family}". Valid variants: ${listed}.`,
+        repair: `pass --variant with one of ${listed} and run the command again.`,
+      }),
     };
   }
   return { ok: true, variant };
@@ -264,8 +277,15 @@ export function selectFamily(
       ok: false,
       message:
         validFamilies.length === 0
-          ? `Unknown family "${familyName}". No families are declared in family-table.json. Repair: declare a family in family-table.json and run the command again.`
-          : `Unknown family "${familyName}". Valid families: ${listed}. Repair: pass --family with one of ${listed} and run the command again.`,
+          ? refusalLine({
+              problem: `Unknown family "${familyName}". No families are declared in family-table.json.`,
+              repair:
+                "declare a family in family-table.json and run the command again.",
+            })
+          : refusalLine({
+              problem: `Unknown family "${familyName}". Valid families: ${listed}.`,
+              repair: `pass --family with one of ${listed} and run the command again.`,
+            }),
     };
   }
   return { ok: true, family };
@@ -288,14 +308,20 @@ export function renderFamilyTemplateFor(
     if (familyOmitsTitle(family) && request.allowOmittedTitle !== true) {
       return {
         ok: false,
-        message: `Family "${family.family}" omits its title, so --title cannot be used. Repair: run family render --wiki <root> --family ${family.family} without --title.`,
+        message: refusalLine({
+          problem: `Family "${family.family}" omits its title, so --title cannot be used.`,
+          repair: `run family render --wiki <root> --family ${family.family} without --title.`,
+        }),
       };
     }
     if (singleLineText(request.title) === null) {
       return {
         ok: false,
-        message:
-          "Title must be non-empty single-line text. Repair: pass a single-line --title without line breaks and run the command again.",
+        message: refusalLine({
+          problem: "Title must be non-empty single-line text.",
+          repair:
+            "pass a single-line --title without line breaks and run the command again.",
+        }),
       };
     }
   }

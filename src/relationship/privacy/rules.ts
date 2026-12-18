@@ -10,6 +10,7 @@ import {
   logRowIdOrder,
   logRowNumberOf,
 } from "../weekly-log/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export const defaultWikiHighestLevel: PrivacyLevel = "high";
 
@@ -48,14 +49,20 @@ export function wikiHighestLevelFinding(
       path: input.path,
       check: "archetype",
       kind: "level-above-wiki",
-      detail: `Composed privacy level "${input.level}" exceeds wiki highest level "${input.highestLevel}". Repair: lower the note's archetype privacy level to "${input.highestLevel}" or below, raise relationship.highestLevel if the note surface allows it, or move the note to locked storage.`,
+      detail: refusalLine({
+        problem: `Composed privacy level "${input.level}" exceeds wiki highest level "${input.highestLevel}".`,
+        repair: `lower the note's archetype privacy level to "${input.highestLevel}" or below, raise relationship.highestLevel if the note surface allows it, or move the note to locked storage.`,
+      }),
     };
   }
   return {
     path: input.path,
     check: "archetype",
     kind: "level-above-wiki",
-    detail: `Log row ${input.rowId} at line ${String(input.line)} has privacy level "${input.level}", which exceeds wiki highest level "${input.highestLevel}". Repair: keep "${input.level}" events in locked storage instead of this wiki's weekly log, or raise relationship.highestLevel if the note surface allows it.`,
+    detail: refusalLine({
+      problem: `Log row ${input.rowId} at line ${String(input.line)} has privacy level "${input.level}", which exceeds wiki highest level "${input.highestLevel}".`,
+      repair: `keep "${input.level}" events in locked storage instead of this wiki's weekly log, or raise relationship.highestLevel if the note surface allows it.`,
+    }),
   };
 }
 
@@ -90,7 +97,10 @@ function privacyRefusedMessage(input: {
     input.recordId === undefined
       ? `Note "${input.path}"`
       : `Record "${input.recordId}"`;
-  return `${target} has composed privacy level "${input.noteLevel}", which exceeds wiki highest level "${input.highestLevel}" (privacy-refused). Repair: move the note to locked storage, lower its archetype privacy level to "${input.highestLevel}" or below, or raise relationship.highestLevel if the note surface allows it.`;
+  return refusalLine({
+    problem: `${target} has composed privacy level "${input.noteLevel}", which exceeds wiki highest level "${input.highestLevel}" (privacy-refused).`,
+    repair: `move the note to locked storage, lower its archetype privacy level to "${input.highestLevel}" or below, or raise relationship.highestLevel if the note surface allows it.`,
+  });
 }
 
 export function notePrivacyRefusal(input: {

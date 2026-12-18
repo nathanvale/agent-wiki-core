@@ -1,3 +1,4 @@
+import { textOrder } from "../../../shared/text/rules.ts";
 import { localDayOf } from "../../../shared/local-day/rules.ts";
 
 const yamlReservedWords: ReadonlySet<string> = new Set([
@@ -81,4 +82,37 @@ function formatHeaderValueWithSeen(
 
 export function formatHeaderValue(value: unknown): string {
   return formatHeaderValueWithSeen(value, new Set<object>());
+}
+
+export function otherHeaderKeys(
+  rendered: Map<string, string>,
+  headerFields: Readonly<Record<string, unknown>>,
+  fixedSet: ReadonlySet<string>,
+  omitTitle: boolean,
+): readonly string[] {
+  const extraKeys: string[] = [];
+  for (const [key, value] of Object.entries(headerFields)) {
+    if (
+      (key === "title" && omitTitle) ||
+      (key === "variant" && !fixedSet.has("variant")) ||
+      rendered.has(key)
+    ) {
+      continue;
+    }
+    if (value === null || value === undefined) continue;
+    rendered.set(key, formatHeaderValue(value));
+    if (!fixedSet.has(key)) extraKeys.push(key);
+  }
+  return extraKeys.toSorted(textOrder);
+}
+
+export function renderFiledContent(
+  headerLines: readonly string[],
+  body: string,
+): string {
+  const cleanedBody = body.replace(/^\n+/, "").replace(/\n+$/, "");
+  if (cleanedBody === "") {
+    return `${headerLines.join("\n")}\n`;
+  }
+  return `${headerLines.join("\n")}\n\n${cleanedBody}\n`;
 }

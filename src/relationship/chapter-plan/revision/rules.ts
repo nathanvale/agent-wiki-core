@@ -29,6 +29,7 @@ import {
 } from "../../section/revision/rules.ts";
 import { parseChapterTitle } from "../../section/title/rules.ts";
 import type { ChapterPlanWindow } from "../rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 export type ChapterPlanMode =
   | { readonly kind: "next-chapter" }
@@ -82,7 +83,10 @@ function missingOpenRequestMessage(
   recordId: RecordId,
   chapterKey: ChapterKey,
 ): string {
-  return `Chapter ${chapterKey} has no open reopen request for record "${recordId}". Repair: run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`;
+  return refusalLine({
+    problem: `Chapter ${chapterKey} has no open reopen request for record "${recordId}".`,
+    repair: `run chapter reopen --wiki <root> --record ${recordId} --reference ${chapterKey} --because-file <path> first.`,
+  });
 }
 
 function unresolvedChapterMessage(
@@ -91,15 +95,31 @@ function unresolvedChapterMessage(
 ): string {
   switch (reason) {
     case "folded":
-      return `Chapter ${chapterKey} has been folded out of the note and cannot be revised. Repair: choose an approved chapter still in the note.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has been folded out of the note and cannot be revised.`,
+        repair: "choose an approved chapter still in the note.",
+      });
     case "draft":
-      return `Chapter ${chapterKey} is a draft chapter and cannot be revised with --revise. Repair: plan or audit it without --revise.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is a draft chapter and cannot be revised with --revise.`,
+        repair: "plan or audit it without --revise.",
+      });
     case "hand-kept":
-      return `Chapter ${chapterKey} is a hand-kept chapter and has no sealed block entry to revise. Repair: edit hand-kept chapters directly.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} is a hand-kept chapter and has no sealed block entry to revise.`,
+        repair: "edit hand-kept chapters directly.",
+      });
     case "unknown":
-      return `Chapter ${chapterKey} was not found as an approved chapter in this record. Repair: check --revise <yyyy-mm> and run chapter plan again.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} was not found as an approved chapter in this record.`,
+        repair: "check --revise <yyyy-mm> and run chapter plan again.",
+      });
     case "invalid-entry":
-      return `Chapter ${chapterKey} has an invalid block entry in the item store. Repair: run family check --wiki <root> and inspect the item store before retrying.`;
+      return refusalLine({
+        problem: `Chapter ${chapterKey} has an invalid block entry in the item store.`,
+        repair:
+          "run family check --wiki <root> and inspect the item store before retrying.",
+      });
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -152,7 +172,10 @@ export function resolveChapterPlanRevision(input: {
   if (resolved.entry.seal !== openRequest.targetSeal) {
     return {
       ok: false,
-      message: `Open reopen request for chapter ${chapterKey} targets seal "${openRequest.targetSeal}", which no longer matches the in-force block entry seal "${resolved.entry.seal}". Repair: run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${input.recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+      message: refusalLine({
+        problem: `Open reopen request for chapter ${chapterKey} targets seal "${openRequest.targetSeal}", which no longer matches the in-force block entry seal "${resolved.entry.seal}".`,
+        repair: `run state report to inspect the chapter, or dismiss the stale reopen request with chapter reopen --wiki <root> --record ${input.recordId} --reference ${chapterKey} --dismiss and reopen it against the current version.`,
+      }),
     };
   }
   const provenance = parseChapterProvenance(resolved.entry.fields, false);
@@ -164,7 +187,11 @@ export function resolveChapterPlanRevision(input: {
   if (fixedWindow === null || originalApprovedDate === null) {
     return {
       ok: false,
-      message: `Chapter ${chapterKey} block entry is missing a valid provenance window or approved date. Repair: run family check --wiki <root> and inspect the item store before retrying.`,
+      message: refusalLine({
+        problem: `Chapter ${chapterKey} block entry is missing a valid provenance window or approved date.`,
+        repair:
+          "run family check --wiki <root> and inspect the item store before retrying.",
+      }),
     };
   }
   const heading = inForceHeadingOf(resolved.entry.plainText);
@@ -172,7 +199,11 @@ export function resolveChapterPlanRevision(input: {
   if (parsedTitle?.kind !== "approved") {
     return {
       ok: false,
-      message: `Chapter ${chapterKey} block entry has no approved chapter title in its stored text. Repair: run family check --wiki <root> and inspect the item store before retrying.`,
+      message: refusalLine({
+        problem: `Chapter ${chapterKey} block entry has no approved chapter title in its stored text.`,
+        repair:
+          "run family check --wiki <root> and inspect the item store before retrying.",
+      }),
     };
   }
   const resolvedLength: ChapterPlanWindow["chapterLength"] =

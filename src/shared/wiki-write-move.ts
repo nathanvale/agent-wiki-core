@@ -15,6 +15,7 @@ import {
   walkParentFolders,
 } from "./wiki-write-paths.ts";
 import type { FolderIdentity, WikiWriteSeam } from "./wiki-write-paths.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 type MoveEntryPlan = {
   readonly from: string;
@@ -68,7 +69,10 @@ function planMoveEntry(
     throw new WikiWriteRefusal(
       move.from,
       "missing-file",
-      `Missing source file ${move.from}. Repair: restore the source file and retry.`,
+      refusalLine({
+        problem: `Missing source file ${move.from}.`,
+        repair: "restore the source file and retry.",
+      }),
     );
   }
   const fromPath = join(realRoot, ...fromSegments);

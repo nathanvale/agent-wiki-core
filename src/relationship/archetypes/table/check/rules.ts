@@ -4,6 +4,7 @@ import { isChapterHeading } from "../../../section/title/rules.ts";
 import { isVolumeHeading } from "../../../volume/rules.ts";
 import { coreLogKindNames } from "../../../weekly-log/rules.ts";
 import { type ArchetypeTableFinding, tableFinding } from "../text/rules.ts";
+import { refusalLine } from "../../../../shared/refusal-line.ts";
 
 type CheckedArchetypeSection = {
   readonly id: string;
@@ -386,7 +387,10 @@ function checkLensSemantics(
       findings.push(
         tableFinding(
           "lens-book",
-          `At archetypes.${name}.lens.book: book title "${lens.book}" has leading or trailing whitespace. Repair: remove leading and trailing spaces from the book title.`,
+          refusalLine({
+            problem: `At archetypes.${name}.lens.book: book title "${lens.book}" has leading or trailing whitespace.`,
+            repair: "remove leading and trailing spaces from the book title.",
+          }),
         ),
       );
     }
@@ -394,7 +398,10 @@ function checkLensSemantics(
       findings.push(
         tableFinding(
           "lens-book",
-          `At archetypes.${name}.lens.book: book title "${lens.book}" contains a delimiter (":", "|", ";", or "/") that breaks recalled ideas provenance. Repair: remove ":", "|", ";", and "/" from the book title.`,
+          refusalLine({
+            problem: `At archetypes.${name}.lens.book: book title "${lens.book}" contains a delimiter (":", "|", ";", or "/") that breaks recalled ideas provenance.`,
+            repair: 'remove ":", "|", ";", and "/" from the book title.',
+          }),
         ),
       );
     }
@@ -409,7 +416,11 @@ function checkLensSemantics(
       findings.push(
         tableFinding(
           "lens-conflict",
-          `At archetypes.${name}.lens: book "${lens.book}" is declared with a conflicting author or grounding. Repair: align the lens author and grounding across archetypes or use distinct book titles.`,
+          refusalLine({
+            problem: `At archetypes.${name}.lens: book "${lens.book}" is declared with a conflicting author or grounding.`,
+            repair:
+              "align the lens author and grounding across archetypes or use distinct book titles.",
+          }),
         ),
       );
     }

@@ -17,8 +17,10 @@ import {
 import { relativeInsideRoot, resolveRootPair } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
+import { decodeUtf8 } from "./strict-text.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 type WikiReadRefusalReason =
   | RootedRefusal["reason"]
@@ -35,7 +37,10 @@ export class WikiReadRefusal extends Error {
   constructor(path: string, reason: WikiReadRefusalReason, message?: string) {
     super(
       message ??
-        `${path} cannot be read (${reason}). Repair: ${wikiReadRepairText}`,
+        refusalLine({
+          problem: `${path} cannot be read (${reason}).`,
+          repair: `${wikiReadRepairText}`,
+        }),
     );
     this.name = "WikiReadRefusal";
     this.path = path;
@@ -44,7 +49,6 @@ export class WikiReadRefusal extends Error {
 }
 
 const maxWikiReadBytes = 64 * 1024 * 1024;
-const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 function hasParentStep(path: string): boolean {
   return path.replaceAll("\\", "/").split("/").includes("..");
@@ -64,21 +68,25 @@ function readLimitBytes(
     });
     if (info === undefined || !info.isFile()) return 0;
     return Math.min(maxBytes, info.size + 1);
-  } catch {
-    return 0;
+  } catch (error) {
+    if (errorCode(error) !== undefined) return 0;
+    throw error;
   }
 }
 
 function decodeUtf8Strict(relativePath: string, bytes: Uint8Array): string {
-  try {
-    return strictUtf8Decoder.decode(bytes);
-  } catch {
-    throw new WikiReadRefusal(
-      relativePath,
-      "not-utf8",
-      `${relativePath} is not valid UTF-8. Repair: ${wikiReadRepairText}`,
-    );
+  const decoded = decodeUtf8(bytes, { stripByteOrderMark: true });
+  if (decoded.kind === "ok") {
+    return decoded.text;
   }
+  throw new WikiReadRefusal(
+    relativePath,
+    "not-utf8",
+    refusalLine({
+      problem: `${relativePath} is not valid UTF-8.`,
+      repair: `${wikiReadRepairText}`,
+    }),
+  );
 }
 
 type RunFileRead =
@@ -163,7 +171,10 @@ function resolveRealRoot(wikiRoot: string): RootPair | null {
     throw new WikiReadRefusal(
       wikiRoot,
       "not-regular",
-      `${wikiRoot} is not a folder. Repair: pass an existing folder as the root.`,
+      refusalLine({
+        problem: `${wikiRoot} is not a folder.`,
+        repair: "pass an existing folder as the root.",
+      }),
     );
   }
   return resolved.root;
@@ -181,14 +192,20 @@ function requireRelativeInsideRoot(
     throw new WikiReadRefusal(
       relativePath,
       "outside-root",
-      `${relativePath} is outside root ${root.realRoot}. Repair: pass a path inside ${root.realRoot}.`,
+      refusalLine({
+        problem: `${relativePath} is outside root ${root.realRoot}.`,
+        repair: `pass a path inside ${root.realRoot}.`,
+      }),
     );
   }
   if (rel === "") {
     throw new WikiReadRefusal(
       relativePath,
       "not-regular",
-      `${relativePath} is the root folder, not a regular file. Repair: pass a file path inside ${root.realRoot}.`,
+      refusalLine({
+        problem: `${relativePath} is the root folder, not a regular file.`,
+        repair: `pass a file path inside ${root.realRoot}.`,
+      }),
     );
   }
   return rel;
@@ -211,14 +228,20 @@ function openNoFollow(
       throw new WikiReadRefusal(
         originalPath,
         "symbolic-link",
-        `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
+        refusalLine({
+          problem: `${originalPath} is a symbolic link.`,
+          repair: `replace the link with a regular file inside ${realRoot}.`,
+        }),
       );
     }
     if (code === "EISDIR") {
       throw new WikiReadRefusal(
         originalPath,
         "not-regular",
-        `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+        refusalLine({
+          problem: `${originalPath} is not a regular file.`,
+          repair: `replace it with a regular file inside ${realRoot}.`,
+        }),
       );
     }
     throw error;
@@ -246,7 +269,10 @@ function readBoundedDescriptor(
       throw new WikiReadRefusal(
         originalPath,
         "over-limit",
-        `${originalPath} exceeded the ${String(limitBytes)} byte limit while reading. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
+        refusalLine({
+          problem: `${originalPath} exceeded the ${String(limitBytes)} byte limit while reading.`,
+          repair: `reduce the file size to at most ${String(limitBytes)} bytes.`,
+        }),
       );
     }
   }
@@ -262,7 +288,10 @@ export function readInstalledPackageTextOptional(
     throw new WikiReadRefusal(
       relativePath,
       "parent-step",
-      `${relativePath} contains a ".." segment. Repair: pass the path as written, without "..".`,
+      refusalLine({
+        problem: `${relativePath} contains a ".." segment.`,
+        repair: 'pass the path as written, without "..".',
+      }),
     );
   }
   const root = resolveRealRoot(wikiRoot);
@@ -294,14 +323,20 @@ export function readInstalledPackageTextOptional(
       throw new WikiReadRefusal(
         relativePath,
         "not-regular",
-        `${relativePath} is not a regular file. Repair: replace it with a regular file inside ${root.realRoot}.`,
+        refusalLine({
+          problem: `${relativePath} is not a regular file.`,
+          repair: `replace it with a regular file inside ${root.realRoot}.`,
+        }),
       );
     }
     if (status.size > limitBytes) {
       throw new WikiReadRefusal(
         relativePath,
         "over-limit",
-        `${relativePath} is ${String(status.size)} bytes, above the ${String(limitBytes)} byte limit. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
+        refusalLine({
+          problem: `${relativePath} is ${String(status.size)} bytes, above the ${String(limitBytes)} byte limit.`,
+          repair: `reduce the file size to at most ${String(limitBytes)} bytes.`,
+        }),
       );
     }
     const rechecked = verifyInstalledPackageFile({
@@ -342,7 +377,10 @@ function normalizeWalkFolder(wikiRoot: string, folder: string): string {
     throw new WikiReadRefusal(
       folder,
       "parent-step",
-      `${folder} contains a ".." segment. Repair: pass a folder path inside ${wikiRoot} without "..".`,
+      refusalLine({
+        problem: `${folder} contains a ".." segment.`,
+        repair: `pass a folder path inside ${wikiRoot} without "..".`,
+      }),
     );
   }
   if (!isAbsolute(folder)) return folder;
@@ -351,7 +389,10 @@ function normalizeWalkFolder(wikiRoot: string, folder: string): string {
     throw new WikiReadRefusal(
       folder,
       "outside-root",
-      `${folder} is outside root ${wikiRoot}. Repair: pass a folder path inside ${wikiRoot}.`,
+      refusalLine({
+        problem: `${folder} is outside root ${wikiRoot}.`,
+        repair: `pass a folder path inside ${wikiRoot}.`,
+      }),
     );
   }
   return rel;
@@ -373,14 +414,20 @@ export function walkWikiOrThrow(
     throw new WikiReadRefusal(
       walked.linkedPath,
       "symbolic-link",
-      `${walked.linkedPath} is a symbolic link. Repair: ${wikiReadRepairText}`,
+      refusalLine({
+        problem: `${walked.linkedPath} is a symbolic link.`,
+        repair: `${wikiReadRepairText}`,
+      }),
     );
   }
   if (walked.kind === "special-file") {
     throw new WikiReadRefusal(
       walked.path,
       "not-a-regular-file",
-      `${walked.path} is not a regular file. Repair: ${wikiReadRepairText}`,
+      refusalLine({
+        problem: `${walked.path} is not a regular file.`,
+        repair: `${wikiReadRepairText}`,
+      }),
     );
   }
   return walked.files.map((fullPath) =>

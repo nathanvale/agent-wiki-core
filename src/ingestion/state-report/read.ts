@@ -10,6 +10,7 @@ import type { IngestionOption } from "../option.ts";
 import { stateReportRefusalMessage } from "../plain.ts";
 import { stateCommandKind } from "./rules.ts";
 import type { StateReportRead } from "./rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type StateReadEntries = Extract<StateReportRead, { readonly kind: "read" }>;
 
@@ -190,14 +191,20 @@ function listSqliteStoreFiles(itemStoreFolder: string): StoreFolderScanOutcome {
     if (folderStat === undefined) {
       return {
         kind: "unreadable",
-        message: `The item store folder is a broken symlink. Repair: ${storeFolderRepair}`,
+        message: refusalLine({
+          problem: "The item store folder is a broken symlink.",
+          repair: `${storeFolderRepair}`,
+        }),
         repair: storeFolderRepair,
       };
     }
     if (!folderStat.isDirectory()) {
       return {
         kind: "unreadable",
-        message: `The item store folder path is not a directory. Repair: ${storeFolderRepair}`,
+        message: refusalLine({
+          problem: "The item store folder path is not a directory.",
+          repair: `${storeFolderRepair}`,
+        }),
         repair: storeFolderRepair,
       };
     }
@@ -218,7 +225,10 @@ function listSqliteStoreFiles(itemStoreFolder: string): StoreFolderScanOutcome {
   } catch (error) {
     return {
       kind: "unreadable",
-      message: `The item store folder cannot be read (${errorCodeLabel(error)}). Repair: ${storeFolderRepair}`,
+      message: refusalLine({
+        problem: `The item store folder cannot be read (${errorCodeLabel(error)}).`,
+        repair: `${storeFolderRepair}`,
+      }),
       repair: storeFolderRepair,
     };
   }

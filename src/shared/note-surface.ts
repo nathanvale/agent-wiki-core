@@ -23,6 +23,7 @@ import {
   readFamilyTable,
 } from "./family-table.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
+import { hasRepair, refusalLine } from "./refusal-line.ts";
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
 
@@ -50,10 +51,13 @@ export function isSavedName(savedName: string): boolean {
 }
 
 export function surfaceRefusalMessage(fault: SurfaceFault): string {
-  if (fault.repair.includes("Repair:")) {
+  if (hasRepair(fault.repair)) {
     return fault.repair;
   }
-  return `Note surface refused (${fault.kind}). Repair: ${fault.repair}`;
+  return refusalLine({
+    problem: `Note surface refused (${fault.kind}).`,
+    repair: `${fault.repair}`,
+  });
 }
 
 export async function listSurfaceRecords(
@@ -82,14 +86,20 @@ export function readErrorSurfaceFault(
   if (error instanceof WikiReadRefusal) {
     return {
       kind: "unavailable",
-      repair: `${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`,
+      repair: refusalLine({
+        problem: `${error.path} cannot be read (${error.reason}).`,
+        repair: `${wikiReadRepairText}`,
+      }),
     };
   }
   const detail = error instanceof Error ? error.message : fallback;
   const cause = detail.endsWith(".") ? detail : `${detail}.`;
   return {
     kind: "unavailable",
-    repair: `${cause} Repair: ${wikiReadRepairText}`,
+    repair: refusalLine({
+      problem: `${cause}`,
+      repair: `${wikiReadRepairText}`,
+    }),
   };
 }
 
@@ -112,7 +122,11 @@ export function familyTableOrFault(
       ok: false,
       fault: {
         kind: "unavailable",
-        repair: `${loaded.path}: ${loaded.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+        repair: refusalLine({
+          problem: `${loaded.path}: ${loaded.detail}`,
+          repair:
+            "create or fix family-table.json at the wiki root and run the command again.",
+        }),
       },
     };
   }

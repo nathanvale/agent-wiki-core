@@ -30,6 +30,8 @@ import {
 } from "../shared/wiki-write.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import { noteWriteDiagnosticsFor } from "./write-diagnostics.ts";
+import { noteWriteRefusalText, sharedNoteNameRefusal } from "./write/rules.ts";
+import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
 
 type NoteWriteStateHandle = Pick<
   ReturnType<typeof stateAddon>,
@@ -94,25 +96,20 @@ export function existingPathRefusal(
   route: NoteWriteRoute,
   titleRepair: string,
 ): string {
-  return `Note already exists at ${path}. Repair: edit the existing note or ${titleRepair} and run ${route} again.`;
+  return refusalLine({
+    problem: `Note already exists at ${path}.`,
+    repair: `edit the existing note or ${titleRepair} and run ${route} again.`,
+  });
 }
 
 export function unknownPathRefusal(
   path: string,
   route: NoteWriteRoute,
 ): string {
-  return `Cannot verify whether ${path} already exists. Repair: check permissions and path layout under the wiki root, then run ${route} again.`;
-}
-
-function sharedNoteNameRefusal(
-  plannedPath: string,
-  existingPath: string,
-  route: NoteWriteRoute,
-  repairChoice: string,
-): string {
-  const slash = plannedPath.lastIndexOf("/");
-  const fileName = slash === -1 ? plannedPath : plannedPath.slice(slash + 1);
-  return `Note name "${fileName}" is already used by ${existingPath}. Repair: ${repairChoice} and run ${route} again.`;
+  return refusalLine({
+    problem: `Cannot verify whether ${path} already exists.`,
+    repair: `check permissions and path layout under the wiki root, then run ${route} again.`,
+  });
 }
 
 function nonFileSurfaceRefusal(
@@ -125,7 +122,10 @@ function nonFileSurfaceRefusal(
     case "remote": {
       const directAction =
         route === "note create" ? "create the record" : "file the record";
-      return `${route} writes local note files and cannot run on the "${profile.surface}" surface, whose notes are not files. Repair: Run ${route} on a wiki whose note surface stores notes as files, or ${directAction} directly on "${profile.surface}".`;
+      return refusalLine({
+        problem: `${route} writes local note files and cannot run on the "${profile.surface}" surface, whose notes are not files.`,
+        repair: `Run ${route} on a wiki whose note surface stores notes as files, or ${directAction} directly on "${profile.surface}".`,
+      });
     }
     default: {
       const unhandled: never = profile.notes;
@@ -135,9 +135,9 @@ function nonFileSurfaceRefusal(
 }
 
 export function withRepair(message: string, fallback: string): string {
-  return message.includes("Repair:")
+  return hasRepair(message)
     ? message
-    : `${message} Repair: ${fallback}`;
+    : refusalLine({ problem: `${message}`, repair: `${fallback}` });
 }
 
 async function checkPlannedRecordId(input: {
@@ -160,10 +160,16 @@ async function checkPlannedRecordId(input: {
     (idCheck.path !== input.targetPath ||
       !hasRootedBytes(input.wikiRoot, input.targetPath, input.plannedBytes))
   ) {
-    return `Record ID "${input.recordId}" is already held by ${idCheck.path}. Repair: edit ${idCheck.path} or ${input.titleRepair} and run ${input.route} again.`;
+    return refusalLine({
+      problem: `Record ID "${input.recordId}" is already held by ${idCheck.path}.`,
+      repair: `edit ${idCheck.path} or ${input.titleRepair} and run ${input.route} again.`,
+    });
   }
   if (idCheck.kind === "shared") {
-    return `Record ID "${input.recordId}" is already held by multiple notes. Repair: resolve the duplicate record_id in the wiki or ${input.titleRepair} and run ${input.route} again.`;
+    return refusalLine({
+      problem: `Record ID "${input.recordId}" is already held by multiple notes.`,
+      repair: `resolve the duplicate record_id in the wiki or ${input.titleRepair} and run ${input.route} again.`,
+    });
   }
   if (idCheck.kind === "refused") {
     return withRepair(
@@ -285,27 +291,6 @@ function noteWriteRefusalKind(kind: string): NoteWriteRefusalKind {
   if (kind === "held-lock" || kind === "busy") return "held";
   if (kind === "unresolved-case") return "unresolved";
   return "unavailable";
-}
-
-function noteWriteRefusalText(input: {
-  readonly kind: NoteWriteRefusalKind;
-  readonly reason: string;
-  readonly path: string;
-  readonly route: NoteWriteRoute;
-  readonly label: string;
-}): string {
-  switch (input.kind) {
-    case "unresolved":
-      return `${input.label} refused (${input.reason}) for ${input.path}. Repair: run state report to see the note path and operation id, then check ${input.path} on disk by hand. That note stays blocked until a qualified close exists.`;
-    case "held":
-      return `${input.label} refused (${input.reason}) for ${input.path}. Repair: wait for the running write to finish, or run state report to inspect it.`;
-    case "unavailable":
-      return `${input.label} refused (${input.reason}) for ${input.path}. Repair: inspect the state folder and note surface, then run ${input.route} again.`;
-    default: {
-      const unhandled: never = input.kind;
-      return unhandled;
-    }
-  }
 }
 
 export function noteWriteRefusalBody(message: string) {
@@ -477,7 +462,10 @@ export async function runNoteWriteCommand<
       );
       return input.onBlocked(
         "unavailable",
-        `${input.label} stopped before writing the file. Repair: check the state folder and run ${input.route} again.`,
+        refusalLine({
+          problem: `${input.label} stopped before writing the file.`,
+          repair: `check the state folder and run ${input.route} again.`,
+        }),
       );
     }
     if (txOutcome.proof.transactionState !== "completed" || !holder.written) {

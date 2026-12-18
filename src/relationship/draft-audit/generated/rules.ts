@@ -7,6 +7,7 @@ import {
 } from "../../../note-surface/rules.ts";
 import { comingUpHeading } from "../../shape/coming-up/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 type ViewDraftedFinding = {
   readonly check: "draft-audit";
@@ -40,7 +41,11 @@ export function draftGeneratedBlockFindings(input: {
       check: "draft-audit",
       kind: "view-drafted",
       line: block.headingLine,
-      detail: `Generated block "${block.heading}" cannot be drafted. Repair: remove the generated block from the draft; brief refresh maintains it.`,
+      detail: refusalLine({
+        problem: `Generated block "${block.heading}" cannot be drafted.`,
+        repair:
+          "remove the generated block from the draft; brief refresh maintains it.",
+      }),
     });
   }
   return findings;

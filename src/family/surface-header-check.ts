@@ -11,6 +11,7 @@ import type {
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { noteArchetypeFindings } from "./rules.ts";
 import type { Finding } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type SurfaceHeaderCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
@@ -29,7 +30,10 @@ function headerFamilyMismatchFinding(
       path: locationLabel,
       check: "base-fields",
       kind: "family-mismatch",
-      detail: `Header field "family" is not a text value and does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}", then run family check again.`,
+      detail: refusalLine({
+        problem: `Header field "family" is not a text value and does not match listed family "${listedFamily}".`,
+        repair: `Set header field "family" to "${listedFamily}", then run family check again.`,
+      }),
     };
   }
   if (raw === listedFamily) return null;
@@ -37,7 +41,10 @@ function headerFamilyMismatchFinding(
     path: locationLabel,
     check: "base-fields",
     kind: "family-mismatch",
-    detail: `Header family "${raw}" does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}" or move the record to family "${raw}", then run family check again.`,
+    detail: refusalLine({
+      problem: `Header family "${raw}" does not match listed family "${listedFamily}".`,
+      repair: `Set header field "family" to "${listedFamily}" or move the record to family "${raw}", then run family check again.`,
+    }),
   };
 }
 
@@ -101,7 +108,10 @@ export async function checkSurfaceRecordHeader(
           path: input.entry.location.label,
           check: "base-fields",
           kind: "family-not-defined",
-          detail: `Family "${input.entry.family}" is not declared in family-table.json. Repair: Declare family "${input.entry.family}" in family-table.json or assign the record to a declared family, then run family check again.`,
+          detail: refusalLine({
+            problem: `Family "${input.entry.family}" is not declared in family-table.json.`,
+            repair: `Declare family "${input.entry.family}" in family-table.json or assign the record to a declared family, then run family check again.`,
+          }),
         },
       ],
     };

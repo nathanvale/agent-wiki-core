@@ -36,18 +36,15 @@ import {
   parseWeeklyLogFileKey,
 } from "./local-day/rules.ts";
 import { errorCode } from "./rumdl-config.ts";
+import { decodeUtf8 } from "./strict-text.ts";
 import { textOrder } from "./text/rules.ts";
 import {
   type WeeklyLogReadFailure,
   weeklyLogReadFailureText,
 } from "./weekly-log-failure.ts";
+import { refusalLine } from "./refusal-line.ts";
 
 export { type WeeklyLogReadFailure, weeklyLogReadFailureText };
-
-const strictUtf8PreserveBom = new TextDecoder("utf-8", {
-  fatal: true,
-  ignoreBOM: true,
-});
 
 const yearFilePattern = /^(\d{4})\.tsv$/;
 const tempFilePattern = /^\.\d{4}\.tsv\.tmp$/;
@@ -160,18 +157,17 @@ function decodeUtf8YearBytes(
 ):
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
-  try {
-    return { ok: true, text: strictUtf8PreserveBom.decode(bytes) };
-  } catch (error) {
-    void error;
-    return {
-      ok: false,
-      failure: {
-        kind: "file-invalid-utf8",
-        path: relativePath,
-      },
-    };
+  const decoded = decodeUtf8(bytes);
+  if (decoded.kind === "ok") {
+    return { ok: true, text: decoded.text };
   }
+  return {
+    ok: false,
+    failure: {
+      kind: "file-invalid-utf8",
+      path: relativePath,
+    },
+  };
 }
 
 type WeeklyLogReadSeam = {
@@ -473,7 +469,11 @@ export function readWeeklyLogForPlan(
       if (firstParse !== undefined) {
         return {
           ok: false,
-          message: `Weekly log is invalid (${firstParse.detail}). Repair: fix the weekly-log finding and run \`family check --wiki <root>\` before running this command.`,
+          message: refusalLine({
+            problem: `Weekly log is invalid (${firstParse.detail}).`,
+            repair:
+              "fix the weekly-log finding and run `family check --wiki <root>` before running this command.",
+          }),
         };
       }
       const firstSeal = outcome.sealFindings[0];
@@ -483,7 +483,11 @@ export function readWeeklyLogForPlan(
           : `${firstSeal.path}:${String(firstSeal.line)}: ${firstSeal.kind}`;
       return {
         ok: false,
-        message: `Weekly log is invalid (${sealSummary}). Repair: fix the seal finding and run \`family check --wiki <root>\` before running this command.`,
+        message: refusalLine({
+          problem: `Weekly log is invalid (${sealSummary}).`,
+          repair:
+            "fix the seal finding and run `family check --wiki <root>` before running this command.",
+        }),
       };
     }
     default: {

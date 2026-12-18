@@ -5,9 +5,14 @@ import type { StoreRefusalReason } from "./rules.ts";
 import { textOrder } from "../text/rules.ts";
 import type { ItemSubjectResolution } from "./item-subject.ts";
 import type { RecordMark, StoredRecordMark } from "./read.ts";
+import { refusalLine } from "../refusal-line.ts";
 
-const invalidRecordMarkMessage =
-  "The item store cannot be used: the store holds an invalid record mark. Repair: restore a clean store file or run a store upgrade from a valid store. A broken store is never read as an empty one.";
+const invalidRecordMarkMessage = refusalLine({
+  problem:
+    "The item store cannot be used: the store holds an invalid record mark.",
+  repair:
+    "restore a clean store file or run a store upgrade from a valid store. A broken store is never read as an empty one.",
+});
 
 function parseRecordMark(value: string): RecordMark | null {
   if (value === "filed" || value === "unfiled") return value;

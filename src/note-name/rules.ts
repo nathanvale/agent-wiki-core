@@ -8,6 +8,7 @@ import {
 } from "../shared/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type RecordIdRefusalKind = "empty-family" | "empty-title";
 
@@ -74,7 +75,10 @@ export function checkNoteNameBytes(
     ok: false,
     bytes,
     limit: noteNameByteLimit,
-    repair: `Note file name is ${String(bytes)} UTF-8 bytes, exceeding the safe limit of ${String(noteNameByteLimit)} bytes. Repair: shorten the note title so its file name is at most ${String(noteNameByteLimit)} UTF-8 bytes and run the command again.`,
+    repair: refusalLine({
+      problem: `Note file name is ${String(bytes)} UTF-8 bytes, exceeding the safe limit of ${String(noteNameByteLimit)} bytes.`,
+      repair: `shorten the note title so its file name is at most ${String(noteNameByteLimit)} UTF-8 bytes and run the command again.`,
+    }),
   };
 }
 
@@ -132,8 +136,10 @@ export function recordIdFromTitle(input: {
     return {
       ok: false,
       kind: "empty-family",
-      detail:
-        "Family name holds no letter or digit after normalisation. Repair: pass a family name containing at least one letter or digit.",
+      detail: refusalLine({
+        problem: "Family name holds no letter or digit after normalisation.",
+        repair: "pass a family name containing at least one letter or digit.",
+      }),
     };
   }
   const titleTokens = normalisedTokensFrom(input.title);
@@ -141,8 +147,10 @@ export function recordIdFromTitle(input: {
     return {
       ok: false,
       kind: "empty-title",
-      detail:
-        "Title holds no letter or digit after normalisation. Repair: pass a title containing at least one letter or digit.",
+      detail: refusalLine({
+        problem: "Title holds no letter or digit after normalisation.",
+        repair: "pass a title containing at least one letter or digit.",
+      }),
     };
   }
   const recordId = `${familyTokens.join("_")}_${titleTokens.join("_")}`;
