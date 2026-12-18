@@ -1,9 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { refusalDocsUrl, refusalLine } from "./refusal-entry.ts";
+import { decodeStrict } from "./strict-text.ts";
 import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 
-const formatRepair =
-  "Repair: run bun install --frozen-lockfile and retry bun run regenerate.";
+const formatDocs = refusalDocsUrl({ page: "entry-refusal" });
+const formatRepairText =
+  "run bun install --frozen-lockfile and retry bun run regenerate.";
 
 function runBiomeFormat(repoRoot: string, formatCommand: readonly string[]) {
   try {
@@ -17,7 +20,11 @@ function runBiomeFormat(repoRoot: string, formatCommand: readonly string[]) {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `biome format (${formatCommand.join(" ")}) could not start: ${detail}. ${formatRepair}`,
+      refusalLine({
+        cause: `biome format (${formatCommand.join(" ")}) could not start: ${detail}.`,
+        repair: formatRepairText,
+        docs: formatDocs,
+      }),
       { cause: error },
     );
   }
@@ -39,14 +46,26 @@ export function writeFormattedJson(
   const formatRun = runBiomeFormat(repoRoot, formatCommand);
   if (formatRun.exitedDueToTimeout) {
     throw new Error(
-      `biome format (${formatCommand.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms. ${formatRepair}`,
+      refusalLine({
+        cause: `biome format (${formatCommand.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+        repair: formatRepairText,
+        docs: formatDocs,
+      }),
     );
   }
   if (formatRun.exitCode !== 0) {
-    const stderr = formatRun.stderr.toString().trim();
+    const decodedStderr = decodeStrict(formatRun.stderr);
+    const stderr =
+      decodedStderr.kind === "ok"
+        ? decodedStderr.text.trim()
+        : "<non-UTF-8 stderr>";
     const detail = stderr === "" ? "" : `: ${stderr}`;
     throw new Error(
-      `biome format failed (${String(formatRun.exitCode)})${detail}. ${formatRepair}`,
+      refusalLine({
+        cause: `biome format failed (${String(formatRun.exitCode)})${detail}.`,
+        repair: formatRepairText,
+        docs: formatDocs,
+      }),
     );
   }
 }
