@@ -17,7 +17,7 @@ const repairLine =
   'Repair: write "owner" or rephrase; the GitHub owner slug in URLs is allowed';
 
 const copyrightLinePattern =
-  /^Copyright\s+\(c\)\s+\d{4}(?:\s*-\s*\d{4})?\s+(.+)$/mu;
+  /^Copyright[ \t]+\(c\)[ \t]+\d{4}(?:[ \t]*-[ \t]*\d{4})?[ \t]+(\S.*)$/mu;
 const capitalisedWordPattern = /\p{Lu}\p{L}+/gu;
 
 type HolderWordsResult =
@@ -162,15 +162,32 @@ describe("owner personal name guard", () => {
     expect(scan.findings, formatOwnerNameFailure(scan.findings)).toEqual([]);
   });
 
-  test("fails naming the missing copyright line when LICENSE lacks Copyright (c) <year> <holder>", () => {
-    const invalidLicenses: readonly string[] = [
-      "MIT License\n\nNo copyright line here.\n",
-      "MIT License\n\nCopyright 2026 Ada Lovelace\n",
-      "MIT License\n\nCopyright (c) Ada Lovelace\n",
-      "MIT License\n\nCopyright (c) 2026   \n",
-      "MIT License\n\nCopyright (c) 2026 lowercase only\n",
-    ];
-    for (const licenseText of invalidLicenses) {
+  const missingLineCases: readonly (readonly [string, string])[] = [
+    ["no copyright line", "MIT License\n\nNo copyright line here.\n"],
+    ["missing (c) marker", "MIT License\n\nCopyright 2026 Ada Lovelace\n"],
+    ["missing year", "MIT License\n\nCopyright (c) Ada Lovelace\n"],
+    ["trailing spaces only", "MIT License\n\nCopyright (c) 2026   \n"],
+    [
+      "blank line before next paragraph",
+      "MIT License\n\nCopyright (c) 2026\n\nPermission is hereby granted\n",
+    ],
+    [
+      "newline before (c) marker",
+      "MIT License\n\nCopyright\n(c) 2026 Ada Lovelace\n",
+    ],
+    [
+      "newline before year",
+      "MIT License\n\nCopyright (c)\n2026 Ada Lovelace\n",
+    ],
+    [
+      "newline inside year range",
+      "MIT License\n\nCopyright (c) 2026\n- 2027 Ada Lovelace\n",
+    ],
+  ];
+
+  test.each(missingLineCases)(
+    "fails naming the missing copyright line when LICENSE lacks a single-line Copyright (c) <year> <holder> (%s)",
+    (_label, licenseText) => {
       withTrackedGitFixture(
         {
           LICENSE: licenseText,
@@ -180,10 +197,45 @@ describe("owner personal name guard", () => {
           const scan = scanRepositoryForOwnerName(root);
           expect(scan.ok).toBe(false);
           if (scan.ok) return;
-          expect(scan.reason).toContain("Copyright (c) <year> <holder>");
+          expect(scan.reason).toBe(
+            "LICENSE has no Copyright (c) <year> <holder> line; cannot derive copyright holder words.",
+          );
         },
       );
-    }
+    },
+  );
+
+  test("fails naming no capitalised holder words when LICENSE holder has none", () => {
+    withTrackedGitFixture(
+      {
+        LICENSE: "MIT License\n\nCopyright (c) 2026 lowercase only\n",
+        "notes.txt": "Nothing matching here.\n",
+      },
+      (root) => {
+        const scan = scanRepositoryForOwnerName(root);
+        expect(scan.ok).toBe(false);
+        if (scan.ok) return;
+        expect(scan.reason).toBe(
+          "LICENSE Copyright (c) <year> <holder> line contains no capitalised holder words.",
+        );
+      },
+    );
+  });
+
+  test("fails naming the missing LICENSE file when LICENSE is absent", () => {
+    withTrackedGitFixture(
+      {
+        "notes.txt": "Nothing matching here.\n",
+      },
+      (root) => {
+        const scan = scanRepositoryForOwnerName(root);
+        expect(scan.ok).toBe(false);
+        if (scan.ok) return;
+        expect(scan.reason).toBe(
+          "LICENSE file is missing; cannot read Copyright (c) <year> <holder> line.",
+        );
+      },
+    );
   });
 
   test("catches exact whole-word holder matches with file, line and repair line while allowing lowercase URL slugs, superstrings, skipped files and binary files", () => {
