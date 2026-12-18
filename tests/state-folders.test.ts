@@ -235,6 +235,35 @@ describe("wikiStateFolders per-CLI override", () => {
     expect(result.message).toContain("unset it");
   });
 
+  test("refuses a leading-space absolute-looking override as not absolute without falling back", () => {
+    const fallbackHome = createTempFolder("wcore-state-fallback-");
+    const result = wikiStateFolders("agent-wiki-core", {
+      AGENT_WIKI_CORE_STATE_DIR: ` ${fallbackHome}`,
+      XDG_STATE_HOME: fallbackHome,
+      HOME: fallbackHome,
+    });
+    expect(result.resolved).toBe(false);
+    if (result.resolved) return;
+    expect(result.message).toContain("AGENT_WIKI_CORE_STATE_DIR");
+    expect(result.message).not.toContain("is empty");
+    expect(result.message).toContain("must be an absolute path");
+    expect(result.message).toContain("outside any wiki root");
+    expect(result.message).toContain("unset it");
+  });
+
+  test("preserves a trailing space on an absolute override in state and itemStore", () => {
+    const base = createTempFolder("wcore-state-trailing-space-");
+    const trailingSpaceFolder = `${base}/wiki-state `;
+    const result = wikiStateFolders("agent-wiki-core", {
+      AGENT_WIKI_CORE_STATE_DIR: trailingSpaceFolder,
+    });
+    expect(result).toEqual({
+      resolved: true,
+      state: `${trailingSpaceFolder}/state`,
+      itemStore: `${trailingSpaceFolder}/item-store`,
+    });
+  });
+
   test("refuses an override folder inside a wiki root and names the override variable", () => {
     const wikiRoot = createWikiRoot("wcore-wiki-root-");
     const insideWiki = join(wikiRoot, "sub-state");

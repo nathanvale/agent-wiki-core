@@ -167,20 +167,19 @@ function resolveOverrideFolder(
   if (raw === undefined) {
     return { kind: "absent" };
   }
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
+  if (raw.trim().length === 0) {
     return {
       kind: "invalid",
       message: `The state folder cannot be resolved: ${overrideVariable} is empty and must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
     };
   }
-  if (!isAbsolute(trimmed)) {
+  if (!isAbsolute(raw)) {
     return {
       kind: "invalid",
       message: `The state folder cannot be resolved: ${overrideVariable} must be an absolute path. Repair: set ${overrideVariable} to an absolute folder outside any wiki root, or unset it.`,
     };
   }
-  return { kind: "resolved", folder: normalize(trimmed) };
+  return { kind: "resolved", folder: normalize(raw) };
 }
 
 export function wikiStateFolders(
