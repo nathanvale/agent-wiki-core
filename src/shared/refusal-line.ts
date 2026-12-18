@@ -1,4 +1,4 @@
-const repairMarker = "Repair:";
+export const repairMarker = "Repair:";
 
 type RefusalLineParts = {
   readonly problem: string;

@@ -22,7 +22,7 @@ import {
   morningLineFallback,
   oneLineOf,
 } from "./morning-line/rules.ts";
-import { refusalLine, splitRepair } from "../../shared/refusal-line.ts";
+import { refusalLine, repairMarker } from "../../shared/refusal-line.ts";
 
 const problemLineLimit = 120;
 
@@ -280,7 +280,8 @@ export function familyCheckProblemsOf(
 }
 
 export function refusalCauseOf(detail: string): string {
-  return splitRepair(detail)?.problem ?? detail;
+  const repairAt = detail.indexOf(` ${repairMarker}`);
+  return repairAt === -1 ? detail : detail.slice(0, repairAt);
 }
 
 export const missedNightAgeMilliseconds = 36 * 60 * 60 * 1000;
