@@ -69,11 +69,16 @@ export function isFile(path: string): boolean {
   );
 }
 
-function isExecutableFile(path: string): boolean {
+type ExecutableAccessCheck = (path: string, mode: number) => void;
+
+function isExecutableFile(
+  path: string,
+  checkAccess: ExecutableAccessCheck = accessSync,
+): boolean {
   const info = statIfPresent(() => statSync(path, { throwIfNoEntry: false }));
   if (info === undefined || !info.isFile()) return false;
   try {
-    accessSync(path, constants.X_OK);
+    checkAccess(path, constants.X_OK);
     return true;
   } catch (error) {
     if (errorCode(error) !== undefined) return false;
@@ -130,10 +135,13 @@ export function ownedMarkdownFiles(
   });
 }
 
-function nativeRumdlBinary(repoRoot: string): string | null {
+function nativeRumdlBinary(
+  repoRoot: string,
+  checkAccess: ExecutableAccessCheck = accessSync,
+): string | null {
   for (const name of nativeRumdlPackageNames()) {
     const candidate = join(repoRoot, "node_modules/@rumdl", name, "rumdl");
-    if (isExecutableFile(candidate)) return candidate;
+    if (isExecutableFile(candidate, checkAccess)) return candidate;
   }
   return null;
 }
@@ -141,15 +149,16 @@ function nativeRumdlBinary(repoRoot: string): string | null {
 export function resolvePinnedRumdl(
   repoRoot: string,
   overridePath: string | undefined,
+  checkAccess: ExecutableAccessCheck = accessSync,
 ): string | null {
   if (overridePath !== undefined) {
     const resolved = resolve(overridePath);
-    return isExecutableFile(resolved) ? resolved : null;
+    return isExecutableFile(resolved, checkAccess) ? resolved : null;
   }
-  const native = nativeRumdlBinary(repoRoot);
+  const native = nativeRumdlBinary(repoRoot, checkAccess);
   if (native !== null) return native;
   const shim = join(repoRoot, "node_modules/.bin/rumdl");
-  return isExecutableFile(shim) ? shim : null;
+  return isExecutableFile(shim, checkAccess) ? shim : null;
 }
 
 function readMarkdownFile(wikiRoot: string, path: string): MarkdownFile {
