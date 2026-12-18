@@ -8,6 +8,7 @@ import {
   renderHeaderField,
 } from "./renderings/rules.ts";
 import type { HeaderRendering } from "./renderings/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 const cyclicYamlAliasText = "cyclic YAML alias";
 
@@ -241,7 +242,10 @@ function spanRefusal(
 ): string | null {
   const held = Object.hasOwn(header.fields, field);
   if (starts.length > 1) {
-    return `Header field "${field}" appears ${String(starts.length)} times in the header fields; nothing was written. Repair: keep one line for it and run the command again.`;
+    return refusalLine({
+      problem: `Header field "${field}" appears ${String(starts.length)} times in the header fields; nothing was written.`,
+      repair: "keep one line for it and run the command again.",
+    });
   }
   const [start] = starts;
   if (start === undefined && !held) return null;
@@ -249,7 +253,10 @@ function spanRefusal(
     start === undefined ||
     !(header.lines[start]?.text ?? "").startsWith(`${field}:`)
   ) {
-    return `Header field "${field}" has no line of its own starting "${field}:", such as a quoted key; nothing was written. Repair: write it as ${field}: at the start of a line, or remove it, and run the command again.`;
+    return refusalLine({
+      problem: `Header field "${field}" has no line of its own starting "${field}:", such as a quoted key; nothing was written.`,
+      repair: `write it as ${field}: at the start of a line, or remove it, and run the command again.`,
+    });
   }
   const lines = header.lines
     .slice(start, spanEnd(header.lines, start, header.closing))
@@ -261,7 +268,11 @@ function spanRefusal(
   ) {
     return null;
   }
-  return `Header field "${field}" is not in a form this surface writes (${formsWritten}); the owner's form is kept and nothing was written. Repair: put it in one of those forms, or remove it, and run the command again.`;
+  return refusalLine({
+    problem: `Header field "${field}" is not in a form this surface writes (${formsWritten}); the owner's form is kept and nothing was written.`,
+    repair:
+      "put it in one of those forms, or remove it, and run the command again.",
+  });
 }
 
 function writtenNames(writes: readonly HeaderFieldWrite[]): readonly string[] {

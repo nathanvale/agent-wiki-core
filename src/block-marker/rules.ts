@@ -60,6 +60,8 @@ export type BlockMarkerOutcome =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly repair: string };
 
+import { refusalLine } from "../shared/refusal-line.ts";
+
 const blockMarkerName = "agent-wiki-core-block";
 const startMarkerPattern = /^<!-- BEGIN:agent-wiki-core-block (.*) -->$/;
 const endMarkerPattern = /^<!-- END:agent-wiki-core-block (.*) -->$/;
@@ -67,7 +69,7 @@ const backtickFenceOpenPattern = /^ {0,3}(`{3,})[^`]*$/;
 const tildeFenceOpenPattern = /^ {0,3}(~{3,})/;
 const fenceClosePattern = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 export const maxBlockKeyLength = 120;
-const markerRepair = "Repair: put back or remove the marker named.";
+const markerRepair = "put back or remove the marker named.";
 
 export function nextFence(fence: string | null, line: string): string | null {
   if (fence === null) {
@@ -285,7 +287,10 @@ export function blockMarkersIn(
   for (const fault of sectionFaults(read, section)) {
     if (faultedKeys.has(fault.key)) continue;
     faultedKeys.add(fault.key);
-    faults.push({ ...fault, detail: `${fault.detail} ${markerRepair}` });
+    faults.push({
+      ...fault,
+      detail: refusalLine({ problem: fault.detail, repair: markerRepair }),
+    });
   }
   const blocks = read.pairs
     .filter(

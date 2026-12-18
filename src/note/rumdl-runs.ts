@@ -13,6 +13,7 @@ import {
   pinnedRumdlVersion,
 } from "./rules.ts";
 import type { RawRumdlFinding } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type LinterRefusal = {
   readonly kind: "refused";
@@ -127,7 +128,10 @@ export async function verifyRumdlVersion(
       ? "timed out"
       : versionRun.stderr.trim() || versionRun.stdout.trim() || "no output";
     return linterFailed(
-      `Could not read rumdl version (exit ${String(versionRun.exitCode)}): ${detail}. Repair: Inspect the rumdl installation and run bun install --frozen-lockfile, then run ${canonicalRouteNames.noteCheck} again.`,
+      refusalLine({
+        problem: `Could not read rumdl version (exit ${String(versionRun.exitCode)}): ${detail}.`,
+        repair: `Inspect the rumdl installation and run bun install --frozen-lockfile, then run ${canonicalRouteNames.noteCheck} again.`,
+      }),
     );
   }
 
@@ -142,7 +146,10 @@ export async function verifyRumdlVersion(
       outcome: {
         kind: "refused",
         causeCode: "DOMAIN_NOTES_LINTER_VERSION_MISMATCH",
-        message: `Found rumdl ${observed}, but this repository pins rumdl ${pinnedRumdlVersion}. Repair: Run bun install --frozen-lockfile so the installed rumdl matches ${pinnedRumdlVersion}.`,
+        message: refusalLine({
+          problem: `Found rumdl ${observed}, but this repository pins rumdl ${pinnedRumdlVersion}.`,
+          repair: `Run bun install --frozen-lockfile so the installed rumdl matches ${pinnedRumdlVersion}.`,
+        }),
       },
     };
   }
@@ -192,7 +199,10 @@ function unknownRuleMessage(
 ): string {
   const codeList = unknownRules.join(", ");
   const plural = unknownRules.length === 1 ? "" : "s";
-  return `rumdl reported unknown configured rule${plural} (${codeList}): ${boundedDetail(stderr.trim())}. Repair: Remove or rename ${codeList} in .rumdl.toml or the inherited agent-gates profile (or update pinned rumdl ${pinnedRumdlVersion}), then run ${canonicalRouteNames.noteCheck} again.`;
+  return refusalLine({
+    problem: `rumdl reported unknown configured rule${plural} (${codeList}): ${boundedDetail(stderr.trim())}.`,
+    repair: `Remove or rename ${codeList} in .rumdl.toml or the inherited agent-gates profile (or update pinned rumdl ${pinnedRumdlVersion}), then run ${canonicalRouteNames.noteCheck} again.`,
+  });
 }
 
 type RunState = {
@@ -235,7 +245,10 @@ function refuseRun(
 }
 
 function timedOutMessage(state: RunState, exitCode: number | null): string {
-  return `rumdl check timed out after ${String(state.request.timeoutMilliseconds)} ms (exit ${String(exitCode)}). Repair: Inspect the diagnostics log for slow files or a stuck rumdl process and .rumdl.toml syntax, then run ${canonicalRouteNames.noteCheck} again.`;
+  return refusalLine({
+    problem: `rumdl check timed out after ${String(state.request.timeoutMilliseconds)} ms (exit ${String(exitCode)}).`,
+    repair: `Inspect the diagnostics log for slow files or a stuck rumdl process and .rumdl.toml syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+  });
 }
 
 const maxNamedCutOutputFiles = 10;
@@ -259,9 +272,15 @@ function cutOutputMessage(
       : [];
   if (namedFiles.length > 0) {
     const fileList = formatCutOutputFiles(namedFiles);
-    return `rumdl check output exceeded the ${String(rumdlOutputLimitBytes)}-byte limit and was cut, so its findings could not be read (exit ${String(exitCode)}). Files reached in cut output: ${fileList}. Start of the output: ${start}. Repair: Fix the findings in ${fileList} (or run rumdl check on those files directly), then run ${canonicalRouteNames.noteCheck} again.`;
+    return refusalLine({
+      problem: `rumdl check output exceeded the ${String(rumdlOutputLimitBytes)}-byte limit and was cut, so its findings could not be read (exit ${String(exitCode)}). Files reached in cut output: ${fileList}. Start of the output: ${start}.`,
+      repair: `Fix the findings in ${fileList} (or run rumdl check on those files directly), then run ${canonicalRouteNames.noteCheck} again.`,
+    });
   }
-  return `rumdl check output exceeded the ${String(rumdlOutputLimitBytes)}-byte limit and was cut, so its findings could not be read (exit ${String(exitCode)}). Start of the output: ${start}. Repair: Run rumdl check on the wiki/ and templates/ folders directly to see the full output, fix the notes that produce the most findings, then run ${canonicalRouteNames.noteCheck} again.`;
+  return refusalLine({
+    problem: `rumdl check output exceeded the ${String(rumdlOutputLimitBytes)}-byte limit and was cut, so its findings could not be read (exit ${String(exitCode)}). Start of the output: ${start}.`,
+    repair: `Run rumdl check on the wiki/ and templates/ folders directly to see the full output, fix the notes that produce the most findings, then run ${canonicalRouteNames.noteCheck} again.`,
+  });
 }
 
 function judgeRun(state: RunState, checkRun: ProgramResult): RunVerdict {
@@ -313,7 +332,10 @@ function judgeRun(state: RunState, checkRun: ProgramResult): RunVerdict {
   return refuseRun(
     state,
     facts,
-    `rumdl check failed unexpectedly (exit ${String(checkRun.exitCode)}): ${detail}. Repair: Inspect the rumdl output and .rumdl.toml syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+    refusalLine({
+      problem: `rumdl check failed unexpectedly (exit ${String(checkRun.exitCode)}): ${detail}.`,
+      repair: `Inspect the rumdl output and .rumdl.toml syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+    }),
   );
 }
 

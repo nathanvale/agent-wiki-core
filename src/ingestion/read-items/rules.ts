@@ -4,6 +4,7 @@ import type { OriginKey } from "../origin-key/rules.ts";
 import { partyKeyShape } from "../party-key/rules.ts";
 import type { PartyKey } from "../party-key/rules.ts";
 import { ingestionStringShapes } from "../rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type StoredItemSubject =
   | { readonly kind: "record"; readonly record: string }
@@ -314,7 +315,10 @@ export function parseReadStoredItemsOptions(
     return {
       ok: false,
       reason: "invalid-filter",
-      message: `Invalid stored-item read options (${detail}). Repair: ${invalidFilterRepairDetail}`,
+      message: refusalLine({
+        problem: `Invalid stored-item read options (${detail}).`,
+        repair: `${invalidFilterRepairDetail}`,
+      }),
     };
   }
   const data = parsed.data;

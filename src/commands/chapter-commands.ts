@@ -40,6 +40,7 @@ import {
   type DeclaredCalendar,
 } from "../shared/calendar/rules.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export function commandOwnedSectionsFor(options: {
   readonly relationship?: Pick<RelationshipSettings, "sectionHeading">;
@@ -256,7 +257,11 @@ export function chapterApplyWithReopenSeam<const Cli extends string>(input: {
   const calendars = assertCalendars(input.calendarSettings);
   if (calendars.zone !== "declared") {
     throw new Error(
-      "Expected declared calendar zone for chapter apply seam. Repair: set calendarTimeZone or relationshipTimeZone to a valid time zone.",
+      refusalLine({
+        problem: "Expected declared calendar zone for chapter apply seam.",
+        repair:
+          "set calendarTimeZone or relationshipTimeZone to a valid time zone.",
+      }),
     );
   }
   const commandOwnedSections = commandOwnedSectionsFor({

@@ -1,6 +1,7 @@
 import { baseFields } from "../../shared/rules.ts";
 import { textRefusal } from "../../shared/text/rules.ts";
 import type { Check } from "../settings/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export type FamilyFieldValueType = "text" | "list" | "date" | "enum";
 
@@ -306,7 +307,11 @@ function checkFixedFamilyField(
       field.maxLength === undefined &&
       field.leadingDate === undefined;
     if (!matches) {
-      return `Key "${prefix}" declares "archetypes" with an invalid descriptor. Repair: declare "archetypes" as { "name": "archetypes", "valueType": "list", "required": false, "writer": "owner" }.`;
+      return refusalLine({
+        problem: `Key "${prefix}" declares "archetypes" with an invalid descriptor.`,
+        repair:
+          'declare "archetypes" as { "name": "archetypes", "valueType": "list", "required": false, "writer": "owner" }.',
+      });
     }
   }
   if (field.name === "chapter_length") {
@@ -320,7 +325,11 @@ function checkFixedFamilyField(
       field.maxLength === undefined &&
       field.leadingDate === undefined;
     if (!matches) {
-      return `Key "${prefix}" declares "chapter_length" with an invalid descriptor. Repair: declare "chapter_length" as { "name": "chapter_length", "valueType": "enum", "values": ["monthly", "quarterly"], "required": false, "writer": "owner" }.`;
+      return refusalLine({
+        problem: `Key "${prefix}" declares "chapter_length" with an invalid descriptor.`,
+        repair:
+          'declare "chapter_length" as { "name": "chapter_length", "valueType": "enum", "values": ["monthly", "quarterly"], "required": false, "writer": "owner" }.',
+      });
     }
   }
   return null;

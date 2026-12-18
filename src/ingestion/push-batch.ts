@@ -10,6 +10,7 @@ import {
   ownerRequiredRepair,
 } from "../shared/unattended/rules.ts";
 import type { UnattendedMode } from "../shared/unattended/rules.ts";
+import { refusalLine, repairLine } from "../shared/refusal-line.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type {
   BatchWriteOutcome,
@@ -280,7 +281,7 @@ export async function runPreparedBatchPush<PrepareRefusal = never>(input: {
 }
 
 function ownWordsRefusalMessage(detail: string, mode: UnattendedMode): string {
-  const repairSuffix = ` Repair: ${ownerRequiredRepair}`;
+  const repairSuffix = ` ${repairLine(ownerRequiredRepair)}`;
   const cause = detail.endsWith(repairSuffix)
     ? detail.slice(0, -repairSuffix.length)
     : detail;
@@ -288,7 +289,7 @@ function ownWordsRefusalMessage(detail: string, mode: UnattendedMode): string {
     case "unattended":
       return `${cause} ${ownerRequiredRefusal("ingestion-batch push --batch", mode)}`;
     case "attended":
-      return `${cause}${repairSuffix}`;
+      return refusalLine({ problem: cause, repair: ownerRequiredRepair });
     default: {
       const unhandled: never = mode;
       return unhandled;

@@ -1,3 +1,4 @@
+import { repairLine } from "../../shared/refusal-line.ts";
 import { parseStoreEpoch } from "../batch/retractions/rules.ts";
 import { batchContract } from "../batch/rules.ts";
 import type { StoreEpoch } from "../batch/rules.ts";
@@ -268,7 +269,9 @@ export function pushPlanPlainLines(envelope: {
           contractLine,
           `Reason: ${plan.reason}`,
           `Store epoch: ${String(plan.storeEpoch)}`,
-          `Repair: the store was changed by an erasure; the connector must re-export from the source at store epoch ${String(plan.storeEpoch)} before pushing again.`,
+          repairLine(
+            `the store was changed by an erasure; the connector must re-export from the source at store epoch ${String(plan.storeEpoch)} before pushing again.`,
+          ),
         ];
       }
       const findingLines = plan.findings.map((finding) =>
@@ -279,7 +282,9 @@ export function pushPlanPlainLines(envelope: {
       return [
         contractLine,
         ...findingLines,
-        "Repair: fix every finding by position and kind, then push the whole batch again.",
+        repairLine(
+          "fix every finding by position and kind, then push the whole batch again.",
+        ),
       ];
     }
     case false: {

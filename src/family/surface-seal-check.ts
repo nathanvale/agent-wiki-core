@@ -24,6 +24,7 @@ import {
   noteLabelOf,
 } from "./section-finding-line.ts";
 import type { Finding } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type SealFinding = {
   readonly path: string;
@@ -308,7 +309,10 @@ export function surfaceFindingsForSection(
       path: note.location.label,
       check: "surface",
       kind: "presentation",
-      detail: `Block "${pair.block.key}" in section "${note.section}" has title note "${titleNoteLabel}" but its block entry was written at ${pair.entry.writtenAt}. Repair: run \`${pair.entry.route}\` with the text you intend.`,
+      detail: refusalLine({
+        problem: `Block "${pair.block.key}" in section "${note.section}" has title note "${titleNoteLabel}" but its block entry was written at ${pair.entry.writtenAt}.`,
+        repair: `run \`${pair.entry.route}\` with the text you intend.`,
+      }),
     });
   }
   return findings;

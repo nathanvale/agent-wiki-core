@@ -30,6 +30,7 @@ import {
   resolveNoteEditNote,
 } from "./note.ts";
 import type { NoteEditAddress } from "./note.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export const writeEffect = "note.edit";
 
@@ -110,11 +111,23 @@ function noteEditRefusalText(input: {
 }): string {
   switch (input.kind) {
     case "held":
-      return `Note edit apply refused (${input.reason}) for ${input.notePath}. Repair: wait for the running write to finish, or run state report to inspect it.`;
+      return refusalLine({
+        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
+        repair:
+          "wait for the running write to finish, or run state report to inspect it.",
+      });
     case "unresolved":
-      return `Note edit apply refused (${input.reason}) for ${input.notePath}. Repair: run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints or restore the note from git.`;
+      return refusalLine({
+        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
+        repair:
+          "run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints or restore the note from git.",
+      });
     case "unavailable":
-      return `Note edit apply refused (${input.reason}) for ${input.notePath}. Repair: inspect the state folder and note surface, then run note edit apply again.`;
+      return refusalLine({
+        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
+        repair:
+          "inspect the state folder and note surface, then run note edit apply again.",
+      });
     default: {
       const unhandled: never = input.kind;
       return unhandled;
@@ -181,7 +194,10 @@ export async function prepareNoteEditApply(input: {
   if (currentFingerprint !== input.expectedBase) {
     return {
       kind: "precondition",
-      message: `Note "${notePath}" changed on disk (current fingerprint ${currentFingerprint} matches neither --base-fingerprint ${input.expectedBase} nor --after-fingerprint ${input.expectedAfter}). Repair: inspect ${notePath}, run note edit plan again, and retry note edit apply with the new fingerprints.`,
+      message: refusalLine({
+        problem: `Note "${notePath}" changed on disk (current fingerprint ${currentFingerprint} matches neither --base-fingerprint ${input.expectedBase} nor --after-fingerprint ${input.expectedAfter}).`,
+        repair: `inspect ${notePath}, run note edit plan again, and retry note edit apply with the new fingerprints.`,
+      }),
     };
   }
   const planned = planResolvedNoteEdit({
@@ -197,7 +213,11 @@ export async function prepareNoteEditApply(input: {
   if (planned.value.afterFingerprint !== input.expectedAfter) {
     return {
       kind: "precondition",
-      message: `Planned after-fingerprint (${planned.value.afterFingerprint}) does not match --after-fingerprint (${input.expectedAfter}). Repair: run note edit plan again and pass its --base-fingerprint and --after-fingerprint to note edit apply.`,
+      message: refusalLine({
+        problem: `Planned after-fingerprint (${planned.value.afterFingerprint}) does not match --after-fingerprint (${input.expectedAfter}).`,
+        repair:
+          "run note edit plan again and pass its --base-fingerprint and --after-fingerprint to note edit apply.",
+      }),
     };
   }
   if (planned.value.kind === "unchanged") {
@@ -271,7 +291,10 @@ export async function runNoteEditTransaction(input: {
             kind: "preflight-refused",
             message:
               checked.kind === "target-changed"
-                ? `Note "${prepared.notePath}" changed on disk before confirming the edit. Repair: inspect ${prepared.notePath}, run note edit plan again, and retry note edit apply.`
+                ? refusalLine({
+                    problem: `Note "${prepared.notePath}" changed on disk before confirming the edit.`,
+                    repair: `inspect ${prepared.notePath}, run note edit plan again, and retry note edit apply.`,
+                  })
                 : withRepair(
                     checked.message,
                     `inspect ${prepared.notePath} and run note edit apply again.`,
@@ -306,7 +329,10 @@ export async function runNoteEditTransaction(input: {
           kind: "preflight-refused",
           message:
             checked.kind === "target-changed"
-              ? `Note "${prepared.notePath}" changed on disk before write. Repair: inspect ${prepared.notePath}, run note edit plan again, and retry note edit apply.`
+              ? refusalLine({
+                  problem: `Note "${prepared.notePath}" changed on disk before write.`,
+                  repair: `inspect ${prepared.notePath}, run note edit plan again, and retry note edit apply.`,
+                })
               : withRepair(
                   checked.message,
                   `inspect ${prepared.notePath} and run note edit apply again.`,
@@ -416,8 +442,10 @@ export function noteEditTransactionAnswer(input: {
     return {
       kind: "blocked",
       causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-      message:
-        "Note edit apply stopped before writing the file. Repair: check the state folder and run note edit apply again.",
+      message: refusalLine({
+        problem: "Note edit apply stopped before writing the file.",
+        repair: "check the state folder and run note edit apply again.",
+      }),
     };
   }
   if (
@@ -430,7 +458,11 @@ export function noteEditTransactionAnswer(input: {
     );
     return {
       kind: "unconfirmed",
-      message: `Note edit apply started for ${prepared.notePath} and did not confirm. Repair: run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints, or restore the note from git, then run state report.`,
+      message: refusalLine({
+        problem: `Note edit apply started for ${prepared.notePath} and did not confirm.`,
+        repair:
+          "run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints, or restore the note from git, then run state report.",
+      }),
       transaction: txOutcome.proof,
     };
   }

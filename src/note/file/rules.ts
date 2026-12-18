@@ -1,6 +1,8 @@
-import { placementOf } from "../../family-table/rules.ts";
-import { textOrder } from "../../shared/text/rules.ts";
-import type { Family, FamilyTable } from "../../family-table/rules.ts";
+import {
+  placementOf,
+  type Family,
+  type FamilyTable,
+} from "../../family-table/rules.ts";
 import {
   renderFamilyFieldValue,
   selectFamily,
@@ -23,11 +25,21 @@ import {
 import type { RecordId } from "../../note-surface/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 import {
+  otherHeaderKeys,
   formatFlowItem,
   formatHeaderKey,
   formatHeaderValue,
+  renderFiledContent,
 } from "./header/rules.ts";
 import { updateRelativeMarkdownLinks } from "./links/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
+
+function refused(
+  problem: string,
+  repair: string,
+): { readonly ok: false; readonly message: string } {
+  return { ok: false, message: refusalLine({ problem, repair }) };
+}
 
 type ParsedUnfiledNote = {
   readonly sourcePath: string;
@@ -87,10 +99,10 @@ function resolveUnfiledTitle(
   if (hasHeaderValue(note.headerFields, "title")) {
     const raw = singleLineText(note.headerFields["title"]);
     if (raw === null) {
-      return {
-        ok: false,
-        message: `Unfiled note "${note.sourcePath}" has an invalid title header field. Repair: set title to non-empty single-line text in ${note.sourcePath} and run note file again.`,
-      };
+      return refused(
+        `Unfiled note "${note.sourcePath}" has an invalid title header field.`,
+        `set title to non-empty single-line text in ${note.sourcePath} and run note file again.`,
+      );
     }
     return { ok: true, title: raw.trim() };
   }
@@ -98,10 +110,10 @@ function resolveUnfiledTitle(
   const candidate = heading ?? titleFromFileName(note.sourcePath);
   const valid = singleLineText(candidate);
   if (valid === null) {
-    return {
-      ok: false,
-      message: `Unfiled note "${note.sourcePath}" has no usable title. Repair: add a title header field or level-1 heading to ${note.sourcePath} and run note file again.`,
-    };
+    return refused(
+      `Unfiled note "${note.sourcePath}" has no usable title.`,
+      `add a title header field or level-1 heading to ${note.sourcePath} and run note file again.`,
+    );
   }
   return { ok: true, title: valid.trim() };
 }
@@ -128,19 +140,19 @@ function resolveUnfiledTags(
   }
   const raw = note.headerFields["tags"];
   if (!Array.isArray(raw)) {
-    return {
-      ok: false,
-      message: `Unfiled note "${note.sourcePath}" has an invalid tags header field: expected a list of non-empty single-line strings. Repair: set tags to a list of non-empty strings or remove it in ${note.sourcePath}, then run note file again.`,
-    };
+    return refused(
+      `Unfiled note "${note.sourcePath}" has an invalid tags header field: expected a list of non-empty single-line strings.`,
+      `set tags to a list of non-empty strings or remove it in ${note.sourcePath}, then run note file again.`,
+    );
   }
   const existing: string[] = [];
   for (const item of raw) {
     const text = singleLineText(item);
     if (text === null) {
-      return {
-        ok: false,
-        message: `Unfiled note "${note.sourcePath}" has an invalid tags header field: every item must be a non-empty single-line string. Repair: fix or remove tags in ${note.sourcePath}, then run note file again.`,
-      };
+      return refused(
+        `Unfiled note "${note.sourcePath}" has an invalid tags header field: every item must be a non-empty single-line string.`,
+        `fix or remove tags in ${note.sourcePath}, then run note file again.`,
+      );
     }
     existing.push(text);
   }
@@ -154,10 +166,10 @@ function checkRecordIdText(
   | { readonly ok: true; readonly recordId: RecordId }
   | { readonly ok: false; readonly message: string } {
   if (!isRecordId(raw)) {
-    return {
-      ok: false,
-      message: `Record ID ${JSON.stringify(raw)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in ${sourcePath} and run note file again.`,
-    };
+    return refused(
+      `Record ID ${JSON.stringify(raw)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores.`,
+      `fix or remove record_id in ${sourcePath} and run note file again.`,
+    );
   }
   return { ok: true, recordId: raw };
 }
@@ -175,10 +187,10 @@ function resolveRecordId(
   if (hasHeaderValue(note.headerFields, "record_id")) {
     const raw = note.headerFields["record_id"];
     if (typeof raw !== "string") {
-      return {
-        ok: false,
-        message: `Unfiled note "${note.sourcePath}" has a non-string record_id header field. Repair: set record_id to a valid record ID string or remove it in ${note.sourcePath} and run note file again.`,
-      };
+      return refused(
+        `Unfiled note "${note.sourcePath}" has a non-string record_id header field.`,
+        `set record_id to a valid record ID string or remove it in ${note.sourcePath} and run note file again.`,
+      );
     }
     return checkRecordIdText(raw, note.sourcePath);
   }
@@ -205,7 +217,10 @@ function checkKeptFamilyFields(
     );
     const first = findings[0];
     if (first !== undefined) {
-      return `Unfiled note "${note.sourcePath}" has an invalid family field "${field.name}": ${first.detail} Repair: fix or remove ${field.name} in ${note.sourcePath} and run note file again.`;
+      return refusalLine({
+        problem: `Unfiled note "${note.sourcePath}" has an invalid family field "${field.name}": ${first.detail}`,
+        repair: `fix or remove ${field.name} in ${note.sourcePath} and run note file again.`,
+      });
     }
   }
   return null;
@@ -224,28 +239,6 @@ function applyFamilyFields(
       rendered.set(field.name, renderFamilyFieldValue(field.value, fill));
     }
   }
-}
-
-function collectExtraHeaderKeys(
-  rendered: Map<string, string>,
-  headerFields: Readonly<Record<string, unknown>>,
-  fixedSet: ReadonlySet<string>,
-  omitTitle: boolean,
-): readonly string[] {
-  const extraKeys: string[] = [];
-  for (const [key, value] of Object.entries(headerFields)) {
-    if (
-      (key === "title" && omitTitle) ||
-      (key === "variant" && !fixedSet.has("variant")) ||
-      rendered.has(key)
-    ) {
-      continue;
-    }
-    if (value === null || value === undefined) continue;
-    rendered.set(key, formatHeaderValue(value));
-    if (!fixedSet.has(key)) extraKeys.push(key);
-  }
-  return extraKeys.toSorted(textOrder);
 }
 
 function renderFiledHeaderLines(input: {
@@ -278,7 +271,7 @@ function renderFiledHeaderLines(input: {
     title: input.title,
   });
   const fixedKeys = headerKeyOrderFor(input.family);
-  const extraKeys = collectExtraHeaderKeys(
+  const extraKeys = otherHeaderKeys(
     rendered,
     input.note.headerFields,
     new Set<string>(fixedKeys),
@@ -294,34 +287,36 @@ function renderFiledHeaderLines(input: {
   ];
 }
 
-function renderFiledContent(
-  headerLines: readonly string[],
-  body: string,
-): string {
-  const cleanedBody = body.replace(/^\n+/, "").replace(/\n+$/, "");
-  if (cleanedBody === "") {
-    return `${headerLines.join("\n")}\n`;
-  }
-  return `${headerLines.join("\n")}\n\n${cleanedBody}\n`;
-}
-
 export function checkUnfiledPlacement(
   sourcePath: string,
   table: FamilyTable,
 ): string | null {
   if (table.unfiledFolder === null) {
-    return "This wiki has no unfiled folder configured in family-table.json. Repair: set unfiledFolder in family-table.json and run note file again.";
+    return refusalLine({
+      problem:
+        "This wiki has no unfiled folder configured in family-table.json.",
+      repair: "set unfiledFolder in family-table.json and run note file again.",
+    });
   }
   const unfiledFolderPath = table.unfiledFolder.replace(/\/+$/, "");
   if (sourcePath === unfiledFolderPath || sourcePath === table.unfiledFolder) {
-    return `"${sourcePath}" is the unfiled folder, not a note file. Repair: pass --record a note file inside ${table.unfiledFolder} and run note file again.`;
+    return refusalLine({
+      problem: `"${sourcePath}" is the unfiled folder, not a note file.`,
+      repair: `pass --record a note file inside ${table.unfiledFolder} and run note file again.`,
+    });
   }
   const placement = placementOf({ path: sourcePath, family: null }, table);
   if (placement.kind !== "unfiled") {
-    return `Note "${sourcePath}" is outside the unfiled folder "${table.unfiledFolder}". Repair: move the note into ${table.unfiledFolder} or pass --record a note inside ${table.unfiledFolder}, then run note file again.`;
+    return refusalLine({
+      problem: `Note "${sourcePath}" is outside the unfiled folder "${table.unfiledFolder}".`,
+      repair: `move the note into ${table.unfiledFolder} or pass --record a note inside ${table.unfiledFolder}, then run note file again.`,
+    });
   }
   if (!sourcePath.endsWith(".md")) {
-    return `Unfiled note "${sourcePath}" is not a Markdown (.md) file. Repair: pass --record a .md note inside ${table.unfiledFolder} and run note file again.`;
+    return refusalLine({
+      problem: `Unfiled note "${sourcePath}" is not a Markdown (.md) file.`,
+      repair: `pass --record a .md note inside ${table.unfiledFolder} and run note file again.`,
+    });
   }
   return null;
 }
@@ -333,10 +328,10 @@ function resolveUnfiledCreated(
   | { readonly ok: true; readonly created: string }
   | { readonly ok: false; readonly message: string } {
   if (hasHeaderValue(note.headerFields, "created") && note.created === null) {
-    return {
-      ok: false,
-      message: `Unfiled note "${note.sourcePath}" has an invalid created header field. Repair: set created to a real ISO date (YYYY-MM-DD) or remove it in ${note.sourcePath}, then run note file again.`,
-    };
+    return refused(
+      `Unfiled note "${note.sourcePath}" has an invalid created header field.`,
+      `set created to a real ISO date (YYYY-MM-DD) or remove it in ${note.sourcePath}, then run note file again.`,
+    );
   }
   return { ok: true, created: note.created ?? fallbackDate };
 }
@@ -353,20 +348,20 @@ function resolveUnfiledSummary(
   if (hasHeaderValue(note.headerFields, "summary")) {
     const raw = singleLineText(note.headerFields["summary"]);
     if (raw === null) {
-      return {
-        ok: false,
-        message: `Unfiled note "${note.sourcePath}" has an invalid summary header field. Repair: set summary to non-empty single-line text or remove it in ${note.sourcePath}, then run note file again.`,
-      };
+      return refused(
+        `Unfiled note "${note.sourcePath}" has an invalid summary header field.`,
+        `set summary to non-empty single-line text or remove it in ${note.sourcePath}, then run note file again.`,
+      );
     }
     const findings = checkPersonSummaryFirstWord(
       { path, headerFields: { summary: raw } },
       family,
     );
     if (findings.length > 0) {
-      return {
-        ok: false,
-        message: `Unfiled note "${note.sourcePath}" has a summary that does not match the ${family.family} family rule. Repair: change summary to start with the expected first word or remove it in ${note.sourcePath}, then run note file again.`,
-      };
+      return refused(
+        `Unfiled note "${note.sourcePath}" has a summary that does not match the ${family.family} family rule.`,
+        `change summary to start with the expected first word or remove it in ${note.sourcePath}, then run note file again.`,
+      );
     }
     return { ok: true, summary: raw };
   }
@@ -387,10 +382,10 @@ function selectNoteFileFamily(
   if (!selectedFamily.ok) return selectedFamily;
   const { family } = selectedFamily;
   if (family.variants === undefined && request.variant !== undefined) {
-    return {
-      ok: false,
-      message: `Family "${family.family}" has no variants, so --variant "${request.variant}" cannot be used. Repair: run note file --wiki <root> --record ${request.note.sourcePath} --family ${family.family} without --variant.`,
-    };
+    return refused(
+      `Family "${family.family}" has no variants, so --variant "${request.variant}" cannot be used.`,
+      `run note file --wiki <root> --record ${request.note.sourcePath} --family ${family.family} without --variant.`,
+    );
   }
   const chosenVariant =
     request.variant ??
@@ -426,10 +421,10 @@ export function planNoteFile(
     table,
   );
   if (path === null) {
-    return {
-      ok: false,
-      message: `Title ${JSON.stringify(title)} forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.`,
-    };
+    return refused(
+      `Title ${JSON.stringify(title)} forms an empty file name.`,
+      "give the note a title containing at least one letter or digit and run note file again.",
+    );
   }
   const pathBytes = checkNoteNameBytes(path);
   if (!pathBytes.ok) {
@@ -468,10 +463,10 @@ export function planNoteFile(
     path,
   );
   if (rebasedBody.kind === "refused") {
-    return {
-      ok: false,
-      message: `Unfiled note "${request.note.sourcePath}" contains relative link "${rebasedBody.destination}" that resolves outside the wiki root. Repair: replace the escaping link in ${request.note.sourcePath} with an in-wiki relative link or URL, then run note file again.`,
-    };
+    return refused(
+      `Unfiled note "${request.note.sourcePath}" contains relative link "${rebasedBody.destination}" that resolves outside the wiki root.`,
+      `replace the escaping link in ${request.note.sourcePath} with an in-wiki relative link or URL, then run note file again.`,
+    );
   }
   return {
     ok: true,

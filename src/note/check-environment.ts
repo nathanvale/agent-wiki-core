@@ -1,6 +1,7 @@
 import { canonicalRouteNames } from "../shared/rules.ts";
 import { defaultNotesBudgetMilliseconds } from "./check-run.ts";
 import { defaultNotesTimeoutMilliseconds } from "./rumdl-runs.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type NotesEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -37,7 +38,10 @@ function pathOverride(
   }
   return {
     value: undefined,
-    problem: `${variable} is set to ${JSON.stringify(value)}, which is blank. Repair: Set ${variable} to a file path, or unset it to use ${unsetMeaning}, then run ${canonicalRouteNames.noteCheck} again.`,
+    problem: refusalLine({
+      problem: `${variable} is set to ${JSON.stringify(value)}, which is blank.`,
+      repair: `Set ${variable} to a file path, or unset it to use ${unsetMeaning}, then run ${canonicalRouteNames.noteCheck} again.`,
+    }),
   };
 }
 
@@ -52,7 +56,10 @@ function millisecondsOverride(
   if (Number.isSafeInteger(parsed)) return { value: parsed, problem: null };
   return {
     value: fallback,
-    problem: `${variable} is set to ${JSON.stringify(value)}, which is not a whole number of milliseconds above 0. Repair: Set ${variable} to a whole number of milliseconds above 0, or unset it to use the default ${String(fallback)} ms, then run ${canonicalRouteNames.noteCheck} again.`,
+    problem: refusalLine({
+      problem: `${variable} is set to ${JSON.stringify(value)}, which is not a whole number of milliseconds above 0.`,
+      repair: `Set ${variable} to a whole number of milliseconds above 0, or unset it to use the default ${String(fallback)} ms, then run ${canonicalRouteNames.noteCheck} again.`,
+    }),
   };
 }
 

@@ -7,6 +7,7 @@ import {
 import { textOrder } from "../shared/text/rules.ts";
 import type { InstalledFamilyTemplate } from "./rules.ts";
 import { renderFamilyTemplates } from "./template/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export function readFamilyTableWithRepair(
   wikiRoot: string,
@@ -17,7 +18,10 @@ export function readFamilyTableWithRepair(
   if (!loaded.ok) {
     return {
       ok: false,
-      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run the command again.`,
+      message: refusalLine({
+        problem: `${loaded.path}: ${loaded.detail}`,
+        repair: `create or correct ${loaded.path} and run the command again.`,
+      }),
     };
   }
   return { ok: true, table: loaded.table };

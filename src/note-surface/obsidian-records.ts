@@ -34,6 +34,7 @@ import type {
   SurfaceMount,
   SurfaceRevision,
 } from "./rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export type ObsidianSealedBlock = BlockMarkerSpan & {
   readonly sealedText: string;
@@ -135,7 +136,11 @@ export function loadFiledRecords(
       ok: false,
       fault: {
         kind: "unavailable",
-        repair: `${loadedTable.path}: ${loadedTable.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+        repair: refusalLine({
+          problem: `${loadedTable.path}: ${loadedTable.detail}`,
+          repair:
+            "create or fix family-table.json at the wiki root and run the command again.",
+        }),
       },
     };
   }
@@ -273,7 +278,10 @@ function sealedBlocksOf(
       block: block.key,
       kind: "duplicate-block",
       line: block.startLine + 1,
-      detail: `Block key "${block.key}" is marked in two "${section}" sections. Repair: put back or remove the marker named.`,
+      detail: refusalLine({
+        problem: `Block key "${block.key}" is marked in two "${section}" sections.`,
+        repair: "put back or remove the marker named.",
+      }),
     });
   }
   const markedBlocks = layout.matchingSections
@@ -450,7 +458,9 @@ export const stoppedListRefusal: RecordListEntry = {
   recordId: null,
   fault: {
     kind: "unavailable",
-    repair:
-      "The listing was cancelled before its last record. Repair: run the command again without cancelling it.",
+    repair: refusalLine({
+      problem: "The listing was cancelled before its last record.",
+      repair: "run the command again without cancelling it.",
+    }),
   },
 };

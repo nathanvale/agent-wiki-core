@@ -1,6 +1,7 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 type FamilyListOptions = {
   readonly noteSurface?: NoteSurfaceFactory;
@@ -28,7 +29,10 @@ export function familyListFor<const Cli extends string>(
       if (!loaded.ok) {
         return {
           kind: "refused",
-          message: `${loaded.path}: ${loaded.detail}. Repair: fix family-table.json and run the command again.`,
+          message: refusalLine({
+            problem: `${loaded.path}: ${loaded.detail}.`,
+            repair: "fix family-table.json and run the command again.",
+          }),
         };
       }
       const count = loaded.table.families.length;

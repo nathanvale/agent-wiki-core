@@ -1,7 +1,10 @@
-import { alwaysRenderedFields } from "../../family-table/rules.ts";
-import type { Family, FamilyField } from "../../family-table/rules.ts";
-import { isRealIsoDay } from "../../shared/rules.ts";
-import type { Note } from "../../shared/rules.ts";
+import {
+  alwaysRenderedFields,
+  type Family,
+  type FamilyField,
+} from "../../family-table/rules.ts";
+import { isRealIsoDay, type Note } from "../../shared/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 type HeaderFieldFinding = {
   readonly path: string;
@@ -297,10 +300,16 @@ function undeclaredFieldReason(
       archetypes.length === 1
         ? `archetype "${archetypes[0]}"`
         : `archetypes ${archetypes.map((name) => `"${name}"`).join(", ")}`;
-    return `key is declared by ${label}, which this note does not compose. Repair: remove "${key}" from the note header or add ${label} to the note's archetypes.`;
+    return refusalLine({
+      problem: `key is declared by ${label}, which this note does not compose.`,
+      repair: `remove "${key}" from the note header or add ${label} to the note's archetypes.`,
+    });
   }
   if (key === "archetypes" || key === "chapter_length") {
-    return `key is not declared for family "${familyName}". Repair: remove "${key}" from the note header or declare "${key}" on family "${familyName}" in family-table.json.`;
+    return refusalLine({
+      problem: `key is not declared for family "${familyName}".`,
+      repair: `remove "${key}" from the note header or declare "${key}" on family "${familyName}" in family-table.json.`,
+    });
   }
   return `key is not declared for family "${familyName}".`;
 }
@@ -414,7 +423,7 @@ export function checkPersonSummaryFirstWord(
       : title === null
         ? ""
         : firstWordOfTitle(title);
-  if (expected !== "" && firstWord !== expected) {
+  if (expected !== "" && firstWord !== expected)
     return [
       finding(
         note.path,
@@ -423,7 +432,6 @@ export function checkPersonSummaryFirstWord(
         "must start with the first word of the note name.",
       ),
     ];
-  }
   return [];
 }
 
@@ -439,14 +447,9 @@ export function descriptorMapFor(
       valueType: "list",
     });
   }
-  for (const field of family.familyFields) {
-    descriptors.set(field.name, field);
-  }
-  for (const [name, field] of archetypeFields) {
-    if (!descriptors.has(name)) {
-      descriptors.set(name, field);
-    }
-  }
+  for (const field of family.familyFields) descriptors.set(field.name, field);
+  for (const [name, field] of archetypeFields)
+    if (!descriptors.has(name)) descriptors.set(name, field);
   return descriptors;
 }
 
@@ -472,13 +475,12 @@ export function headerContractFindings(
   options: HeaderContractOptions = {},
 ): HeaderFieldFinding[] {
   if (family === null) return [];
-  if (!hasHeaderContract(family)) {
+  if (!hasHeaderContract(family))
     return uncontractedRelationshipFieldFindings(
       note,
       family,
       options.fieldArchetypes,
     );
-  }
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
     ...checkOrderAndNames(note, family, archetypeFields, options),
@@ -490,9 +492,8 @@ export function headerContractFindings(
     if (
       descriptor === undefined ||
       (descriptor.required === true && (value === null || value === undefined))
-    ) {
+    )
       continue;
-    }
     findings.push(...checkDescriptorValue(note.path, descriptor, value));
   }
   return findings;

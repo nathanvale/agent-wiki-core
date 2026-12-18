@@ -27,6 +27,7 @@ import type { BatchV1, StoreEpoch } from "./batch/rules.ts";
 import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
 import { ownWordsBatchNeedsOwner } from "./push-mode/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
 
@@ -90,20 +91,30 @@ function refusal(message: string): {
 
 function readBatchFile(batchPath: string): Step<unknown> {
   const absolute = resolve(batchPath);
-  const repair = `Repair: pass --batch one regular UTF-8 JSON file of at most ${String(batchLimitBytes)} bytes.`;
+  const repair = `pass --batch one regular UTF-8 JSON file of at most ${String(batchLimitBytes)} bytes.`;
   const read = readBoundedUtf8File(
     dirname(absolute),
     basename(absolute),
     batchLimitBytes,
   );
   if (!read.ok)
-    return refusal(`The batch file cannot be read (${read.reason}). ${repair}`);
+    return refusal(
+      refusalLine({
+        problem: `The batch file cannot be read (${read.reason}).`,
+        repair,
+      }),
+    );
   try {
     const parsed: unknown = JSON.parse(read.text);
     return { ok: true, value: parsed };
   } catch (error) {
     if (error instanceof SyntaxError) {
-      return refusal(`The batch file is not valid JSON. ${repair}`);
+      return refusal(
+        refusalLine({
+          problem: "The batch file is not valid JSON.",
+          repair,
+        }),
+      );
     }
     throw error;
   }
@@ -282,7 +293,10 @@ export async function prepareBatch(
   ) {
     return {
       kind: "owner-required",
-      message: `The batch comes from "${checked.value.source}", the declared own-words source, so it stores the owner's own words. Repair: ${ownerRequiredRepair}`,
+      message: refusalLine({
+        problem: `The batch comes from "${checked.value.source}", the declared own-words source, so it stores the owner's own words.`,
+        repair: `${ownerRequiredRepair}`,
+      }),
     };
   }
   const resolved = await resolveRecords(checked.value, request.surface);

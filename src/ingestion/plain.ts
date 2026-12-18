@@ -1,5 +1,10 @@
 import type { PushReplyData } from "../shared/item-store/push.ts";
 import {
+  refusalLine as buildRefusalLine,
+  repairLine,
+  splitRepair,
+} from "../shared/refusal-line.ts";
+import {
   formatBoundedFindingsRefusal,
   singleLine,
 } from "../shared/text/rules.ts";
@@ -12,11 +17,14 @@ const maxRefusalMessageCharacters = 1800;
 function refusalLine(causeWords: string, repair: string): string {
   const cleanCause = singleLine(causeWords);
   const cleanRepair = singleLine(repair);
-  const suffix = ` Repair: ${cleanRepair}`;
-  const full = `${cleanCause}${suffix}`;
+  const suffix = ` ${repairLine(cleanRepair)}`;
+  const full = buildRefusalLine({ problem: cleanCause, repair: cleanRepair });
   if (full.length <= maxRefusalMessageCharacters) return full;
   const budget = Math.max(0, maxRefusalMessageCharacters - suffix.length - 3);
-  return `${cleanCause.slice(0, budget).trimEnd()}...${suffix}`;
+  return buildRefusalLine({
+    problem: `${cleanCause.slice(0, budget).trimEnd()}...`,
+    repair: cleanRepair,
+  });
 }
 
 export function ensureRefusalLine(
@@ -24,11 +32,9 @@ export function ensureRefusalLine(
   fallbackRepair: string,
 ): string {
   const clean = singleLine(message);
-  const repairIndex = clean.lastIndexOf("Repair:");
-  if (repairIndex >= 0) {
-    const causeWords = clean.slice(0, repairIndex).trimEnd();
-    const repair = clean.slice(repairIndex + "Repair:".length).trim();
-    return refusalLine(causeWords, repair);
+  const split = splitRepair(clean);
+  if (split !== null) {
+    return refusalLine(split.problem, split.repair);
   }
   return refusalLine(clean, fallbackRepair);
 }
@@ -185,8 +191,11 @@ export function batchRefusedMessage(findings: readonly PushFinding[]): string {
       : `${finding.position} (${finding.kind}, id ${finding.id})`,
   );
   const prefix = `The batch was refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: `;
-  const suffix =
-    ". Repair: fix every finding by position and kind, then push the whole batch again.";
+  const suffix = buildRefusalLine({
+    problem: ".",
+    repair:
+      "fix every finding by position and kind, then push the whole batch again.",
+  });
   return formatBoundedFindingsRefusal({
     prefix,
     parts,

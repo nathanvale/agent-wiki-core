@@ -30,6 +30,7 @@ import {
 } from "./parse/rules.ts";
 import { isValidSingleEditLine } from "./section/line/rules.ts";
 import { applySingleSectionEdit } from "./section/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 
 export { parseNoteEditChanges, parseNoteFingerprint };
 export type {
@@ -58,8 +59,11 @@ export function parseNoteEditFileText(
     if (error instanceof SyntaxError) {
       return {
         ok: false,
-        message:
-          "Note edit file is not valid JSON. Repair: fix the JSON syntax in the edit file and run the command again.",
+        message: refusalLine({
+          problem: "Note edit file is not valid JSON.",
+          repair:
+            "fix the JSON syntax in the edit file and run the command again.",
+        }),
       };
     }
     throw error;
@@ -84,8 +88,11 @@ export function parseFamilyTableText(
     if (error instanceof SyntaxError) {
       return {
         ok: false,
-        message:
-          "family-table.json is not valid JSON. Repair: fix the JSON syntax in family-table.json and run the command again.",
+        message: refusalLine({
+          problem: "family-table.json is not valid JSON.",
+          repair:
+            "fix the JSON syntax in family-table.json and run the command again.",
+        }),
       };
     }
     throw error;
@@ -147,7 +154,11 @@ function checkSectionEditLines(
         return {
           kind: "refused",
           reason: "line-invalid",
-          message: `Section line edit for "${edit.section}" contains a disallowed or malformed line. Repair: use a single non-empty line without headings, fences, setext underlines, block markers, or unclosed HTML comments.`,
+          message: refusalLine({
+            problem: `Section line edit for "${edit.section}" contains a disallowed or malformed line.`,
+            repair:
+              "use a single non-empty line without headings, fences, setext underlines, block markers, or unclosed HTML comments.",
+          }),
         };
       }
     }
@@ -345,8 +356,10 @@ export function planNoteEdit(input: NoteEditPlanInput): NoteEditPlanOutcome {
     return {
       kind: "refused",
       reason: "note-utf8-invalid",
-      message:
-        "The note contains invalid UTF-8 byte sequences. Repair: save the note as valid UTF-8 and run the command again.",
+      message: refusalLine({
+        problem: "The note contains invalid UTF-8 byte sequences.",
+        repair: "save the note as valid UTF-8 and run the command again.",
+      }),
     };
   }
   const parsedFamily = parseFamilyTableText(input.familyTableText);

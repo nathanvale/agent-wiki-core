@@ -35,6 +35,7 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 export const maxSingleLineBytes = 65_536;
 
@@ -119,8 +120,12 @@ async function settleBeforeWriting(
       return {
         kind: "refused",
         reason: "corrupt",
-        message:
-          "The pending publication row holds unreadable target blocks. Repair: inspect the item store and restore or clear the pending publication before retrying.",
+        message: refusalLine({
+          problem:
+            "The pending publication row holds unreadable target blocks.",
+          repair:
+            "inspect the item store and restore or clear the pending publication before retrying.",
+        }),
       };
     }
     return commitBlockEntries(commit.selection, {
@@ -154,7 +159,10 @@ function checkpointFor(
   const { recordId, section } = commit.write.base.note;
   return (stepState) => {
     if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
-      const message = `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`;
+      const message = refusalLine({
+        problem: `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}".`,
+        repair: `shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`,
+      });
       onRefusal(message);
       return Promise.reject(new Error(message));
     }

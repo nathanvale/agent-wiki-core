@@ -22,6 +22,7 @@ import type {
 } from "./erasure/rules.ts";
 import { ensureRefusalLine } from "./plain.ts";
 import { storeRefusalCauseCode } from "./push-outcomes.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const erasureRequestLimitBytes = 64 * 1024;
 
@@ -99,7 +100,11 @@ function erasureRefusedMessage(
   findings: readonly ErasureRefusalFinding[],
 ): string {
   const parts = findings.map((f) => `${f.position} (${f.kind})`);
-  return `The erasure request was refused (${parts.join("; ")}). Repair: fix the erasure request file or request ID and run the command again.`;
+  return refusalLine({
+    problem: `The erasure request was refused (${parts.join("; ")}).`,
+    repair:
+      "fix the erasure request file or request ID and run the command again.",
+  });
 }
 
 export function storeRefusalOutcome(refusal: {
@@ -288,8 +293,10 @@ export function prepareErasure(input: {
         kind: "refused",
         causeCode:
           "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-        message:
-          "Unexpected erasure inspection state. Repair: run state report and retry.",
+        message: refusalLine({
+          problem: "Unexpected erasure inspection state.",
+          repair: "run state report and retry.",
+        }),
         data: null,
         diagnosticReason: "store-error",
       },

@@ -33,6 +33,7 @@ import type {
   NoteWritePrepareOutcome,
   NoteWriteRefusalKind,
 } from "./write.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const writeEffect = "note.create";
 const routeName = "note create" as const;
@@ -70,7 +71,10 @@ async function prepareNoteCreate(
   if (!loaded.ok) {
     return {
       kind: "precondition",
-      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run note create again.`,
+      message: refusalLine({
+        problem: `${loaded.path}: ${loaded.detail}`,
+        repair: `create or correct ${loaded.path} and run note create again.`,
+      }),
     };
   }
   const clockOutcome = options.calendar.read();
@@ -205,7 +209,10 @@ export function noteCreateFor<const Cli extends string>(
               causeCode: "DOMAIN_NOTE_CREATE_UNCONFIRMED",
             },
             {
-              message: `Note create started for ${plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${plan.path} on disk by hand. That note stays blocked until a qualified close exists or the same note create supersedes it.`,
+              message: refusalLine({
+                problem: `Note create started for ${plan.path} and did not confirm.`,
+                repair: `run state report to see the note path and operation id, then check ${plan.path} on disk by hand. That note stays blocked until a qualified close exists or the same note create supersedes it.`,
+              }),
               data: null,
               transaction: proof,
             },

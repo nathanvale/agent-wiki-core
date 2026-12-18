@@ -9,6 +9,7 @@ import {
   isValidSingleEditLine,
 } from "../section/line/rules.ts";
 import type { SectionEditRefusalReason } from "../section/rules.ts";
+import { hasRepair, refusalLine } from "../../../shared/refusal-line.ts";
 
 export const noteFingerprintSchema = z
   .string()
@@ -307,9 +308,9 @@ export function ensureRepairText(
   message: string,
   fallbackRepair: string,
 ): string {
-  return message.includes("Repair:")
+  return hasRepair(message)
     ? message
-    : `${message} Repair: ${fallbackRepair}`;
+    : refusalLine({ problem: `${message}`, repair: `${fallbackRepair}` });
 }
 
 export function parseNoteFingerprint(value: unknown): NoteFingerprint | null {
@@ -327,7 +328,10 @@ export function parseNoteEditChanges(
       first === undefined ? "invalid edit shape" : formatZodIssue(first);
     return {
       ok: false,
-      message: `Invalid note edit input (${detail}). Repair: fix the edit file fields and run the command again.`,
+      message: refusalLine({
+        problem: `Invalid note edit input (${detail}).`,
+        repair: "fix the edit file fields and run the command again.",
+      }),
     };
   }
   const copiedHeaders: NoteEditHeaderWrite[] = (
@@ -365,8 +369,12 @@ export function parseNoteEditChanges(
   }
   return {
     ok: false,
-    message:
-      "Note edit input contains neither headerWrites nor sectionLineEdits. Repair: provide at least one entry in headerWrites or sectionLineEdits and run the command again.",
+    message: refusalLine({
+      problem:
+        "Note edit input contains neither headerWrites nor sectionLineEdits.",
+      repair:
+        "provide at least one entry in headerWrites or sectionLineEdits and run the command again.",
+    }),
   };
 }
 

@@ -1,3 +1,4 @@
+import { refusalLine } from "../../shared/refusal-line.ts";
 import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import {
   checkPersonSummaryFirstWord,
@@ -77,4 +78,49 @@ export function noteWritePlainLines(
     `Path: ${path}`,
     ...(recordId === undefined ? [] : [`Record ID: ${recordId}`]),
   ];
+}
+
+export function sharedNoteNameRefusal(
+  plannedPath: string,
+  existingPath: string,
+  route: "note create" | "note file",
+  repairChoice: string,
+): string {
+  const slash = plannedPath.lastIndexOf("/");
+  const fileName = slash === -1 ? plannedPath : plannedPath.slice(slash + 1);
+  return refusalLine({
+    problem: `Note name "${fileName}" is already used by ${existingPath}.`,
+    repair: `${repairChoice} and run ${route} again.`,
+  });
+}
+
+export function noteWriteRefusalText(input: {
+  readonly kind: "unresolved" | "held" | "unavailable";
+  readonly reason: string;
+  readonly path: string;
+  readonly route: "note create" | "note file";
+  readonly label: string;
+}): string {
+  switch (input.kind) {
+    case "unresolved":
+      return refusalLine({
+        problem: `${input.label} refused (${input.reason}) for ${input.path}.`,
+        repair: `run state report to see the note path and operation id, then check ${input.path} on disk by hand. That note stays blocked until a qualified close exists.`,
+      });
+    case "held":
+      return refusalLine({
+        problem: `${input.label} refused (${input.reason}) for ${input.path}.`,
+        repair:
+          "wait for the running write to finish, or run state report to inspect it.",
+      });
+    case "unavailable":
+      return refusalLine({
+        problem: `${input.label} refused (${input.reason}) for ${input.path}.`,
+        repair: `inspect the state folder and note surface, then run ${input.route} again.`,
+      });
+    default: {
+      const unhandled: never = input.kind;
+      return unhandled;
+    }
+  }
 }

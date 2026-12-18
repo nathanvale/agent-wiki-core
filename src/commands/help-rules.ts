@@ -1,5 +1,6 @@
 import type { CommandDeclaration } from "agent-cli-kernel";
 import { z } from "zod";
+import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
 
 export type WikiHelpStartCandidate = {
   readonly route: readonly [string, ...string[]];
@@ -95,28 +96,40 @@ function textFieldSchema(spec: TextFieldSpec): z.ZodString {
     if (value.length === 0 || value !== value.trim()) {
       ctx.addIssue({
         code: "custom",
-        message: `${spec.prefix}: ${spec.field} must be trimmed and non-empty. Repair: ${spec.untrimmedRepair}`,
+        message: refusalLine({
+          problem: `${spec.prefix}: ${spec.field} must be trimmed and non-empty.`,
+          repair: `${spec.untrimmedRepair}`,
+        }),
       });
       return;
     }
     if (spec.maxLength !== undefined && value.length > spec.maxLength.limit) {
       ctx.addIssue({
         code: "custom",
-        message: `${spec.prefix}: ${spec.field} must be at most ${String(spec.maxLength.limit)} characters. Repair: ${spec.maxLength.repair}`,
+        message: refusalLine({
+          problem: `${spec.prefix}: ${spec.field} must be at most ${String(spec.maxLength.limit)} characters.`,
+          repair: `${spec.maxLength.repair}`,
+        }),
       });
       return;
     }
     if (unsafeHelpCharacters.test(value)) {
       ctx.addIssue({
         code: "custom",
-        message: `${spec.prefix}: ${spec.field} cannot contain control or format characters. Repair: ${spec.unsafeRepair}`,
+        message: refusalLine({
+          problem: `${spec.prefix}: ${spec.field} cannot contain control or format characters.`,
+          repair: `${spec.unsafeRepair}`,
+        }),
       });
       return;
     }
     if (spec.whitespaceRepair !== undefined && whitespacePattern.test(value)) {
       ctx.addIssue({
         code: "custom",
-        message: `${spec.prefix}: ${spec.field} cannot contain whitespace. Repair: ${spec.whitespaceRepair}`,
+        message: refusalLine({
+          problem: `${spec.prefix}: ${spec.field} cannot contain whitespace.`,
+          repair: `${spec.whitespaceRepair}`,
+        }),
       });
     }
   });
@@ -125,8 +138,11 @@ function textFieldSchema(spec: TextFieldSpec): z.ZodString {
 const helpCliSchema = textFieldSchema({
   prefix: "Invalid wiki help cli",
   field: "cli",
-  nonString:
-    "Invalid wiki help cli: cli must be a string. Repair: pass the non-empty CLI command name as the first argument to wikiHelpFor.",
+  nonString: refusalLine({
+    problem: "Invalid wiki help cli: cli must be a string.",
+    repair:
+      "pass the non-empty CLI command name as the first argument to wikiHelpFor.",
+  }),
   untrimmedRepair:
     "pass the CLI command name with no leading or trailing whitespace.",
   whitespaceRepair: "pass a single command token without spaces as cli.",
@@ -140,7 +156,10 @@ function optionalHelpTextSchema(
   return textFieldSchema({
     prefix: `Invalid wiki help ${fieldName}`,
     field: fieldName,
-    nonString: `Invalid wiki help ${fieldName}: ${fieldName} must be a string or undefined. Repair: pass a trimmed string of at most ${limit} characters for ${fieldName}, or omit it.`,
+    nonString: refusalLine({
+      problem: `Invalid wiki help ${fieldName}: ${fieldName} must be a string or undefined.`,
+      repair: `pass a trimmed string of at most ${limit} characters for ${fieldName}, or omit it.`,
+    }),
     untrimmedRepair: `pass a non-empty trimmed string for ${fieldName}, or omit it.`,
     maxLength: {
       limit: maxHelpTextLength,
@@ -163,20 +182,36 @@ function routeTokenSchemaFor(
   return textFieldSchema({
     prefix,
     field: "route token",
-    nonString: `${prefix}: route must be a non-empty array of trimmed non-empty strings. Repair: ${nonStringRepair}`,
+    nonString: refusalLine({
+      problem: `${prefix}: route must be a non-empty array of trimmed non-empty strings.`,
+      repair: `${nonStringRepair}`,
+    }),
     untrimmedRepair: `pass trimmed non-empty route words in ${source}.`,
     unsafeRepair: `remove control or format characters from route words in ${source}.`,
     whitespaceRepair: `split multi-word routes into separate trimmed tokens in ${source}.`,
   });
 }
 
-const commandRouteError =
-  "Invalid wiki help options: route must be a non-empty array of strings. Repair: pass valid command declarations in options.commands.";
-const startRouteError =
-  "Invalid wiki help start entry: route must be a non-empty array of strings. Repair: pass a non-empty route array in options.start.entries.";
-const startEntriesError = `Invalid wiki help start: entries must be a non-empty array of start candidates. Repair: pass 1 to ${String(maxAgentStartEntries)} start candidates in options.start.entries.`;
-const commandsListError =
-  "Invalid wiki help options: commands must be a non-empty array of command declarations. Repair: pass the mounted commands array as options.commands.";
+const commandRouteError = refusalLine({
+  problem:
+    "Invalid wiki help options: route must be a non-empty array of strings.",
+  repair: "pass valid command declarations in options.commands.",
+});
+const startRouteError = refusalLine({
+  problem:
+    "Invalid wiki help start entry: route must be a non-empty array of strings.",
+  repair: "pass a non-empty route array in options.start.entries.",
+});
+const startEntriesError = refusalLine({
+  problem:
+    "Invalid wiki help start: entries must be a non-empty array of start candidates.",
+  repair: `pass 1 to ${String(maxAgentStartEntries)} start candidates in options.start.entries.`,
+});
+const commandsListError = refusalLine({
+  problem:
+    "Invalid wiki help options: commands must be a non-empty array of command declarations.",
+  repair: "pass the mounted commands array as options.commands.",
+});
 
 const startCandidateSchema = z
   .strictObject(
@@ -191,8 +226,12 @@ const startCandidateSchema = z
       args: textFieldSchema({
         prefix: "Invalid wiki help start entry",
         field: "args",
-        nonString:
-          "Invalid wiki help start entry: args must be a string or undefined. Repair: pass a trimmed non-empty string for args in options.start.entries, or omit it.",
+        nonString: refusalLine({
+          problem:
+            "Invalid wiki help start entry: args must be a string or undefined.",
+          repair:
+            "pass a trimmed non-empty string for args in options.start.entries, or omit it.",
+        }),
         untrimmedRepair:
           "pass a trimmed non-empty string for args in options.start.entries, or omit it.",
         unsafeRepair:
@@ -201,7 +240,10 @@ const startCandidateSchema = z
       summary: textFieldSchema({
         prefix: "Invalid wiki help start entry",
         field: "summary",
-        nonString: `Invalid wiki help start entry: summary must be a string. Repair: pass a trimmed non-empty string of at most ${String(maxAgentStartSummaryLength)} characters as summary in options.start.entries.`,
+        nonString: refusalLine({
+          problem: "Invalid wiki help start entry: summary must be a string.",
+          repair: `pass a trimmed non-empty string of at most ${String(maxAgentStartSummaryLength)} characters as summary in options.start.entries.`,
+        }),
         untrimmedRepair:
           "pass a trimmed non-empty string as summary in options.start.entries.",
         maxLength: {
@@ -213,8 +255,12 @@ const startCandidateSchema = z
       }),
     },
     {
-      error:
-        "Invalid wiki help start entry: each entry must be an object with route, summary, and optional args. Repair: pass { route, args?, summary } items in options.start.entries.",
+      error: refusalLine({
+        problem:
+          "Invalid wiki help start entry: each entry must be an object with route, summary, and optional args.",
+        repair:
+          "pass { route, args?, summary } items in options.start.entries.",
+      }),
     },
   )
   .transform(
@@ -227,7 +273,10 @@ const startCandidateSchema = z
 const startEntriesSchema = z
   .array(startCandidateSchema, { error: startEntriesError })
   .max(maxAgentStartEntries, {
-    error: `Invalid wiki help start: entries must contain at most ${String(maxAgentStartEntries)} items. Repair: pass between 1 and ${String(maxAgentStartEntries)} entries in options.start.entries.`,
+    error: refusalLine({
+      problem: `Invalid wiki help start: entries must contain at most ${String(maxAgentStartEntries)} items.`,
+      repair: `pass between 1 and ${String(maxAgentStartEntries)} entries in options.start.entries.`,
+    }),
   })
   .transform((items, ctx) =>
     toNonEmptyTuple({ items, ctx, message: startEntriesError }),
@@ -240,8 +289,11 @@ const wikiHelpStartPolicySchema = z.discriminatedUnion(
     z.strictObject({ mode: z.literal("replace"), entries: startEntriesSchema }),
   ],
   {
-    error:
-      'Invalid wiki help start: mode must be "prepend" or "replace". Repair: pass { mode: "prepend", entries } or { mode: "replace", entries } as options.start, or omit start for defaults.',
+    error: refusalLine({
+      problem: 'Invalid wiki help start: mode must be "prepend" or "replace".',
+      repair:
+        'pass { mode: "prepend", entries } or { mode: "replace", entries } as options.start, or omit start for defaults.',
+    }),
   },
 );
 
@@ -258,8 +310,11 @@ const wikiHelpOptionsSchema = z.strictObject(
               .min(1, { error: commandRouteError }),
           },
           {
-            error:
-              "Invalid wiki help options: each entry in commands must be a command declaration with a route array. Repair: pass declared command objects in options.commands.",
+            error: refusalLine({
+              problem:
+                "Invalid wiki help options: each entry in commands must be a command declaration with a route array.",
+              repair: "pass declared command objects in options.commands.",
+            }),
           },
         ),
         { error: commandsListError },
@@ -270,8 +325,11 @@ const wikiHelpOptionsSchema = z.strictObject(
     start: wikiHelpStartPolicySchema.optional(),
   },
   {
-    error:
-      "Invalid wiki help options: options must be an object with a non-empty commands list. Repair: pass { commands } to wikiHelpFor.",
+    error: refusalLine({
+      problem:
+        "Invalid wiki help options: options must be an object with a non-empty commands list.",
+      repair: "pass { commands } to wikiHelpFor.",
+    }),
   },
 );
 
@@ -292,7 +350,10 @@ function validateStartEntries(input: {
       input.ctx.addIssue({
         code: "custom",
         path: ["options", "start", "entries", index, "route"],
-        message: `Invalid wiki help start entry: route "${routeLabel}" is not mounted in options.commands. Repair: mount "${routeLabel}" in options.commands or remove it from options.start.entries.`,
+        message: refusalLine({
+          problem: `Invalid wiki help start entry: route "${routeLabel}" is not mounted in options.commands.`,
+          repair: `mount "${routeLabel}" in options.commands or remove it from options.start.entries.`,
+        }),
       });
       return;
     }
@@ -300,7 +361,10 @@ function validateStartEntries(input: {
       input.ctx.addIssue({
         code: "custom",
         path: ["options", "start", "entries", index, "route"],
-        message: `Invalid wiki help start entry: duplicate route "${routeLabel}" in options.start.entries. Repair: keep each route once in options.start.entries.`,
+        message: refusalLine({
+          problem: `Invalid wiki help start entry: duplicate route "${routeLabel}" in options.start.entries.`,
+          repair: "keep each route once in options.start.entries.",
+        }),
       });
       return;
     }
@@ -310,7 +374,10 @@ function validateStartEntries(input: {
       input.ctx.addIssue({
         code: "custom",
         path: ["options", "start", "entries", index],
-        message: `Invalid wiki help start entry: rendered command for options.start.entries[${String(index)}] exceeds ${String(maxAgentStartCommandLength)} characters (${String(rendered.length)}). Repair: shorten args, route, or cli for options.start.entries[${String(index)}] so the rendered command stays within ${String(maxAgentStartCommandLength)} characters.`,
+        message: refusalLine({
+          problem: `Invalid wiki help start entry: rendered command for options.start.entries[${String(index)}] exceeds ${String(maxAgentStartCommandLength)} characters (${String(rendered.length)}).`,
+          repair: `shorten args, route, or cli for options.start.entries[${String(index)}] so the rendered command stays within ${String(maxAgentStartCommandLength)} characters.`,
+        }),
       });
       return;
     }
@@ -335,25 +402,43 @@ function formatUnrecognizedKeysError(input: {
 }): string {
   const joinedKeys = input.keys.join(", ");
   if (input.path[1] === "start" && input.path[2] === "entries") {
-    return `Invalid wiki help start entry: unrecognized entry key(s): ${joinedKeys}. Repair: pass only route, args, and summary in options.start.entries.`;
+    return refusalLine({
+      problem: `Invalid wiki help start entry: unrecognized entry key(s): ${joinedKeys}.`,
+      repair: "pass only route, args, and summary in options.start.entries.",
+    });
   }
   if (input.path[1] === "start") {
-    return `Invalid wiki help start: unrecognized start key(s): ${joinedKeys}. Repair: pass only mode and entries in options.start.`;
+    return refusalLine({
+      problem: `Invalid wiki help start: unrecognized start key(s): ${joinedKeys}.`,
+      repair: "pass only mode and entries in options.start.",
+    });
   }
-  return `Invalid wiki help options: unrecognized option key(s): ${joinedKeys}. Repair: pass only commands, summary, note, and start in wikiHelpFor options.`;
+  return refusalLine({
+    problem: `Invalid wiki help options: unrecognized option key(s): ${joinedKeys}.`,
+    repair:
+      "pass only commands, summary, note, and start in wikiHelpFor options.",
+  });
 }
 
 function formatHelpParseError(issues: readonly z.core.$ZodIssue[]): string {
   const first = issues[0];
   if (first === undefined) {
-    return "Invalid wiki help options: unable to parse arguments. Repair: pass valid cli and { commands, summary?, note?, start? } arguments to wikiHelpFor.";
+    return refusalLine({
+      problem: "Invalid wiki help options: unable to parse arguments.",
+      repair:
+        "pass valid cli and { commands, summary?, note?, start? } arguments to wikiHelpFor.",
+    });
   }
   if (first.code === "unrecognized_keys") {
     return formatUnrecognizedKeysError({ path: first.path, keys: first.keys });
   }
-  if (first.message.includes("Repair:")) return first.message;
+  if (hasRepair(first.message)) return first.message;
   const location = first.path.length > 0 ? `${first.path.join(".")}: ` : "";
-  return `Invalid wiki help options: ${location}${first.message}. Repair: pass valid cli and { commands, summary?, note?, start? } arguments to wikiHelpFor.`;
+  return refusalLine({
+    problem: `Invalid wiki help options: ${location}${first.message}.`,
+    repair:
+      "pass valid cli and { commands, summary?, note?, start? } arguments to wikiHelpFor.",
+  });
 }
 
 export function parseWikiHelpInput(input: {

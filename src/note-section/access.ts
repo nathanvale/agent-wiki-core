@@ -21,6 +21,7 @@ import type {
   SurfaceFault,
   SurfaceProfile,
 } from "../note-surface/rules.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const stateReportSuffix = ".state.report";
 
@@ -51,7 +52,10 @@ export function assertRelationshipHighestLevel(
 ): void {
   if (privacyLevelExceeds(highestLevel, profile.highestLevel)) {
     throw new Error(
-      `Invalid relationship settings: relationship.highestLevel "${highestLevel}" exceeds surface "${profile.surface}" highestLevel "${profile.highestLevel}". Repair: lower relationship.highestLevel to "${profile.highestLevel}" or below, or mount a note surface whose SurfaceProfile.highestLevel is at least "${highestLevel}".`,
+      refusalLine({
+        problem: `Invalid relationship settings: relationship.highestLevel "${highestLevel}" exceeds surface "${profile.surface}" highestLevel "${profile.highestLevel}".`,
+        repair: `lower relationship.highestLevel to "${profile.highestLevel}" or below, or mount a note surface whose SurfaceProfile.highestLevel is at least "${highestLevel}".`,
+      }),
     );
   }
 }

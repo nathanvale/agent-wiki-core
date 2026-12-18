@@ -8,6 +8,7 @@ import {
   WikiReadRefusal,
   readInstalledPackageTextOptional,
 } from "../shared/wiki-read.ts";
+import { refusalLine } from "../shared/refusal-line.ts";
 
 const maxCoreExamplesBytes = 4 * 1024 * 1024;
 
@@ -150,13 +151,19 @@ export function loadCoreExamples(
     const detail = errorCode(error) ?? errorReason(error);
     return {
       ok: false,
-      message: `${examplesPath}: ${detail}. Repair: ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+      message: refusalLine({
+        problem: `${examplesPath}: ${detail}.`,
+        repair: `ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+      }),
     };
   }
   if (text === null) {
     return {
       ok: false,
-      message: `${examplesPath}: missing. Repair: restore ${examplesPath} as a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+      message: refusalLine({
+        problem: `${examplesPath}: missing.`,
+        repair: `restore ${examplesPath} as a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+      }),
     };
   }
   let parsed: unknown;
@@ -165,14 +172,20 @@ export function loadCoreExamples(
   } catch (error) {
     return {
       ok: false,
-      message: `${examplesPath}: Invalid JSON: ${errorReason(error)}. Repair: fix the JSON syntax in ${examplesPath} and run the command again.`,
+      message: refusalLine({
+        problem: `${examplesPath}: Invalid JSON: ${errorReason(error)}.`,
+        repair: `fix the JSON syntax in ${examplesPath} and run the command again.`,
+      }),
     };
   }
   const validated = familyTableFrom(parsed);
   if (!validated.ok) {
     return {
       ok: false,
-      message: `${examplesPath}: ${validated.detail}. Repair: fix the family table in ${examplesPath} and run the command again.`,
+      message: refusalLine({
+        problem: `${examplesPath}: ${validated.detail}.`,
+        repair: `fix the family table in ${examplesPath} and run the command again.`,
+      }),
     };
   }
   return { ok: true, families: validated.table.families };

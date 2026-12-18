@@ -9,6 +9,7 @@ import {
   type NoteEditHeaderWrite,
   type NoteEditPlanOutcome,
 } from "../parse/rules.ts";
+import { refusalLine } from "../../../shared/refusal-line.ts";
 
 const immutableIdentityFields: ReadonlySet<string> = new Set([
   "title",
@@ -27,14 +28,21 @@ function checkIdentityHeaderWrites(
       return {
         kind: "refused",
         reason: "header-identity-immutable",
-        message:
-          'Header field "title" is an identity field and cannot be changed by note edit. Repair: remove "title" from headerWrites; no route changes a note title yet, so the title stays as created.',
+        message: refusalLine({
+          problem:
+            'Header field "title" is an identity field and cannot be changed by note edit.',
+          repair:
+            'remove "title" from headerWrites; no route changes a note title yet, so the title stays as created.',
+        }),
       };
     }
     return {
       kind: "refused",
       reason: "header-identity-immutable",
-      message: `Header field "${write.name}" is an identity field and cannot be changed by note edit. Repair: remove "${write.name}" from headerWrites; identity fields cannot be edited through note edit.`,
+      message: refusalLine({
+        problem: `Header field "${write.name}" is an identity field and cannot be changed by note edit.`,
+        repair: `remove "${write.name}" from headerWrites; identity fields cannot be edited through note edit.`,
+      }),
     };
   }
   return null;
