@@ -1,12 +1,12 @@
 {
   "name": "agent-wiki-core",
-  "templateRevision": "81319834330b5dfbddbe1c1f8059ee892353c1e0",
+  "templateRevision": "48ac3f082c3c5f3794ad04f28043f70487eb184f",
   "templateDirty": false,
   "sourcePacket": "https://github.com/nathanvale/agent-wiki-core",
   "codingStandardsBlockSha256": "cff65698410d8e0beb6dcea6f7179dc2c8e0c04debee01182fd313fe16ef20d9",
   "checkRoutesBlockSha256": "b323aa5f2ebc3e32ceae6f2f46c1ab07bba5588942946b2263af60a038bb784c",
   "namingRoutesBlockSha256": "64f897950c4c421cf0aeb17377bb673bc7d42e544256443c0c2d12a1dc124b70",
-  "upgradeRoutesBlockSha256": "6a05c44891c5219b69cd83f726824f7879d8b2dd6f6044061dbc4384ee19ac60",
+  "upgradeRoutesBlockSha256": "be9e23f21e2c392fe6f269d49242f39007a5c588135e2e684c1084905dcb20cc",
   "agentSkillsBlockSha256": "17a55d73ebe3f7eb3c2d459482b972f0d9e51d549e348a95de0276ff58ffff02",
   "pullRequestsBlockSha256": "628ea1c61bee4a24253395b4a3fb5e848124ce46c80c98816abb048dff59ebf8",
   "issueTrackerBlockSha256": "691d29192c97fc3a63d1b22975d56165c95a8f1b1123dce2fcf279fe4d9c69f7",
@@ -14,5 +14,25 @@
   "triageLabelsBlockSha256": "b2c3b0a51dec99f26f029605f1fc715600a1f42d0e2d888be9982abe27070ab2",
   "domainDocsBlockSha256": "1e74b1d4aa66da056ee046d374abf2d1e65e995afb104fb54de78f07c9fd1e43",
   "pullRequestRulesBlockSha256": "80b8d3fcf5e005b9f1021bed61972afaadc3560e271a4091b12bf1764b1f275a",
-  "glossaryBlockSha256": "128125f95e648a147e032632699c59715bf8d75bbeac91cc5cd7a1433cfb51dc"
+  "glossaryBlockSha256": "128125f95e648a147e032632699c59715bf8d75bbeac91cc5cd7a1433cfb51dc",
+  "templateFilesSha256": {
+    ".agents/skills/agent-cli-kernel/SKILL.md": "5e4650bcc7554a9c53c03861566addcaf99aab097dd190be1a6f1e69658d0aed",
+    ".agents/skills/verify-cli/SKILL.md": "2a792f708c8672264f05be21abf4afb5fde5f3c2d27901df166a829a071fd3a5",
+    ".changeset/README.md": "f7830f519e709eb199d419944a6f68a0d7d3cc453e9b1a67f5b21cfc32b044b2",
+    ".github/ISSUE_TEMPLATE/issue.md": "af462f700937c2a023f824ea94b206dc743e5c3ea7ed96d8a864961c7ff9bd79",
+    ".github/copilot-instructions.md": "c5ce0205fe06d5a26728b2290cf21b2cd48e5b4ce7bd04cbd07429f336776f1c",
+    ".github/instructions/src.instructions.md": "40ed57066d0c0c7d15dcd9b64666f56d06525e976e46a3f039b8eaa0faa5adda",
+    ".github/pull_request_template.md": "7ae07b9f73167d86da7347f99919cabf57ab9f86356d959d2869fa1d8d46f95f",
+    "AGENTS.md": "f589b4c1a0e5636734dc0ba11b24f7807586fa6c6029a18a9faa974a378a88fe",
+    "CLAUDE.md": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+    "CODING_STANDARDS.md": "b3d415615427d80630baea67cd7582821852e89ff01c447c358c1740b52d0fcc",
+    "GLOSSARY-MAP.md": "e25f3d58bba9361bb26e1ce3f8ebb3bcd0961b62c644a1fefe4b827b7cca8f3a",
+    "GLOSSARY.md": "e29534da3961aab06550b61bb108e4e3e6ec62a7c5e9c3ae884e422beb8d600f",
+    "README.md": "78c36e04de7d6197e4f83f3e01088e82b5c9e3ce171db4a633d1d63651c4af64",
+    "docs/agents/domain.md": "556b58c2ff046ec9707ffe7f7d9e6b7c9f5ab127173462cc73dc9f3d5ca8ebbe",
+    "docs/agents/issue-tracker.md": "3a54acccdb5dcbdc35d8c693b276243f96f0ca97b3488c3ee104c5f6dfb6e1c2",
+    "docs/agents/pull-requests.md": "08a2c23bad008505c3f9a87649db36cb68c7841989110ec934063f44ff43d749",
+    "docs/agents/support-tracker.md": "decd11db1ffa624b23fb62f6b6b681a0c534fd583e5e38ead2536378a3cf9dd4",
+    "docs/agents/triage-labels.md": "4947419d52805ca67f1283bc8c086cd7bb783842fad1cf6d0ea4b914d34f9ede"
+  }
 }
