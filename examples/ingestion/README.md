@@ -87,8 +87,8 @@ const contract = contractFor({
 });
 ```
 
-Store format steps run automatically inside the first push after a core pin move.
-Moving to a newer store format version is one-way: an older core pin refuses a store with a newer store
+Store upgrade steps run automatically inside the first push after a core pin move.
+A store upgrade is one-way: an older core pin refuses a store with a newer store
 format version.
 
 ## Connector rules

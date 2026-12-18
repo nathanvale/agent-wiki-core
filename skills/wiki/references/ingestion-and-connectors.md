@@ -69,7 +69,7 @@ Every connector provides two things, and the core tests both:
 
 Pick the first identity kind the source supports and declare it in `locator.identity`:
 
-1. `source-id` (**native identity**): the source's own lasting global identifier for the record, such as a global message ID, a mail `Message-ID` header, a calendar event `UID`, or an app note ID paired with a block ID.
+1. `source-id` (**native identity**): the source's own lasting global identifier for the record, such as a global message ID, a mail `Message-ID` header, a calendar event `UID`, or an external note ID (such as a meeting-tool `page-...` ID) paired with a block ID.
 2. `content` (**content identity**): the SHA-256 fingerprint of the original bytes when the source has no native identity, such as an audio file or an exported file. Byte-identical originals share one record and one source locator; the locator survives renames and moves and changes when the bytes change.
 
 Never build a source locator from a local row number, an offset, a position in an export, or a file path. Encode the full identity, never a prefix of it. When a record's identity has several parts, encode all of them.
@@ -114,7 +114,7 @@ The kit checks nine areas and returns findings carrying only `{ check, kind }` (
 8. `sample-batches`: every sample batch passes `checkBatch` under the connector's declarations.
 9. `scheduled-move`: when the source declares `scheduled: true`, `scheduledMoveFixture` is required and proves that moving an event keeps the same item ID and source locator, changes `occurred`, and produces valid batches under `checkBatch`.
 
-Copy and own `examples/ingestion/fixture-resolver.ts` alongside `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point so copied connectors can resolve `./fixture-resolver.ts`. The kit proves stability across runs, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
+Copy and own `examples/ingestion/fixture-resolver.ts` alongside `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point so copied connectors can resolve `./fixture-resolver.ts`. The kit proves stability across source reads, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
 
 ## Original resolver contract
 
@@ -148,10 +148,10 @@ All examples below are fictional.
 - Native identity: global message ID `msg-global-4812`.
 - Locator: `chat:thread/v1.bnvzwollhnrxweylmfu2dqmjs` (`opaqueCode` of the UTF-8 bytes of `msg-global-4812`).
 
-### Meeting notes with app note ID and transcript line block ID
+### Meeting notes with external note ID and transcript line block ID
 
 - Source: `meeting-notes`, scheme `{ "identity": "source-id", "versions": [1] }`.
-- Native identity: app note ID and line block ID joined as `page-702/block-19`.
+- Native identity: external note ID (`page-702`) and line block ID (`block-19`) joined as `page-702/block-19`.
 - Locator: `meeting-notes:line/v1.bobqwozjng4ydel3cnrxwg2znge4q` (`opaqueCode` of the UTF-8 bytes of `page-702/block-19`).
 
 ### Calendar with event UID and repeating occurrence start

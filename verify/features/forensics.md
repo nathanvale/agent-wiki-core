@@ -15,7 +15,7 @@ and without writing, locking, or mutating any file.
   permissions on the root and all subfolders, validates record shapes,
   reports torn tails and their byte offsets, mid-line records hidden in torn
   tails, `delegate-admitted` boot identities, `leaseFilePresent` (file
-  existence only; forensics never acquires or probes file leases), `nextAction`
+  existence only; forensics never acquires or probes file locking), `nextAction`
   for unresolved cases, and closure `journalRevision` matches.
 - `forensics-diagnostics` checks directory permissions and trusted
   ancestors, `.allocation-lock` owner PID and machine, `.pending`/`.retiring`
@@ -23,7 +23,7 @@ and without writing, locking, or mutating any file.
   bounded JSONL line summaries. Status precedence is `"issues"` (any
   problem), then `"unknown"` (no problems, but at least one unclosed file
   whose run may still be alive or may have crashed before closing, since
-  the allocation lease is released on open), then `"clean"`.
+  the `.allocation-lock` file is released on open), then `"clean"`.
 - `forensics-approval` decodes `*.consumed` markers and grant, closure, or
   stop JSON records against kernel admission and shape rules (strict UTF-8,
   single link, 16 KiB limit, exact keys), flagging expired or malformed
@@ -65,7 +65,7 @@ unreadable target path exits 3.
 - `forensics` stays strictly kernel-free: it runs before `kernelImport` and
   `helperProbe`, so it still diagnoses artifacts when `ready` or `drive`
   exits 70 (`RAW FAIL`).
-- `forensics` never creates, acquires, or edits files. Running it on a
+- `forensics` never creates, edits, or uses file locking on any file. Running it on a
   verification run leaves every SHA-256 hash in `evidence/index.jsonl`
   unchanged so `report` still trusts the run afterward.
 - Directory listings cap at 1,024 entries and diagnostics JSONL scans cap at

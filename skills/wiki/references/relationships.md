@@ -4,7 +4,7 @@ Guide for drafting, auditing, and closing a relationship section through the wik
 
 ## Relational angles
 
-Read the chapter window's evidence through nine relational angles, informed by Esther Perel's books (used as analytical angles, never impersonating the author):
+Read the chapter window's evidence through nine relational angles, informed by Esther Perel's work (used as analytical angles, never impersonating the author):
 
 1. **The active dimension**: what feels active, changing, or tender between us right now.
 2. **The pattern between us**: the recurring loop we co-create, not a trait inside one person.
@@ -18,7 +18,7 @@ Read the chapter window's evidence through nine relational angles, informed by E
 
 ## Voice rules
 
-Write every chapter under eleven voice rules, informed by James Baldwin's books (used as writing rules, never impersonating the author):
+Write every chapter under eleven voice rules, informed by James Baldwin's work (used as writing rules, never impersonating the author):
 
 1. **Reveal, do not categorise**: show what happened instead of attaching a label to a person.
 2. **Hold two truths**: keep tension visible instead of flattening it to one verdict.

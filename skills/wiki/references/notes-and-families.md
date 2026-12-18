@@ -18,7 +18,7 @@ Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant 
 
 Use the two-step plan and apply flow to change header fields or unsealed section lines on a filed note without editing the Markdown file directly:
 
-1. Run `note edit example` to print a valid `--edit-file` JSON file together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
+1. Run `note edit example` to print valid `--edit-file` JSON text to stdout together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
 2. Write the intended `headerWrites` and/or `sectionLineEdits` to a UTF-8 JSON file, then run `note edit plan --wiki <root> --note <path> --edit-file <file>` (or pass `--record <record_id>` instead of `--note <path>`). `--note` and `--record` are mutually exclusive: use `--note` for any filed note addressed by wiki-relative path, or `--record` when addressing a note by its `record_id`. `note edit plan` writes nothing and returns `baseFingerprint`, `afterFingerprint`, and the planned changes.
 3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
 

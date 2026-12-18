@@ -39,7 +39,7 @@ _Avoid_: release; Pin (unqualified: the kernel owns Pin)
 **Core pin move**:
 Changing a consumer wiki's core pin to another commit, with whatever the
 consumer guard then asks for. Code may say update.
-_Avoid_: upgrade, bump; Pin move (unqualified: the template owns Pin move)
+_Avoid_: upgrade (not store upgrade), bump; Pin move (unqualified: the template owns Pin move)
 
 **Shared command**:
 A command the wiki core ships for consumer wikis to mount.
