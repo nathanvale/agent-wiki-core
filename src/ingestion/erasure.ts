@@ -15,6 +15,7 @@ import {
 } from "../shared/item-store/erasure-check.ts";
 import { runItemStoreErasure } from "../shared/item-store/erasure.ts";
 import type { ErasureRunOutcome } from "../shared/item-store/erasure.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { readWeeklyLog } from "../shared/weekly-log.ts";
 import {
   erasureOption,
@@ -141,6 +142,7 @@ export async function runErasureCommand(input: {
   readonly identity: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly state: IngestionOption["state"];
   readonly stateContext: StateCapability<typeof writeEffect>;
   readonly surface: NoteSurface;

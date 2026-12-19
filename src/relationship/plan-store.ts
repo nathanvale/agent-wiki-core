@@ -14,6 +14,7 @@ import {
   readFamilyTable,
 } from "../shared/family-table.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
@@ -76,6 +77,7 @@ type StoreReadOutcome =
 export function readItemStoreForPlan(input: {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly wikiRoot: string;
   readonly scheduledSources: ReadonlySet<string>;
   readonly readOnly?: boolean;
@@ -83,6 +85,7 @@ export function readItemStoreForPlan(input: {
   const resolved = resolveRequiredItemStore({
     cli: input.cli,
     environment: input.environment,
+    ...(input.suite === undefined ? {} : { suite: input.suite }),
     wikiRoot: input.wikiRoot,
   });
   if (resolved.kind === "refused") {

@@ -39,6 +39,7 @@ import {
   type Calendars,
   type DeclaredCalendar,
 } from "../shared/calendar/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
 
@@ -54,6 +55,7 @@ export function commandOwnedSectionsFor(options: {
 
 type ChapterMountOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly noteSurface: NoteSurfaceFactory;
   readonly calendars: Calendars;
   readonly commandOwnedSections?: readonly SectionHeading[];
@@ -80,6 +82,7 @@ function chapterApplyOptionsFor(input: {
     );
   return {
     environment: options.environment,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
     sources: ingestion.sources,
     families: ingestion.families,
     state: ingestion.state,
@@ -134,9 +137,12 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       (source) => (source === undefined ? [] : [source]),
     ),
   );
+  const suiteOption =
+    options.suite === undefined ? {} : { suite: options.suite };
   const recordsOptions = {
     cli,
     environment: options.environment,
+    ...suiteOption,
     sources: ingestion.sources,
     kinds: ingestion.kinds,
     families: ingestion.families,
@@ -148,9 +154,15 @@ export function chapterCommandsFor<const Cli extends string>(input: {
   return [
     rhythmStatusFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       calendar,
       readStateReport: () =>
-        readStateReport({ ingestion, environment: options.environment, cli }),
+        readStateReport({
+          ingestion,
+          environment: options.environment,
+          cli,
+          ...suiteOption,
+        }),
       readRecords: (wikiRoot, run) =>
         readRhythmRecords(recordsOptions, wikiRoot, run),
       readFamilyFindings: (wikiRoot, storeUse) =>
@@ -158,6 +170,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     chapterPlanFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       sources: ingestion.sources,
       families: ingestion.families,
       relationship,
@@ -171,6 +184,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     chapterReopenFor(cli, {
       cli,
       environment: options.environment,
+      ...suiteOption,
       families: ingestion.families,
       state: ingestion.state,
       relationship,
@@ -191,6 +205,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     chapterShowFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       families: ingestion.families,
       relationship,
       noteSurface: options.noteSurface,
@@ -198,6 +213,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     evidenceShowFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       sources: ingestion.sources,
       families: ingestion.families,
       relationship,
@@ -207,6 +223,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     weeklyLogPlanFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       excludedSources,
       sources: ingestion.sources,
       kinds: ingestion.kinds,
@@ -219,6 +236,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     weeklyLogApplyFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       excludedSources,
       sources: ingestion.sources,
       families: ingestion.families,
@@ -234,6 +252,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     reflectionAddFor(cli, {
       environment: options.environment,
+      ...suiteOption,
       declarations: ingestion,
       state: ingestion.state,
       relationship,

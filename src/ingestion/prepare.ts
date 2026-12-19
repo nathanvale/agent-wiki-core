@@ -16,6 +16,7 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { ownerRequiredRepair } from "../shared/unattended/rules.ts";
 import { stringOption } from "../shared/wiki-command.ts";
 import {
@@ -257,6 +258,7 @@ type PrepareBatchRequest = {
   readonly batchPath: string;
   readonly ingestion: IngestionOption;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly surface: NoteSurface;
   readonly verifyStore?: boolean;
   readonly refusedSource: string | null;
@@ -269,11 +271,10 @@ type PrepareRequest = PrepareBatchRequest & {
 export async function prepareBatch(
   request: PrepareBatchRequest,
 ): Promise<PreparedBatch> {
-  const folders = wikiStateFolders(
-    request.cli,
-    request.environment,
-    request.wikiRoot,
-  );
+  const folders = wikiStateFolders(request.cli, request.environment, {
+    wikiRoot: request.wikiRoot,
+    ...(request.suite === undefined ? {} : { suite: request.suite }),
+  });
   if (!folders.resolved)
     return {
       kind: "refused",

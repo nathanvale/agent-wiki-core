@@ -11,8 +11,53 @@ import {
   sep,
 } from "node:path";
 import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
+import { z } from "zod";
 import { errorCode } from "./rumdl-config.ts";
 import { refusalLine } from "./refusal-line.ts";
+
+const suiteFolderPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+const suiteFolderShape = z
+  .string()
+  .regex(suiteFolderPattern)
+  .brand<"SuiteFolder">();
+
+export type SuiteFolder = z.infer<typeof suiteFolderShape>;
+
+type SuiteFolderOutcome =
+  | { readonly ok: true; readonly value: SuiteFolder }
+  | { readonly ok: false; readonly message: string };
+
+const suiteFolderRepair =
+  'pass a single folder name starting with an ASCII letter or digit and containing only letters, digits, ".", "_" or "-" (1 to 128 characters) as suite, or omit it.';
+
+export function parseSuiteFolder(value: unknown): SuiteFolderOutcome {
+  if (typeof value !== "string") {
+    return {
+      ok: false,
+      message: refusalLine({
+        problem: "Invalid suite folder: suite must be a string.",
+        repair: suiteFolderRepair,
+      }),
+    };
+  }
+  const parsed = suiteFolderShape.safeParse(value);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: refusalLine({
+        problem: `Invalid suite folder: suite "${value}" must be one folder name without path separators.`,
+        repair: suiteFolderRepair,
+      }),
+    };
+  }
+  return { ok: true, value: parsed.data };
+}
+
+type WikiStateFoldersOptions = {
+  readonly wikiRoot?: string;
+  readonly suite?: string;
+};
 
 function stateFolderOverrideVariable(cli: string): string {
   const normalizedCli = cli
@@ -196,8 +241,18 @@ function resolveOverrideFolder(
 export function wikiStateFolders(
   cli: string,
   environment: Readonly<Record<string, string | undefined>>,
-  wikiRoot?: string,
+  options?: string | WikiStateFoldersOptions,
 ): WikiStateFolders {
+  const wikiRoot = typeof options === "string" ? options : options?.wikiRoot;
+  const rawSuite = typeof options === "string" ? undefined : options?.suite;
+  let suite: SuiteFolder | undefined;
+  if (rawSuite !== undefined) {
+    const parsedSuite = parseSuiteFolder(rawSuite);
+    if (!parsedSuite.ok) {
+      return unresolvedFolders(cli, parsedSuite.message);
+    }
+    suite = parsedSuite.value;
+  }
   const overrideVariable = stateFolderOverrideVariable(cli);
   const override = resolveOverrideFolder(overrideVariable, environment);
   switch (override.kind) {
@@ -236,9 +291,11 @@ export function wikiStateFolders(
       }),
     );
   }
-  const state = join(base, cli, "state");
-  const itemStore = join(base, cli, "item-store");
-  if (landsInsideWikiRoot([base, state, itemStore], wikiRoot)) {
+  const cliBase =
+    suite === undefined ? join(base, cli) : join(base, suite, cli);
+  const state = join(cliBase, "state");
+  const itemStore = join(cliBase, "item-store");
+  if (landsInsideWikiRoot([base, cliBase, state, itemStore], wikiRoot)) {
     return unresolvedFolders(
       cli,
       refusalLine({

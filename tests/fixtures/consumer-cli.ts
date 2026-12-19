@@ -312,11 +312,14 @@ if (import.meta.main) {
         ? schemedChatSources
         : undefined;
 
+  const suite = process.env["FIXTURE_WIKI_SUITE"];
+
   await fixtureWiki({
     environment:
       process.env["FIXTURE_DROP_UNATTENDED"] === "1"
         ? { ...process.env, WIKI_UNATTENDED: undefined }
         : process.env,
+    ...(suite !== undefined && suite !== "" ? { suite } : {}),
     ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
       ? { calendar: { timeZone: calendarTimeZone } }
       : {}),

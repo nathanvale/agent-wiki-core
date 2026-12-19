@@ -73,6 +73,7 @@ export type ReadStoredItemsOptions = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: string;
   readonly sources?: readonly [string, ...string[]];
   readonly kinds?: readonly [string, ...string[]];
   readonly subject?: StoredItemSubject;
@@ -128,6 +129,7 @@ type ParsedReadStoredItemsOptions = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: string;
   readonly request: ParsedStoredItemReadRequest;
 };
 
@@ -213,6 +215,7 @@ const readStoredItemsOptionsSchema = z.strictObject({
   cli: nonBlankStringSchema,
   wikiRoot: nonBlankStringSchema,
   environment: z.record(z.string(), z.union([z.string(), z.undefined()])),
+  suite: z.string().optional(),
   sources: z.array(nameSchema).min(1).optional(),
   kinds: z.array(nameSchema).min(1).optional(),
   subject: storedItemSubjectSchema.optional(),
@@ -328,6 +331,7 @@ export function parseReadStoredItemsOptions(
       cli: data.cli,
       wikiRoot: data.wikiRoot,
       environment: copyEnvironment(data.environment),
+      ...(data.suite === undefined ? {} : { suite: data.suite }),
       request: {
         sources: uniqueNonEmptyStrings(data.sources),
         kinds: uniqueNonEmptyStrings(data.kinds),

@@ -10,6 +10,7 @@ import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { stringOption } from "../shared/wiki-command.ts";
 import {
   parseErasureRequestId,
@@ -214,16 +215,16 @@ export function prepareErasure(input: {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly erasurePath?: string;
   readonly continueRequestId?: string;
 }):
   | { readonly ok: true; readonly ready: PreparedErasureMode }
   | { readonly ok: false; readonly outcome: ErasureCommandOutcome } {
-  const folders = wikiStateFolders(
-    input.cli,
-    input.environment,
-    input.wikiRoot,
-  );
+  const folders = wikiStateFolders(input.cli, input.environment, {
+    wikiRoot: input.wikiRoot,
+    ...(input.suite === undefined ? {} : { suite: input.suite }),
+  });
   if (!folders.resolved) {
     return {
       ok: false,

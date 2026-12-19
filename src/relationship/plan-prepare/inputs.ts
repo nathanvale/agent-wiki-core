@@ -33,11 +33,13 @@ import {
 } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 
 type PlanInputsRequest = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly sources: IngestionDeclarations["sources"];
   readonly relationship: RelationshipSettings;
   readonly calendar: Pick<DeclaredCalendar, "timeZone" | "read">;
@@ -109,6 +111,7 @@ export function readPlanInputs(
   const storeOutcome = readItemStoreForPlan({
     cli: request.cli,
     environment: request.environment,
+    ...(request.suite === undefined ? {} : { suite: request.suite }),
     wikiRoot: request.wikiRoot,
     scheduledSources: scheduledSourcesOf(request.sources),
     ...(request.readOnly === undefined ? {} : { readOnly: request.readOnly }),

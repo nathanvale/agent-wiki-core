@@ -5,6 +5,7 @@ import type {
 import type { StateReportRead } from "../../ingestion/state-report/rules.ts";
 import type { CalendarRead } from "../../shared/calendar/rules.ts";
 import { resolveOptionalItemStore } from "../../shared/item-store/blocks.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 import { inspectItemStoreErasure } from "../../shared/item-store/erasure-inspect.ts";
 import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
 import type { StoreRefusalReason } from "../../shared/item-store/rules.ts";
@@ -69,6 +70,7 @@ function readStoreCondition(input: {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
 }): StoreConditionRead {
   const resolved = resolveOptionalItemStore(input);
   switch (resolved.kind) {
@@ -242,6 +244,7 @@ export async function readRhythmStatus(input: {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly calendar: { read(): CalendarRead };
   readonly readStateReport: () => Promise<StateReportRead>;
   readonly readRecords: (run: RhythmRun) => Promise<RhythmRecordsAnswer>;

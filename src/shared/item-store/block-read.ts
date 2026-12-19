@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
+import type { SuiteFolder } from "../state-folders.ts";
 import {
   type StoredBlockEntry,
   resolveRequiredItemStore,
@@ -34,6 +35,7 @@ export type StoredBlockVersionsOutcome =
 export function readStoredBlockVersions(input: {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly wikiRoot: string;
   readonly recordId: string;
   readonly section: string;
@@ -42,6 +44,7 @@ export function readStoredBlockVersions(input: {
     cli: input.cli,
     environment: input.environment,
     wikiRoot: input.wikiRoot,
+    ...(input.suite === undefined ? {} : { suite: input.suite }),
   });
   if (resolved.kind === "refused") {
     return {

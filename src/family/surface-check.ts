@@ -18,6 +18,7 @@ import type {
 } from "../relationship/weekly-log/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import type { StoreRefusalInfo } from "../shared/item-store/store-refusals.ts";
 import type { Finding } from "./rules.ts";
@@ -49,6 +50,7 @@ type RelationshipCheckOption = {
 
 export type SurfaceCheckOptions = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly ingestion?: {
     readonly families: readonly string[];
     readonly sources?: Readonly<Record<string, unknown>>;
@@ -96,6 +98,7 @@ export function resolveFamilyItemStore(
     cli,
     environment: options.environment ?? {},
     wikiRoot,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
   });
 }
 

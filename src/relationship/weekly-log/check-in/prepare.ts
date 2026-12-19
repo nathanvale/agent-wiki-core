@@ -243,6 +243,7 @@ function loadCheckInInputs(input: {
   const storeOutcome = readItemStoreForPlan({
     cli,
     environment: options.environment,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
     wikiRoot,
     scheduledSources,
     readOnly: true,

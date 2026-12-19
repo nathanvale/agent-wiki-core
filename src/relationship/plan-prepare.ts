@@ -61,6 +61,7 @@ import {
 import { parseRelationshipSection } from "./section/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
 
@@ -74,6 +75,7 @@ type RelationshipPlanDraftMode =
 
 export type RelationshipPlanCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly sources: IngestionDeclarations["sources"];
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;

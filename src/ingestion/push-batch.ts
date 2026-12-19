@@ -5,6 +5,7 @@ import type {
 } from "agent-cli-kernel";
 import type { NoteSurface } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import {
   ownerRequiredRefusal,
   ownerRequiredRepair,
@@ -377,6 +378,7 @@ export async function runBatchPushCommand(input: {
   readonly ingestion: IngestionOption;
   readonly calendar: WikiCalendar;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly stateContext: StateCapability<typeof writeEffect>;
   readonly surface: NoteSurface;
   readonly unattended: UnattendedMode;
@@ -388,6 +390,7 @@ export async function runBatchPushCommand(input: {
     ingestion: input.ingestion,
     calendar: input.calendar,
     environment: input.environment,
+    ...(input.suite === undefined ? {} : { suite: input.suite }),
     surface: input.surface,
     refusedSource:
       input.unattended.kind === "unattended"

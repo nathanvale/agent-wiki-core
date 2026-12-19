@@ -40,6 +40,7 @@ import {
 import { chapterKeyOf } from "./section/title/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 import { hasRepair, refusalLine } from "../shared/refusal-line.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 
 const chapterKeySchema = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
 
@@ -86,6 +87,7 @@ type ChapterShowOutcome =
 
 type ChapterShowCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;
   readonly noteSurface: NoteSurfaceFactory;
@@ -351,6 +353,9 @@ async function runChapterShow(input: {
   const stored = readStoredBlockVersions({
     cli: input.cli,
     environment: input.options.environment,
+    ...(input.options.suite === undefined
+      ? {}
+      : { suite: input.options.suite }),
     wikiRoot: input.wikiRoot,
     recordId,
     section: input.options.relationship.sectionHeading,

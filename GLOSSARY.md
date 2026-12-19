@@ -152,6 +152,12 @@ one; a block entry is replaced when its block is written again.
 _Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual
 name); store (unqualified: the kernel has a rooted store)
 
+**Suite folder**:
+An optional single folder name a consumer wiki passes as `suite` to nest a
+CLI's state and item store under `$XDG_STATE_HOME/<suite>/<cli>/`. It follows
+the single-segment rule, and `<CLI>_STATE_DIR` wins over it.
+_Avoid_: root folder, namespace folder
+
 **Note**:
 One Markdown file inside the wiki folder, or its counterpart on a note surface
 that is not files. A family template, a design doc and an instruction file such

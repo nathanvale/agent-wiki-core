@@ -1,5 +1,6 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
@@ -23,6 +24,7 @@ import { batchOption, prepareBatch } from "./prepare.ts";
 
 type IngestionBatchPlanOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly ingestion: IngestionOption;
   readonly calendar: Pick<WikiCalendar, "read">;
   readonly noteSurface: NoteSurfaceFactory;
@@ -30,16 +32,24 @@ type IngestionBatchPlanOptions = {
 
 const planInput = { ...noInput, options: [wikiOption, batchOption] } as const;
 
+function suiteSpread(suite: SuiteFolder | undefined): {
+  readonly suite?: SuiteFolder;
+} {
+  return suite === undefined ? {} : { suite };
+}
+
 async function runIngestionBatchPlan(
   cli: string,
   wikiRoot: string,
   batchPath: string,
   options: IngestionBatchPlanOptions,
 ): Promise<WikiStoreReadAnswer> {
+  const suiteField = suiteSpread(options.suite);
   const resolvedStore = resolveRequiredItemStore({
     cli,
     environment: options.environment,
     wikiRoot,
+    ...suiteField,
   });
   if (resolvedStore.kind === "refused") {
     return { kind: "refused", message: resolvedStore.message };
@@ -66,6 +76,7 @@ async function runIngestionBatchPlan(
     batchPath,
     ingestion: options.ingestion,
     environment: options.environment,
+    ...suiteField,
     surface,
     verifyStore: false,
     refusedSource: null,

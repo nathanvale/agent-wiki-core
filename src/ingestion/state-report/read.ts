@@ -5,6 +5,7 @@ import { inspectItemStoreErasure } from "../../shared/item-store/erasure-inspect
 import type { ItemStoreErasureRead } from "../../shared/item-store/erasure-inspect.ts";
 import { storeFolderRepair } from "../../shared/item-store/refusals.ts";
 import { wikiStateFolders } from "../../shared/state-folders.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 import { textOrder } from "../../shared/text/rules.ts";
 import type { IngestionOption } from "../option.ts";
 import { stateReportRefusalMessage } from "../plain.ts";
@@ -288,9 +289,14 @@ export async function readStateReport(input: {
   readonly ingestion: Pick<IngestionOption, "state">;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly cli: string;
+  readonly suite?: SuiteFolder;
 }): Promise<StateReportRead> {
-  const { ingestion, environment, cli } = input;
-  const folders = wikiStateFolders(cli, environment);
+  const { ingestion, environment, cli, suite } = input;
+  const folders = wikiStateFolders(
+    cli,
+    environment,
+    suite === undefined ? undefined : { suite },
+  );
   if (!folders.resolved)
     return {
       kind: "refused",
