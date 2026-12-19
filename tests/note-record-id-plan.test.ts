@@ -257,7 +257,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
 });
 
 describe("AC-02: existing ID, blank record_id, nested placement, and invalid header", () => {
-  test("reports complete for existing ID even after title change, refuses blank/nested/invalid, and plans positive controls", async () => {
+  test("reports complete for existing ID even after title change, and refuses blank, malformed, or duplicate record_id", async () => {
     const cli = makeRecordIdCli();
     const retitledHolder = exampleAreaNoteWithRecordId.replace(
       'title: "Example"',
@@ -322,7 +322,10 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
         unclearCase.label,
       ).toBe(unclearNote);
     }
+  });
 
+  test("refuses nested placement and invalid header, and plans positive controls", async () => {
+    const cli = makeRecordIdCli();
     const wikiNested = makeRecordIdWiki({
       "wiki/areas/sub/example.md": exampleAreaNote,
     });
