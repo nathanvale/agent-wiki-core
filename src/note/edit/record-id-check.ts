@@ -90,7 +90,7 @@ export async function checkRecordIdGrantInTransaction(input: {
     header: grantHeaderOf(headerOutcome),
     table: loaded.value.table,
     filed: listed.filed,
-    reserved: new Set(),
+    reserved: new Map(),
   });
   switch (regrant.kind) {
     case "refused":

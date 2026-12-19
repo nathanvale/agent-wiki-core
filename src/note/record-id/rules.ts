@@ -6,7 +6,7 @@ import type {
 } from "../../note-name/record-id-grant/rules.ts";
 import type { RecordId, SurfaceFault } from "../../note-surface/rules.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
-import type { NoteFingerprint } from "../edit/rules.ts";
+import type { NoteEditRefusalReason, NoteFingerprint } from "../edit/rules.ts";
 
 const planFingerprintSchema = z
   .string()
@@ -20,7 +20,11 @@ export function parsePlanFingerprint(value: unknown): PlanFingerprint | null {
   return parsed.success ? parsed.data : null;
 }
 
-type RecordIdPlanEntry = {
+export type RecordIdPlanScope =
+  | { readonly kind: "single-note"; readonly notePath: string }
+  | { readonly kind: "whole-wiki" };
+
+export type RecordIdPlanEntry = {
   readonly note: string;
   readonly family: string;
   readonly recordId: RecordId;
@@ -28,14 +32,14 @@ type RecordIdPlanEntry = {
   readonly afterFingerprint: NoteFingerprint;
 };
 
-type PreparedRecordIdEntry = {
+export type PreparedRecordIdEntry = {
   readonly entry: RecordIdPlanEntry;
   readonly grant: RecordIdGrant;
   readonly baseBytes: Uint8Array;
   readonly afterBytes: Uint8Array;
 };
 
-type RecordIdPlanRefusal = {
+export type RecordIdPlanRefusal = {
   readonly note: string;
   readonly code: RecordIdRefusalCode;
   readonly cause: string;
@@ -44,6 +48,7 @@ type RecordIdPlanRefusal = {
 export type RecordIdPlanOutcome =
   | {
       readonly kind: "planned";
+      readonly scope: RecordIdPlanScope;
       readonly planFingerprint: PlanFingerprint;
       readonly entries: readonly [RecordIdPlanEntry, ...RecordIdPlanEntry[]];
       readonly preparedEntries: readonly [
@@ -51,7 +56,7 @@ export type RecordIdPlanOutcome =
         ...PreparedRecordIdEntry[],
       ];
     }
-  | { readonly kind: "complete"; readonly notePath: string }
+  | { readonly kind: "complete"; readonly scope: RecordIdPlanScope }
   | {
       readonly kind: "refused";
       readonly refusals: readonly [
@@ -92,4 +97,70 @@ export function formatRecordIdRefusals(
     });
   }
   return lines.join("\n");
+}
+
+export function planEditRefusalProblem(
+  notePath: string,
+  reason: NoteEditRefusalReason,
+  detail: string,
+): string {
+  switch (reason) {
+    case "header-contract-refused":
+      return `Note "${notePath}" failed an unrelated header contract check (record_id was not the cause): ${detail}`;
+    case "header-parse-invalid":
+    case "header-write-repeated":
+    case "header-identity-immutable":
+    case "header-format-refused":
+    case "family-table-invalid":
+    case "archetype-table-invalid":
+    case "note-utf8-invalid":
+    case "section-missing":
+    case "section-undeclared":
+    case "section-duplicate":
+    case "section-command-owned":
+    case "section-marked-block":
+    case "section-open-fence":
+    case "line-invalid":
+    case "line-not-found":
+    case "line-ambiguous":
+      return `Note "${notePath}" could not be planned for record_id: ${detail}`;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
+export function planEditRefusalRepair(
+  reason: NoteEditRefusalReason,
+  originalRepair: string | null,
+): string {
+  switch (reason) {
+    case "header-contract-refused":
+    case "header-parse-invalid":
+    case "header-write-repeated":
+    case "header-identity-immutable":
+    case "header-format-refused":
+      return "fix the header field named above and run note record-id plan again.";
+    case "family-table-invalid":
+    case "archetype-table-invalid":
+    case "note-utf8-invalid":
+    case "section-missing":
+    case "section-undeclared":
+    case "section-duplicate":
+    case "section-command-owned":
+    case "section-marked-block":
+    case "section-open-fence":
+    case "line-invalid":
+    case "line-not-found":
+    case "line-ambiguous":
+      return (
+        originalRepair ??
+        "fix the problem named above and run note record-id plan again."
+      );
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
 }

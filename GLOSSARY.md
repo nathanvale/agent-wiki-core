@@ -212,6 +212,10 @@ The one-line `record_id` header write on a target note, made only through
 The decision that a target note is eligible for an initial record ID write,
 naming its path, family, and derived record ID.
 
+**Record ID backfill plan** (record ID assignment):
+The read-only output of `note record-id plan` without `--note`: one entry per
+target note in path order, and a plan fingerprint.
+
 **Plan fingerprint** (record ID assignment):
 The SHA-256 of a record ID plan's entries; `note record-id apply` requires it
 and refuses if a fresh plan differs.

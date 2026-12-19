@@ -159,3 +159,69 @@ export function readSinglePlanEntry(data: unknown): {
 export function readDataStatus(data: unknown): string {
   return readString(readRecord(data, "result.data")["status"], "status");
 }
+
+export function noteWith(input: {
+  readonly family: "area" | "project";
+  readonly title: string;
+  readonly recordId?: string;
+  readonly extraBody?: string;
+}): string {
+  return [
+    "---",
+    `family: ${input.family}`,
+    `title: ${JSON.stringify(input.title)}`,
+    `summary: ${JSON.stringify(`${input.title} summary.`)}`,
+    'created: "2026-10-01"',
+    "tags: [example-wiki]",
+    ...(input.recordId === undefined ? [] : [`record_id: ${input.recordId}`]),
+    `status: ${input.family === "area" ? "active" : "seed"}`,
+    "---",
+    "",
+    "## Overview",
+    "",
+    `- Tracks ${input.title}.`,
+    ...(input.extraBody === undefined ? [] : ["", input.extraBody]),
+    "",
+  ].join("\n");
+}
+
+export function readPlanEntries(data: unknown): {
+  readonly planFingerprint: string;
+  readonly entries: readonly {
+    readonly note: string;
+    readonly family: string;
+    readonly recordId: string;
+    readonly baseFingerprint: string;
+    readonly afterFingerprint: string;
+  }[];
+} {
+  const record = readRecord(data, "record-id plan data");
+  const planFingerprint = readString(
+    record["planFingerprint"],
+    "planFingerprint",
+  );
+  const rawEntries = record["entries"];
+  if (!Array.isArray(rawEntries)) {
+    throw new Error(`Expected entries array, got ${JSON.stringify(data)}`);
+  }
+  const entries = rawEntries.map((item, index) => {
+    const entry = readRecord(item, `entries[${String(index)}]`);
+    return {
+      note: readString(entry["note"], `entries[${String(index)}].note`),
+      family: readString(entry["family"], `entries[${String(index)}].family`),
+      recordId: readString(
+        entry["recordId"],
+        `entries[${String(index)}].recordId`,
+      ),
+      baseFingerprint: readString(
+        entry["baseFingerprint"],
+        `entries[${String(index)}].baseFingerprint`,
+      ),
+      afterFingerprint: readString(
+        entry["afterFingerprint"],
+        `entries[${String(index)}].afterFingerprint`,
+      ),
+    };
+  });
+  return { planFingerprint, entries };
+}

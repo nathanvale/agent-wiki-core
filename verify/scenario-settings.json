@@ -78,6 +78,12 @@
         "FIXTURE_WIKI_INGESTION": "on"
       }
     },
+    "note-record-id-wiki": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on"
+      }
+    },
     "spec-h-1-party-key-reaches-chapter-plan": {
       "target": "tests/fixtures/consumer-cli.ts",
       "environment": {

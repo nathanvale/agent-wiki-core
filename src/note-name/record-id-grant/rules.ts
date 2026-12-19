@@ -216,7 +216,7 @@ function resolveTitleForGrant(
 function checkHolders(
   recordId: RecordId,
   filed: RecordIdGrantFiledRecords,
-  reserved: ReadonlySet<RecordId>,
+  reserved: ReadonlyMap<RecordId, string>,
 ): RecordIdGrantOutcome | null {
   const existingHolder =
     filed.records.get(recordId)?.location.label ?? filed.holders.get(recordId);
@@ -242,10 +242,11 @@ function checkHolders(
       "repair the unclear note's record_id header field and run note record-id plan again.",
     );
   }
-  if (reserved.has(recordId)) {
+  const reservedBy = reserved.get(recordId);
+  if (reservedBy !== undefined) {
     return refused(
       "record-id-held",
-      `Derived record ID "${recordId}" was already reserved earlier in this plan.`,
+      `Derived record ID "${recordId}" was already reserved earlier in this plan by "${reservedBy}".`,
       "retitle one of the colliding notes and run note record-id plan again.",
     );
   }
@@ -257,7 +258,7 @@ export function grantRecordId(input: {
   readonly header: RecordIdGrantHeader;
   readonly table: FamilyTable;
   readonly filed: RecordIdGrantFiledRecords;
-  readonly reserved: ReadonlySet<RecordId>;
+  readonly reserved: ReadonlyMap<RecordId, string>;
 }): RecordIdGrantOutcome {
   const placement = checkPlacement(input.note.path, input.table);
   if (!placement.ok) return placement.outcome;

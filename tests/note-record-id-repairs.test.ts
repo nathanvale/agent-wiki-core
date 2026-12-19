@@ -72,7 +72,7 @@ describe("note record-id repair actions", () => {
     if (withoutNote.kind !== "envelope") return;
     expect(withoutNote.exitCode, withoutNote.envelope.message).toBe(3);
     expect(withoutNote.envelope.message).toContain(
-      "Repair: run note record-id plan --wiki <root> --note <path> and pass its planFingerprint to note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256>.",
+      "Repair: run note record-id plan --wiki <root> and pass its planFingerprint to note record-id apply --wiki <root> --plan-fingerprint <sha256>.",
     );
   });
 
@@ -115,6 +115,32 @@ describe("note record-id repair actions", () => {
     );
     expect(blocked.envelope.message).toContain(
       "Repair: inspect state report, then run note record-id plan --wiki <root> --note wiki/areas/example.md and note record-id apply --wiki <root> --note wiki/areas/example.md --plan-fingerprint <sha256> again.",
+    );
+
+    const wholePlanned = await planCli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+    ]);
+    expect(wholePlanned.kind).toBe("envelope");
+    if (wholePlanned.kind !== "envelope") return;
+    const wholeFp = planFingerprintFrom(wholePlanned.envelope.result.data);
+    const wholeBlocked = await blockedCli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--plan-fingerprint",
+      wholeFp,
+    ]);
+    expect(wholeBlocked.kind).toBe("envelope");
+    if (wholeBlocked.kind !== "envelope") return;
+    expect(wholeBlocked.exitCode, wholeBlocked.envelope.message).toBe(3);
+    expect(wholeBlocked.envelope.message).toContain(
+      "Repair: inspect state report, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
     );
   });
 
@@ -177,10 +203,10 @@ describe("note record-id repair actions", () => {
       (entry) => entry.causeCode === "DOMAIN_NOTE_EDIT_UNCONFIRMED",
     );
     expect(unresolvedStation?.repairAction).toBe(
-      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path> and note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> again or restore the note from git.",
+      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>] and note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> again or restore the note from git.",
     );
     expect(unconfirmedStation?.repairAction).toBe(
-      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path>: if it reports planned, run note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
+      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>]: if it reports planned, run note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
     );
   });
 

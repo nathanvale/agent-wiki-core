@@ -43,7 +43,7 @@ type NoteRecordIdApplyOptions = NoteEditApplyOptions;
 
 const noteOption = stringOption(
   "--note",
-  "Wiki-relative path of the family-folder note to plan or assign a record ID for.",
+  "Wiki-relative path of one family-folder note; omit for the whole wiki.",
   false,
   512,
 );
@@ -187,7 +187,7 @@ export function noteRecordIdApplyFor<const Cli extends string>(
   return changing({
     identity,
     route: ["note", "record-id", "apply"],
-    summary: "Apply a planned initial record ID write to a family-folder note.",
+    summary: "Apply planned initial record ID writes to family-folder notes.",
     group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
@@ -222,17 +222,17 @@ export function noteRecordIdApplyFor<const Cli extends string>(
         parsed["--plan-fingerprint"],
       );
       if (expectedFingerprint === null) {
-        const noteArgument =
-          parsed["--note"] !== undefined && parsed["--note"].trim() !== ""
-            ? parsed["--note"]
-            : "<path>";
+        const noteFlag =
+          parsed["--note"] === undefined
+            ? ""
+            : ` --note ${parsed["--note"].trim() === "" ? "<path>" : parsed["--note"]}`;
         return context.result(
           preconditionUnmet(identity),
           refused(
             refusalLine({
               problem:
                 "Invalid --plan-fingerprint: expected a 64-character lowercase hex SHA-256 fingerprint.",
-              repair: `run note record-id plan --wiki <root> --note ${noteArgument} and pass its planFingerprint to note record-id apply --wiki <root> --note ${noteArgument} --plan-fingerprint <sha256>.`,
+              repair: `run note record-id plan --wiki <root>${noteFlag} and pass its planFingerprint to note record-id apply --wiki <root>${noteFlag} --plan-fingerprint <sha256>.`,
             }),
           ),
         );
