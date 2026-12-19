@@ -67,7 +67,7 @@ export type FiledWikiRecords =
       readonly ok: true;
       readonly familyByPath: ReadonlyMap<string, string>;
       readonly enabled: ReadonlyMap<string, readonly Note[]>;
-      readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+      readonly holders: ReadonlyMap<string, readonly Note[]>;
       readonly unclear: ReadonlyMap<string, readonly Note[]>;
     }
   | { readonly ok: false; readonly fault: SurfaceFault };
@@ -92,7 +92,7 @@ function filedNotesForMount(
   enabledFamilies: readonly string[],
 ): {
   readonly enabled: ReadonlyMap<string, readonly Note[]>;
-  readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+  readonly holders: ReadonlyMap<string, readonly Note[]>;
   readonly unclear: ReadonlyMap<string, readonly Note[]>;
 } {
   const filed: { readonly note: Note; readonly family: string }[] = [];
@@ -116,7 +116,7 @@ function filedNotesForMount(
         .filter((entry) => enabledFamilies.includes(entry.family))
         .map((entry) => entry.note),
     ),
-    anyFamily: groupedByRecordId(filed.map((entry) => entry.note)),
+    holders: groupedByRecordId(inFiledFolders),
     unclear: groupedUnclearRecordIds(inFiledFolders),
   };
 }
@@ -168,7 +168,7 @@ export function loadFiledRecords(
     ok: true,
     familyByPath,
     enabled: filed.enabled,
-    anyFamily: filed.anyFamily,
+    holders: filed.holders,
     unclear: filed.unclear,
   };
 }
@@ -196,8 +196,8 @@ export function resolveFiledRecordTarget(
       fault: unclearRecordIdFault(recordId, unclearMatches),
     };
   }
-  const anyMatches = loaded.anyFamily.get(recordId) ?? [];
-  if (anyMatches.length > 1) {
+  const holderMatches = loaded.holders.get(recordId) ?? [];
+  if (holderMatches.length > 1) {
     return {
       ok: false,
       fault: ambiguousRecordFault(recordId),
@@ -228,7 +228,7 @@ export function listFiledRecordEntries(
     return [{ kind: "refused", recordId: null, fault: loaded.fault }];
   }
   const allRecordIds = new Set<string>([
-    ...loaded.anyFamily.keys(),
+    ...loaded.holders.keys(),
     ...loaded.enabled.keys(),
     ...loaded.unclear.keys(),
   ]);
@@ -245,8 +245,8 @@ export function listFiledRecordEntries(
       });
       continue;
     }
-    const anyMatches = loaded.anyFamily.get(recordId) ?? [];
-    if (anyMatches.length > 1) {
+    const holderMatches = loaded.holders.get(recordId) ?? [];
+    if (holderMatches.length > 1) {
       entries.push({
         kind: "refused",
         recordId,

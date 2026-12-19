@@ -212,8 +212,12 @@ export type NoteEditSectionChange =
       readonly removedLine: SingleEditLine;
     };
 
+export const recordIdHeaderFieldKey: HeaderFieldKey =
+  headerFieldKeySchema.parse("record_id");
+
 export type NoteEditRefusalReason =
   | "header-parse-invalid"
+  | "header-write-repeated"
   | "header-identity-immutable"
   | "header-contract-refused"
   | "header-format-refused"

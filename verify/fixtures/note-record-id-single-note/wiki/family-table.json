@@ -1,0 +1,30 @@
+{
+  "baseTag": "example-wiki",
+  "discoveryTags": ["operations"],
+  "tagLimit": 4,
+  "summaryRequired": true,
+  "summaryMaxLength": 200,
+  "createdRequired": true,
+  "noteNames": "title",
+  "uniqueNoteNames": true,
+  "unfiledFolder": "wiki/inbox/",
+  "familyFreeFolders": ["wiki/free/"],
+  "families": [
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "familyFields": [
+        {
+          "name": "status",
+          "value": "active",
+          "valueType": "text",
+          "required": true
+        }
+      ],
+      "headings": [
+        { "name": "Overview", "optional": false },
+        { "name": "Notes", "optional": true }
+      ]
+    }
+  ]
+}

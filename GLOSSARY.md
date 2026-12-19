@@ -182,6 +182,40 @@ What a note's `record_id` header field reads as: `absent` (no key), `blank`
 (malformed, duplicated or inside unreadable header fields, with any valid
 candidate record IDs and any written malformed string values it might hold).
 
+**Family-folder note**:
+A filed note placed directly inside a family folder (not in a subfolder, an
+unfiled folder, or a family-free folder).
+
+**Holder** (record ID assignment):
+A filed note whose header fields hold a `record_id`, in a family folder or a
+family-free folder.
+
+**Target note** (record ID assignment):
+A family-folder note directly in its folder, with header fields and no
+`record_id` key. A blank or null `record_id` is neither target nor holder.
+
+**Derived record ID**:
+The record ID formed for a family-folder note from its folder's family and its
+title (header `title`, else the first level-one heading), using the same shape
+as `note create`.
+
+**Lost record ID** (record ID assignment):
+A target note whose body carries an `agent-wiki-core-block` marker line outside
+a code fence, showing a route once wrote to it by record ID. No route derives a
+new ID for it.
+
+**Initial record ID write**:
+The one-line `record_id` header write on a target note, made only through
+`note record-id apply`.
+
+**Record ID grant**:
+The decision that a target note is eligible for an initial record ID write,
+naming its path, family, and derived record ID.
+
+**Plan fingerprint** (record ID assignment):
+The SHA-256 of a record ID plan's entries; `note record-id apply` requires it
+and refuses if a fresh plan differs.
+
 **Alias**:
 Another name a reader might use to look for a record.
 

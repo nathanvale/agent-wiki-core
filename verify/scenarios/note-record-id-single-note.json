@@ -1,0 +1,223 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "note-record-id-single-note",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/note-record-id-single-note",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "note-edit-refuses-before",
+      "argv": [
+        "note",
+        "edit",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--edit-file",
+        "{scratch}/record-id-edit.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.edit.plan",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET"
+        }
+      }
+    },
+    {
+      "name": "plan-record-id",
+      "argv": [
+        "note",
+        "record-id",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.record-id.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.status": "planned",
+          "data.planFingerprint": "fdce720a56e6767f41663ffe18d82424b0f8844e590d14597707fc8ef1447371",
+          "data.entries.length": 1,
+          "data.entries.0.note": "wiki/projects/example.md",
+          "data.entries.0.family": "project",
+          "data.entries.0.recordId": "project_example",
+          "data.entries.0.baseFingerprint": "686432f5c1872217cf6f12a7f6aff17720cc2fcb3c8b4c8cf430d4e46cae0b4a",
+          "data.entries.0.afterFingerprint": "0c18d705a54c01f17a79197d43be1770dd03ed3e8d2c95800b3b2c23e52ee7e0"
+        }
+      }
+    },
+    {
+      "name": "apply-wrong-fingerprint-refused",
+      "argv": [
+        "note",
+        "record-id",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--plan-fingerprint",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.record-id.apply",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET"
+        }
+      }
+    },
+    {
+      "name": "apply-record-id",
+      "argv": [
+        "note",
+        "record-id",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--plan-fingerprint",
+        "fdce720a56e6767f41663ffe18d82424b0f8844e590d14597707fc8ef1447371",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.record-id.apply",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.status": "applied",
+          "data.entries.0.recordId": "project_example"
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/projects/example.md",
+            "content": "---\nfamily: project\ntitle: \"Example\"\nsummary: \"Example project record.\"\ncreated: \"2026-10-01\"\ntags: [example-wiki]\nrecord_id: project_example\nstatus: active\n---\n\n## Overview\n\n- Tracks example operations.\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "apply-second-time-complete",
+      "argv": [
+        "note",
+        "record-id",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--plan-fingerprint",
+        "fdce720a56e6767f41663ffe18d82424b0f8844e590d14597707fc8ef1447371",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.record-id.apply",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.status": "complete",
+          "data.entries.length": 0
+        }
+      }
+    },
+    {
+      "name": "plan-second-time-complete",
+      "argv": [
+        "note",
+        "record-id",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.record-id.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.status": "complete",
+          "data.entries.length": 0
+        }
+      }
+    },
+    {
+      "name": "family-check-clean",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.findings": []
+        }
+      }
+    },
+    {
+      "name": "note-edit-refuses-after",
+      "argv": [
+        "note",
+        "edit",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--note",
+        "wiki/projects/example.md",
+        "--edit-file",
+        "{scratch}/record-id-edit.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.edit.plan",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET"
+        }
+      }
+    },
+    {
+      "name": "filed-record-resolution-reads-project-example",
+      "runner": "bun",
+      "argv": [
+        "-e",
+        "import { obsidianNoteSurface } from 'agent-wiki-core/notes'; import { filedRecords, resolveFiledRecord } from '{repository}/src/shared/record-resolution.ts'; const listed = await filedRecords(obsidianNoteSurface({ wikiRoot: '{scratch}/wiki', families: ['project'] })); if (!listed.ok) process.exit(1); const resolved = resolveFiledRecord(listed.filed, 'project_example'); if (resolved.kind !== 'one' || resolved.record.location.label !== 'wiki/projects/example.md') process.exit(1); console.log(resolved.record.location.label);"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "stdoutIncludes": ["wiki/projects/example.md"]
+      }
+    }
+  ]
+}

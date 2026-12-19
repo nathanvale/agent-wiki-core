@@ -7,6 +7,7 @@ import {
   type FamilyTable,
 } from "../../family-table/rules.ts";
 import { readHeaderTextFields } from "../../note-contract/header-text/rules.ts";
+import type { RecordIdGrant } from "../../note-name/record-id-grant/rules.ts";
 import type { SectionHeading } from "../../note-surface/rules.ts";
 import { composedArchetypeFor } from "../../relationship/archetypes/composed/rules.ts";
 import {
@@ -350,6 +351,13 @@ function applySectionEditPhase(input: {
 }
 
 export function planNoteEdit(input: NoteEditPlanInput): NoteEditPlanOutcome {
+  return planNoteEditWith(input, null);
+}
+
+export function planNoteEditWith(
+  input: NoteEditPlanInput,
+  recordIdGrant: RecordIdGrant | null,
+): NoteEditPlanOutcome {
   const baseFingerprint = sha256NoteFingerprint(input.noteBytes);
   const baseText = decodeStrictUtf8(input.noteBytes);
   if (baseText === null) {
@@ -409,6 +417,7 @@ export function planNoteEdit(input: NoteEditPlanInput): NoteEditPlanOutcome {
       headerWrites: input.changes.headerWrites,
       familyTable: parsedFamily.table,
       archetypeTable: parsedArchetypes.table,
+      recordIdGrant,
     });
     if (!headerPhase.ok) return headerPhase.refusal;
     currentText = headerPhase.text;

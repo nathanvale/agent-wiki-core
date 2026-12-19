@@ -29,7 +29,7 @@ import { root } from "./support/wiki.ts";
 describe("S4: route-to-skill completeness, file-option manifest, schema drift, and Markdown example checks", () => {
   test("every mounted non-status route in recorded-surface.json is documented in skills/wiki and a dropped route fails RED", () => {
     const { routes } = readSurfaceCommands();
-    expect(routes.length).toBe(25);
+    expect(routes.length).toBe(27);
     const skillCorpus = readSkillCorpusText();
     expect(findUndocumentedRoutes({ routes, skillCorpus })).toEqual([]);
 

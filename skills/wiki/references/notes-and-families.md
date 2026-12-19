@@ -63,6 +63,20 @@ Worked `--edit-file` JSON example (showing `headerWrites` plus `append` omitting
 }
 ```
 
+## Assigning a record ID
+
+Use the two-step plan and apply flow to give one family-folder note its `record_id`, once. The core derives the ID from the note's title (header `title` or level-one heading), lists current holders, and writes the `record_id` line; the caller supplies no ID value (`note edit plan` and `note edit apply` continue to refuse `record_id` writes).
+
+1. Run `note record-id plan --wiki <root> --note <path>`, where `--note` is the wiki-relative path of the family-folder note to plan or assign a record ID for (for example, `--note wiki/projects/garden-shed.md`). It writes nothing and returns `status: "planned"` with `planFingerprint` and the derived `record_id`, or `status: "complete"` when the note already holds a `record_id`.
+2. Confirm the planned write with the wiki owner, then run `note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256>`. `--plan-fingerprint` is the expected SHA-256 hex fingerprint from `note record-id plan`; apply re-plans and refuses when it differs, so concurrent or drifted writes are not applied. `note record-id apply` refuses unattended runs, and returns `status: "complete"` without writing if the note already holds its `record_id`. Run `family check` and `note check` afterward to confirm the note meets the note contract.
+
+Refusal codes and repairs:
+
+- `record-id-not-assignable`: the note is not a `.md` file placed directly in a family folder, has a missing or invalid header, has a `family` header mismatch, has a blank or malformed `record_id`, has a non-string `title`, has no derivable ASCII ID, or is missing an unrelated required family field. Repair: fix the placement, header, title, or required field named in the message, then run `note record-id plan` again.
+- `record-id-held`: the derived `record_id` is already held by another filed note, shared by multiple notes, blocked by an unclear note, or reserved earlier in the plan. Repair: retitle one of the notes or resolve the duplicate or unclear holder, then run `note record-id plan` again.
+- `record-id-lost`: the note has no `record_id` line but carries `agent-wiki-core-block` markers; no route derives a new ID for it. Repair: for a lost line, run `git log --follow -p -S 'record_id:' -- <path>` and restore the `record_id` line in Obsidian; for a copy, remove the copied marker lines in Obsidian and run `note record-id plan` again.
+- `record-id-plan-changed`: the note or holders changed between plan and apply, or `--plan-fingerprint` does not match the fresh plan. Repair: run `note record-id plan` again and pass its new `--plan-fingerprint` to `note record-id apply`.
+
 ## Base fields
 
 Every family template carries five base fields in order:

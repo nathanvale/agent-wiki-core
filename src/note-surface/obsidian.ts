@@ -1,6 +1,5 @@
 import { parseNote } from "../shared/markdown-sections.ts";
 import {
-  asyncIterableFrom,
   planSurfaceHeaderWrites,
   preflightPreparedPlan,
   readErrorSurfaceFault,
@@ -21,6 +20,7 @@ import {
 } from "../note-contract/header-text/rules.ts";
 import { mountTimeZoneFault } from "./obsidian-callout.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
+import { createObsidianRecordList } from "./obsidian-record-list.ts";
 import {
   stoppedBeforeListRefusal,
   buildObsidianNoteRead,
@@ -247,60 +247,21 @@ export function createObsidianNoteSurface(
     },
 
     list(options?: ReadOptions): AsyncIterable<RecordListEntry> {
-      if (options?.signal?.aborted === true) {
-        return asyncIterableFrom([stoppedBeforeListRefusal]);
-      }
-      return {
-        [Symbol.asyncIterator](): AsyncIterator<RecordListEntry> {
-          let scope: ActiveListScope | null = null;
-          let entries: readonly RecordListEntry[] | null = null;
-          let index = 0;
-          let cancelReported = false;
-
-          const release = (): void => {
-            if (scope !== null && activeListScope === scope) {
-              activeListScope = null;
-            }
-            scope = null;
-          };
-
-          return {
-            next(): Promise<IteratorResult<RecordListEntry>> {
-              if (entries === null) {
-                const loaded = loadFiledRecords(mount, seam.readRecords);
-                scope = { records: loaded };
-                activeListScope = scope;
-                entries = listFiledRecordEntries(loaded);
-              }
-              const value = entries[index];
-              if (value === undefined || cancelReported) {
-                release();
-                return Promise.resolve({ done: true, value: undefined });
-              }
-              if (options?.signal?.aborted === true) {
-                release();
-                cancelReported = true;
-                return Promise.resolve({
-                  done: false,
-                  value: stoppedListRefusal,
-                });
-              }
-              index += 1;
-              return Promise.resolve({ done: false, value });
-            },
-            return(): Promise<IteratorResult<RecordListEntry>> {
-              release();
-              return Promise.resolve({ done: true, value: undefined });
-            },
-            throw(error?: unknown): Promise<IteratorResult<RecordListEntry>> {
-              release();
-              return Promise.reject(
-                error instanceof Error ? error : new Error(String(error)),
-              );
-            },
-          };
+      return createObsidianRecordList({
+        load: () => loadFiledRecords(mount, seam.readRecords),
+        entriesOf: listFiledRecordEntries,
+        stoppedBefore: stoppedBeforeListRefusal,
+        stoppedDuring: stoppedListRefusal,
+        onStart: (scope) => {
+          activeListScope = scope;
         },
-      };
+        onRelease: (scope) => {
+          if (activeListScope === scope) {
+            activeListScope = null;
+          }
+        },
+        ...(options === undefined ? {} : { options }),
+      });
     },
 
     read(

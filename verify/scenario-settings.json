@@ -72,6 +72,12 @@
         "FIXTURE_WIKI_FAMILY_CLOCK": "2026-06-16T12:00:00Z"
       }
     },
+    "note-record-id-single-note": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on"
+      }
+    },
     "spec-h-1-party-key-reaches-chapter-plan": {
       "target": "tests/fixtures/consumer-cli.ts",
       "environment": {

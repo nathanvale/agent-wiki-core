@@ -22,11 +22,17 @@ type TableResolveOutcome<Value> =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly message: string };
 
+type TableRoute =
+  | "note edit plan"
+  | "note edit apply"
+  | "note record-id plan"
+  | "note record-id apply";
+
 function readRootedTableText(input: {
   readonly wikiRoot: string;
   readonly fileName: string;
   readonly limitBytes: number;
-  readonly route: "note edit plan" | "note edit apply";
+  readonly route: TableRoute;
 }): TableReadOutcome {
   let read: ReturnType<typeof readRootedFile>;
   try {
@@ -75,7 +81,7 @@ function readRootedTableText(input: {
 
 export function readEditFamilyTable(input: {
   readonly wikiRoot: string;
-  readonly route: "note edit plan" | "note edit apply";
+  readonly route: TableRoute;
 }): TableResolveOutcome<{
   readonly table: FamilyTable;
   readonly text: string;
@@ -114,7 +120,7 @@ export function readEditFamilyTable(input: {
 
 export function readOptionalArchetypeTableText(input: {
   readonly wikiRoot: string;
-  readonly route: "note edit plan" | "note edit apply";
+  readonly route: TableRoute;
 }): TableResolveOutcome<string | undefined> {
   const read = readRootedTableText({
     wikiRoot: input.wikiRoot,

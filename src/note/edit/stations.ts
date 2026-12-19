@@ -6,6 +6,68 @@ import { notesCauses } from "../causes.ts";
 
 const causes = { ...commonCauses, ...notesCauses } as const;
 
+export function noteEditSharedStations<
+  const Cli extends string,
+  const Identity extends `${Cli}.note.${string}`,
+>(input: {
+  readonly cli: Cli;
+  readonly identity: Identity;
+  readonly unresolvedRepair: string;
+  readonly unconfirmedRepair: string;
+  readonly unavailableRepair: string;
+  readonly unconfirmedTrigger: string;
+  readonly unconfirmedGuidance: string;
+}) {
+  const { cli, identity } = input;
+  return [
+    ownerRequiredStation(identity, cli),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_EDIT_HELD",
+      trigger: "Another write to this note is running.",
+      repairAction:
+        "Wait for the running write to finish, or run state report to inspect it.",
+      guidance: wikiStateStep(cli, "Another write to this note is running."),
+      independentObservable: `${identity}:held`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_EDIT_UNRESOLVED",
+      trigger:
+        "An earlier write to this note did not finish and could not be closed.",
+      repairAction: input.unresolvedRepair,
+      guidance: wikiStateStep(
+        cli,
+        "An earlier write to this note did not finish.",
+      ),
+      independentObservable: `${identity}:unresolved`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
+      trigger: "The note surface or state folder is unavailable.",
+      repairAction: input.unavailableRepair,
+      guidance: wikiStateStep(
+        cli,
+        "The note surface or state folder is unavailable.",
+      ),
+      independentObservable: `${identity}:unavailable`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
+      trigger: input.unconfirmedTrigger,
+      repairAction: input.unconfirmedRepair,
+      guidance: wikiStateStep(cli, input.unconfirmedGuidance),
+      independentObservable: `${identity}:unconfirmed`,
+    }),
+  ] as const;
+}
+
 export function noteEditApplyStations<const Cli extends string>(
   cli: Cli,
   identity: `${Cli}.note.edit.apply`,
@@ -38,56 +100,18 @@ export function noteEditApplyStations<const Cli extends string>(
       },
       independentObservable: `${identity}:precondition`,
     }),
-    ownerRequiredStation(identity, cli),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_HELD",
-      trigger: "Another write to this note is running.",
-      repairAction:
-        "Wait for the running write to finish, or run state report to inspect it.",
-      guidance: wikiStateStep(cli, "Another write to this note is running."),
-      independentObservable: `${identity}:held`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNRESOLVED",
-      trigger:
-        "An earlier write to this note did not finish and could not be closed.",
-      repairAction:
+    ...noteEditSharedStations({
+      cli,
+      identity,
+      unresolvedRepair:
         "Run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints or restore the note from git.",
-      guidance: wikiStateStep(
-        cli,
-        "An earlier write to this note did not finish.",
-      ),
-      independentObservable: `${identity}:unresolved`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-      trigger: "The note surface or state folder is unavailable.",
-      repairAction:
-        "Inspect the state folder and note surface, then run note edit apply again.",
-      guidance: wikiStateStep(
-        cli,
-        "The note surface or state folder is unavailable.",
-      ),
-      independentObservable: `${identity}:unavailable`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-      trigger: "The note edit write started and its read-back did not confirm.",
-      repairAction:
+      unconfirmedRepair:
         "Run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints, or restore the note from git, then run state report.",
-      guidance: wikiStateStep(
-        cli,
-        "The note edit started and is not confirmed.",
-      ),
-      independentObservable: `${identity}:unconfirmed`,
+      unavailableRepair:
+        "Inspect the state folder and note surface, then run note edit apply again.",
+      unconfirmedTrigger:
+        "The note edit write started and its read-back did not confirm.",
+      unconfirmedGuidance: "The note edit started and is not confirmed.",
     }),
   ] as const;
 }

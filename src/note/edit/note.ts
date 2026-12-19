@@ -13,7 +13,7 @@ import {
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
 import {
-  filedRecords,
+  listWikiFiledRecords,
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
@@ -47,7 +47,7 @@ function refused(
   return { ok: false, message: refusalLine({ problem, repair }) };
 }
 
-const noteEditTargetLimitBytes = 4 * 1024 * 1024;
+export const noteEditNoteLimitBytes = 4 * 1024 * 1024;
 
 type NoteEditRoute = "note edit plan" | "note edit apply";
 
@@ -199,11 +199,12 @@ async function resolveTargetRawPath(input: {
       "retry without an aborted signal.",
     );
   }
-  const surface = input.noteSurface({
+  const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
-    families: input.table.families.map((entry) => entry.family),
+    table: input.table,
+    noteSurface: input.noteSurface,
+    signal: input.signal,
   });
-  const listed = await filedRecords(surface, { signal: input.signal });
   if (!listed.ok) {
     return {
       ok: false,
@@ -252,7 +253,7 @@ function readFreshNoteBytes(input: {
     read = readRootedFile(
       input.wikiRoot,
       input.notePath,
-      noteEditTargetLimitBytes,
+      noteEditNoteLimitBytes,
     );
   } catch (error) {
     const code = errorCode(error);

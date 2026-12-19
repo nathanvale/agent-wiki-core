@@ -1,10 +1,24 @@
-function ownField(record: object, key: string): unknown {
+export function ownField(record: object, key: string): unknown {
   return Object.hasOwn(record, key) ? Reflect.get(record, key) : undefined;
 }
 
-function ownString(record: object, key: string): string | undefined {
+export function ownString(record: object, key: string): string | undefined {
   const value = ownField(record, key);
   return typeof value === "string" ? value : undefined;
+}
+
+export function plainDataWithStatus(envelope: {
+  readonly result: { readonly data: unknown };
+}): { readonly data: object; readonly status: string } {
+  const data = envelope.result.data;
+  if (typeof data !== "object" || data === null) {
+    throw new Error("Fall back to default kernel plain output.");
+  }
+  const status = ownString(data, "status");
+  if (status === undefined) {
+    throw new Error("Fall back to default kernel plain output.");
+  }
+  return { data, status };
 }
 
 function formatScalarOrList(value: unknown): string {
@@ -82,16 +96,11 @@ function formatSectionChangeLine(entry: unknown): string | null {
 export function noteEditPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
-  const data = envelope.result.data;
-  if (typeof data !== "object" || data === null) {
-    throw new Error("Fall back to default kernel plain output.");
-  }
-  const status = ownString(data, "status");
+  const { data, status } = plainDataWithStatus(envelope);
   const notePath = ownString(data, "notePath");
   const baseFingerprint = ownString(data, "baseFingerprint");
   const afterFingerprint = ownString(data, "afterFingerprint");
   if (
-    status === undefined ||
     notePath === undefined ||
     baseFingerprint === undefined ||
     afterFingerprint === undefined

@@ -10,7 +10,6 @@ import {
 } from "../shared/unattended/rules.ts";
 import { ownerRequiredAnswer } from "../shared/unattended/stations.ts";
 import {
-  noEffects,
   noInput,
   preconditionUnmet,
   refused,
@@ -35,6 +34,7 @@ import { noteEditPlainLines } from "./edit/plain.ts";
 import { parseNoteFingerprint, type NoteFingerprint } from "./edit/rules.ts";
 import { noteEditApplyStations } from "./edit/stations.ts";
 import {
+  mapApplyReply,
   noteEditTransactionAnswer,
   prepareNoteEditApply,
   runNoteEditTransaction,
@@ -351,7 +351,6 @@ export function noteEditApplyFor<const Cli extends string>(
   const identity: `${Cli}.note.edit.apply` = `${cli}.note.edit.apply`;
   const preconditionCode =
     "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
-  const completedCode = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 
   return changing({
     identity,
@@ -451,43 +450,11 @@ export function noteEditApplyFor<const Cli extends string>(
           options,
         });
         const reply = noteEditTransactionAnswer({ diag, prepared, ran });
-        switch (reply.kind) {
-          case "precondition":
-            return context.result(
-              preconditionUnmet(identity),
-              refused(reply.message),
-            );
-          case "blocked":
-            return context.result(
-              { commandIdentity: identity, causeCode: reply.causeCode },
-              { message: reply.message, data: null, effects: noEffects },
-            );
-          case "unconfirmed":
-            return context.result(
-              {
-                commandIdentity: identity,
-                causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-              },
-              {
-                message: reply.message,
-                data: null,
-                transaction: reply.transaction,
-              },
-            );
-          case "completed":
-            return context.result(
-              { commandIdentity: identity, causeCode: completedCode },
-              {
-                message: reply.message,
-                data: reply.data,
-                transaction: reply.transaction,
-              },
-            );
-          default: {
-            const unhandled: never = reply;
-            return unhandled;
-          }
-        }
+        return mapApplyReply({
+          identity,
+          reply,
+          result: context.result,
+        });
       } catch (error) {
         diag.failed(error);
         throw error;

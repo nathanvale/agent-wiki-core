@@ -173,10 +173,13 @@ export function resolveItemsAndHeldLocators(
   };
 }
 
-export type FiledRecords = Extract<
-  Awaited<ReturnType<typeof filedRecords>>,
-  { readonly ok: true }
->["filed"];
+export type FiledRecords = Pick<
+  Extract<
+    Awaited<ReturnType<typeof filedRecords>>,
+    { readonly ok: true }
+  >["filed"],
+  "records" | "shared" | "refused"
+>;
 
 type RecordResolutionOutcome =
   | {
