@@ -70,3 +70,14 @@ weekly log row's chained seal.
 _Avoid_: fingerprint (that is the hash of whole content: a note's, an item's
 or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an
 installed family template's)
+
+## Names in code
+
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Note surface, Surface profile | `src/note-surface/rules.ts`, `src/note-section/section.ts`, `src/note-section/access.ts` | types `NoteSurface`, `NoteSurfaceFactory`, `SurfaceProfile`, `SurfaceRevision`, `NativeBlockHandle`, `PreparedPublication`, `PreparedFacts`, `PreparedSectionPublication`, `SurfaceMount`, `NoteContext`, `ObservedAppearance`, `ObservedBlock`, `SurfaceFinding`, `NoteLocation`, `NoteRead`, `SurfaceFault`, `ReadOptions`, `RecordListEntry`, `ReadOutcome`, `BlockAppearance`, `HeaderValue`, `HeaderFieldWrite`, `BlockReplacement`, `SectionEditEntry`, `PrepareInput` (with `missingSection`), `PrepareOutcome`, `PreflightOutcome`, `PublishRun`, `PublishOutcome`, `PublishSectionOutcome`, `RecordId`, `SectionHeading`, `BlockKey`, `PlainBlock`, `PrivacyLevel`, `EverydayPrivacyLevel`, `SectionAccess`, `SectionPublishRunInput`, `SectionRead`, `SectionReadOutcome`, `SectionWrite` (with `repairApprovedKeys`, `replaceBrokenSealKeys`); issuers `surfaceRevision`, `nativeBlockHandle`, `preparedPublication`; `sectionAccessFor` on `./commands`; `obsidianNoteSurface`, `readSection`, `publishSection`, `intentKeyFor` on `./notes`; check name `surface` |
+| Callout | `src/note-surface/obsidian-callout.ts` | `renderCalloutBlock`, `readCallout`, type `CalloutRead`, appearance kind `callout` |
+| Block entry | `src/note-surface/rules.ts`, `src/shared/item-store/blocks.ts` | types `BlockEntry`, `StoredBlockEntry`, table `block_entries` |
+| Block entry state | `src/shared/item-store/blocks.ts` | type `StoredBlockEntryState`: `in-note`, `left-note`; column `state` on `block_entries`; field `leftNote` on `SectionRead` |
+| Command-owned section | `src/note-surface/rules.ts`, `src/note-section/access.ts` | option `commandOwnedSections` on `WikiCoreOptions` and `SectionAccess` |
+| Seal | `src/shared/section-seals.ts`, `src/relationship/weekly-log/seal/rules.ts`, `src/family/weekly-log-seal-check.ts` | `sealForSealedText`, `sealOfBlock`, field `sealedText` on `ObservedBlock`, `targetSealedTexts` on `PreparedFacts`; check name `seal`; kinds `seal-broken`, `seal-missing`, `seal-malformed` |
