@@ -83,7 +83,6 @@ export {
 } from "../shared/markdown-files.ts";
 export type { RenameInputs } from "../shared/markdown-files.ts";
 export {
-  asWritten,
   bodyOf,
   folderOf,
   normalized,

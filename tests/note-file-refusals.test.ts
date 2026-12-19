@@ -411,7 +411,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     if (badRecordId.kind !== "envelope") return;
     expect(badRecordId.exitCode, badRecordId.envelope.message).toBe(3);
     expect(badRecordId.envelope.message).toBe(
-      'Record ID "Bad ID!" is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in wiki/inbox/bad-id.md and run note file again.',
+      'Unfiled note "wiki/inbox/bad-id.md" has an unclear record_id header field. Repair: fix or remove record_id in wiki/inbox/bad-id.md so it holds one valid record ID, then run note file again.',
     );
 
     const emptyTitle = await cli.inProcess(

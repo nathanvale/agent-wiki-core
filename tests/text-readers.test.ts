@@ -227,7 +227,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
   },
   {
     id: "headerParseRefusal",
-    sourceFile: "src/note-contract/header-text/rules.ts",
+    sourceFile: "src/note-contract/header-text/keys/rules.ts",
     run: (row) => {
       const refusal = headerParseRefusal(row.rawNoteText);
       if (row.id === "cyclic-yaml-alias") {

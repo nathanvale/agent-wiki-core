@@ -128,9 +128,13 @@ function refusalFailures(
 ): readonly string[] {
   if (headerCase.expected.kind !== "refused") return [];
   const failures: string[] = [];
-  if (reply.kind !== "refused" || reply.fault.kind !== "invalid-edit") {
+  const expectedFaultKind =
+    headerCase.handShape === "unparsed"
+      ? "unsupported-content"
+      : "invalid-edit";
+  if (reply.kind !== "refused" || reply.fault.kind !== expectedFaultKind) {
     failures.push(
-      `${label}: expected an invalid-edit refusal, got ${reply.kind === "refused" ? reply.fault.kind : reply.kind}`,
+      `${label}: expected an ${expectedFaultKind} refusal, got ${reply.kind === "refused" ? reply.fault.kind : reply.kind}`,
     );
   } else if (
     headerCase.expected.naming !== null &&

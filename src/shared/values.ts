@@ -1,4 +1,4 @@
-export { headerAliasLoopRefusal } from "../note-contract/header-text/rules.ts";
+export { headerAliasLoopRefusal } from "../note-contract/header-text/keys/rules.ts";
 
 export function fieldsOf(value: unknown): Record<string, unknown> | null {
   const isMap =

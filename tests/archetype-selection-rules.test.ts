@@ -240,6 +240,7 @@ describe("P1-1, P1-2, P2-1, and P2-4 regressions", () => {
           replacedBy: null,
           aliases: [],
           recordId: "person_ada",
+          recordIdReading: { kind: "id", recordId: "person_ada" },
           headerFields: {
             family: "person",
             title: "Ada Mercer",

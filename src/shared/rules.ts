@@ -15,6 +15,16 @@ export const baseFields = {
   variant: "string",
 } as const;
 
+export type RecordIdReading =
+  | { readonly kind: "absent" }
+  | { readonly kind: "blank" }
+  | { readonly kind: "id"; readonly recordId: string }
+  | {
+      readonly kind: "unclear";
+      readonly candidates: readonly string[];
+      readonly malformedValues: readonly string[];
+    };
+
 export type MarkdownFile = {
   readonly path: string;
   readonly text: string;
@@ -26,6 +36,7 @@ export type MarkdownFile = {
   readonly replacedBy: string | null;
   readonly aliases: readonly string[];
   readonly recordId: string | null;
+  readonly recordIdReading: RecordIdReading;
   readonly variant: string | null;
   readonly headerFields: Readonly<Record<string, unknown>>;
 };

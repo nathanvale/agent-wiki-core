@@ -10,6 +10,11 @@ import { decodeUtf8 } from "../shared/strict-text.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
+import {
+  groupedByRecordId,
+  groupedUnclearRecordIds,
+  unclearRecordIdFault,
+} from "./obsidian-record-list.ts";
 import { sealedTextOf } from "../block-marker/rules.ts";
 import type { BlockMarkerSpan } from "../block-marker/rules.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
@@ -63,6 +68,7 @@ export type FiledWikiRecords =
       readonly familyByPath: ReadonlyMap<string, string>;
       readonly enabled: ReadonlyMap<string, readonly Note[]>;
       readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+      readonly unclear: ReadonlyMap<string, readonly Note[]>;
     }
   | { readonly ok: false; readonly fault: SurfaceFault };
 
@@ -80,15 +86,6 @@ function sitsDirectlyIn(notePath: string, folder: string): boolean {
   );
 }
 
-function groupedByRecordId(notes: readonly Note[]): Map<string, Note[]> {
-  const byId = new Map<string, Note[]>();
-  for (const note of notes) {
-    if (note.recordId === null) continue;
-    byId.set(note.recordId, [...(byId.get(note.recordId) ?? []), note]);
-  }
-  return byId;
-}
-
 function filedNotesForMount(
   records: readonly Note[],
   table: FamilyTable,
@@ -96,18 +93,23 @@ function filedNotesForMount(
 ): {
   readonly enabled: ReadonlyMap<string, readonly Note[]>;
   readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+  readonly unclear: ReadonlyMap<string, readonly Note[]>;
 } {
-  const filed = records.flatMap((note) => {
+  const filed: { readonly note: Note; readonly family: string }[] = [];
+  const inFiledFolders: Note[] = [];
+  for (const note of records) {
     const placement = placementOf(note, table);
     if (
       (placement.kind !== "family-folder" &&
         placement.kind !== "family-free") ||
-      placement.effectiveFamily === null ||
       !sitsDirectlyIn(note.path, placement.folder)
-    )
-      return [];
-    return [{ note, family: placement.effectiveFamily.family }];
-  });
+    ) {
+      continue;
+    }
+    inFiledFolders.push(note);
+    if (placement.effectiveFamily === null) continue;
+    filed.push({ note, family: placement.effectiveFamily.family });
+  }
   return {
     enabled: groupedByRecordId(
       filed
@@ -115,6 +117,7 @@ function filedNotesForMount(
         .map((entry) => entry.note),
     ),
     anyFamily: groupedByRecordId(filed.map((entry) => entry.note)),
+    unclear: groupedUnclearRecordIds(inFiledFolders),
   };
 }
 
@@ -166,6 +169,7 @@ export function loadFiledRecords(
     familyByPath,
     enabled: filed.enabled,
     anyFamily: filed.anyFamily,
+    unclear: filed.unclear,
   };
 }
 
@@ -184,6 +188,13 @@ export function resolveFiledRecordTarget(
 ): ResolvedFiledRecordTarget {
   if (!loaded.ok) {
     return { ok: false, fault: loaded.fault };
+  }
+  const unclearMatches = loaded.unclear.get(recordId) ?? [];
+  if (unclearMatches.length > 0) {
+    return {
+      ok: false,
+      fault: unclearRecordIdFault(recordId, unclearMatches),
+    };
   }
   const anyMatches = loaded.anyFamily.get(recordId) ?? [];
   if (anyMatches.length > 1) {
@@ -219,11 +230,21 @@ export function listFiledRecordEntries(
   const allRecordIds = new Set<string>([
     ...loaded.anyFamily.keys(),
     ...loaded.enabled.keys(),
+    ...loaded.unclear.keys(),
   ]);
   const sortedIds = [...allRecordIds].toSorted(textOrder);
   const entries: RecordListEntry[] = [];
 
   for (const recordId of sortedIds) {
+    const unclearMatches = loaded.unclear.get(recordId) ?? [];
+    if (unclearMatches.length > 0) {
+      entries.push({
+        kind: "refused",
+        recordId,
+        fault: unclearRecordIdFault(recordId, unclearMatches),
+      });
+      continue;
+    }
     const anyMatches = loaded.anyFamily.get(recordId) ?? [];
     if (anyMatches.length > 1) {
       entries.push({

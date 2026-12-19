@@ -1,10 +1,12 @@
+import { readHeaderFieldSpans } from "../note-contract/header-text/keys/rules.ts";
+import { isRecordId } from "../note-name/rules.ts";
 import {
   headerPattern,
   markdownSectionSpans,
   nextFence,
   headerStartPattern,
 } from "./rules.ts";
-import type { baseFields, Note } from "./rules.ts";
+import type { baseFields, Note, RecordIdReading } from "./rules.ts";
 import {
   dateProperty,
   fieldsOf,
@@ -33,7 +35,9 @@ function headerField(
 
 export function parseNote(path: string, text: string): Note {
   const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
-  const { block, properties } = parseHeader(content);
+  const outcome = parseHeaderOutcome(content);
+  const properties = outcome.kind === "ok" ? outcome.properties : {};
+  const recordIdReading = recordIdReadingOf(outcome);
   return {
     path,
     text: content,
@@ -44,7 +48,8 @@ export function parseNote(path: string, text: string): Note {
     created: dateProperty(headerField(properties, "created")),
     replacedBy: nonBlank(headerField(properties, "replaced_by")),
     aliases: texts(headerField(properties, "aliases")),
-    recordId: asWritten(block, "record_id" satisfies BaseFieldName),
+    recordId: recordIdReading.kind === "id" ? recordIdReading.recordId : null,
+    recordIdReading,
     variant: nonBlank(headerField(properties, "variant")),
     headerFields: properties,
   };
@@ -112,10 +117,77 @@ export function parseHeaderOutcome(text: string): HeaderParseOutcome {
   }
 }
 
-export function asWritten(block: string, key: string): string | null {
-  const line =
-    new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(block)?.[1] ?? "";
-  return nonBlank(line.replace(/^(["'])(.*)\1$/, "$2"));
+function stringValuesFrom(value: unknown): readonly string[] {
+  if (typeof value === "string") {
+    return value === "" ? [] : [value];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item) =>
+      typeof item === "string" && item !== "" ? [item] : [],
+    );
+  }
+  return [];
+}
+
+function unclearRecordIdReading(values: readonly unknown[]): RecordIdReading {
+  const seenCandidates = new Set<string>();
+  const candidates: string[] = [];
+  const seenMalformed = new Set<string>();
+  const malformedValues: string[] = [];
+  for (const value of values) {
+    for (const item of stringValuesFrom(value)) {
+      if (isRecordId(item)) {
+        if (seenCandidates.has(item)) continue;
+        seenCandidates.add(item);
+        candidates.push(item);
+        continue;
+      }
+      if (seenMalformed.has(item)) continue;
+      seenMalformed.add(item);
+      malformedValues.push(item);
+    }
+  }
+  return { kind: "unclear", candidates, malformedValues };
+}
+
+function spanValuesOf(
+  spans: readonly { readonly ok: boolean; readonly value?: unknown }[],
+): readonly unknown[] {
+  return spans.flatMap((span) => (span.ok ? [span.value] : []));
+}
+
+function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
+  const key = "record_id" satisfies BaseFieldName;
+  switch (outcome.kind) {
+    case "none":
+      return { kind: "absent" };
+    case "invalid": {
+      const spans = readHeaderFieldSpans(outcome.block, key);
+      if (spans.length === 0) return { kind: "absent" };
+      return unclearRecordIdReading(spanValuesOf(spans));
+    }
+    case "ok": {
+      if (!Object.hasOwn(outcome.properties, key)) {
+        return { kind: "absent" };
+      }
+      const value = outcome.properties[key];
+      const spans = readHeaderFieldSpans(outcome.block, key);
+      if (spans.length > 1) {
+        return unclearRecordIdReading([...spanValuesOf(spans), value]);
+      }
+      if (value === null || value === "") {
+        return { kind: "blank" };
+      }
+      if (typeof value === "string" && isRecordId(value)) {
+        return { kind: "id", recordId: value };
+      }
+      return unclearRecordIdReading([value]);
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }
 
 export function parseHeader(text: string): {

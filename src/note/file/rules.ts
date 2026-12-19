@@ -23,6 +23,7 @@ import {
   recordIdFromTitle,
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
+import type { RecordIdReading } from "../../shared/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 import {
   otherHeaderKeys,
@@ -48,7 +49,7 @@ type ParsedUnfiledNote = {
   readonly title: string | null;
   readonly summary: string | null;
   readonly created: string | null;
-  readonly recordId: string | null;
+  readonly recordIdReading: RecordIdReading;
   readonly variant: string | null;
   readonly headerFields: Readonly<Record<string, unknown>>;
 };
@@ -181,27 +182,29 @@ function resolveRecordId(
 ):
   | { readonly ok: true; readonly recordId: RecordId | undefined }
   | { readonly ok: false; readonly message: string } {
-  if (note.recordId !== null) {
-    return checkRecordIdText(note.recordId, note.sourcePath);
-  }
-  if (hasHeaderValue(note.headerFields, "record_id")) {
-    const raw = note.headerFields["record_id"];
-    if (typeof raw !== "string") {
+  switch (note.recordIdReading.kind) {
+    case "id":
+      return checkRecordIdText(note.recordIdReading.recordId, note.sourcePath);
+    case "unclear":
       return refused(
-        `Unfiled note "${note.sourcePath}" has a non-string record_id header field.`,
-        `set record_id to a valid record ID string or remove it in ${note.sourcePath} and run note file again.`,
+        `Unfiled note "${note.sourcePath}" has an unclear record_id header field.`,
+        `fix or remove record_id in ${note.sourcePath} so it holds one valid record ID, then run note file again.`,
       );
+    case "absent":
+    case "blank":
+      if (family.recordIdRequired === true) {
+        const derived = recordIdFromTitle({ family: family.family, title });
+        if (!derived.ok) {
+          return { ok: false, message: derived.detail };
+        }
+        return { ok: true, recordId: derived.recordId };
+      }
+      return { ok: true, recordId: undefined };
+    default: {
+      const unhandled: never = note.recordIdReading;
+      return unhandled;
     }
-    return checkRecordIdText(raw, note.sourcePath);
   }
-  if (family.recordIdRequired === true) {
-    const derived = recordIdFromTitle({ family: family.family, title });
-    if (!derived.ok) {
-      return { ok: false, message: derived.detail };
-    }
-    return { ok: true, recordId: derived.recordId };
-  }
-  return { ok: true, recordId: undefined };
 }
 
 function checkKeptFamilyFields(

@@ -389,7 +389,7 @@ describe("note file quoted record_id key", () => {
       "DOMAIN_PRECONDITION_UNMET",
     );
     expect(nonStringRun.envelope.message).toBe(
-      'Unfiled note "wiki/inbox/non-string-id.md" has a non-string record_id header field. Repair: set record_id to a valid record ID string or remove it in wiki/inbox/non-string-id.md and run note file again.',
+      'Unfiled note "wiki/inbox/non-string-id.md" has an unclear record_id header field. Repair: fix or remove record_id in wiki/inbox/non-string-id.md so it holds one valid record ID, then run note file again.',
     );
 
     const malformedRun = await cli.inProcess(
@@ -402,7 +402,7 @@ describe("note file quoted record_id key", () => {
       "DOMAIN_PRECONDITION_UNMET",
     );
     expect(malformedRun.envelope.message).toBe(
-      'Record ID "BAD_ID" is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in wiki/inbox/malformed-id.md and run note file again.',
+      'Unfiled note "wiki/inbox/malformed-id.md" has an unclear record_id header field. Repair: fix or remove record_id in wiki/inbox/malformed-id.md so it holds one valid record ID, then run note file again.',
     );
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
