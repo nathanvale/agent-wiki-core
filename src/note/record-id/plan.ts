@@ -386,8 +386,12 @@ function planWholeWiki(input: {
     return { kind: "refused", refusals: [firstRefusal, ...restRefusals] };
   }
   const [firstPrepared, ...restPrepared] = preparedEntries;
+  const scope = {
+    kind: "whole-wiki" as const,
+    notePaths: listedPaths.notePaths,
+  };
   if (firstPrepared === undefined) {
-    return { kind: "complete", scope: { kind: "whole-wiki" } };
+    return { kind: "complete", scope };
   }
   const allPrepared: readonly [
     PreparedRecordIdEntry,
@@ -399,7 +403,7 @@ function planWholeWiki(input: {
   ];
   return {
     kind: "planned",
-    scope: { kind: "whole-wiki" },
+    scope,
     planFingerprint: fingerprintOfPlanEntries(entries),
     entries,
     preparedEntries: allPrepared,

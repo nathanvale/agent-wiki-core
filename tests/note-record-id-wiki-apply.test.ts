@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   mkdirSync,
-  readdirSync,
   readFileSync,
   renameSync,
   unlinkSync,
@@ -17,21 +16,10 @@ import {
   noteWith,
   readDataStatus,
   readPlanEntries,
+  readUnfinishedOperationIds,
   sha256Of,
+  snapshotMarkdownFiles,
 } from "./support/note-record-id.ts";
-
-function listMarkdownFiles(dir: string, prefix = ""): string[] {
-  const found: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) {
-      found.push(...listMarkdownFiles(join(dir, entry.name), rel));
-    } else if (entry.name.endsWith(".md")) {
-      found.push(rel);
-    }
-  }
-  return found.toSorted();
-}
 
 describe("AC-18: whole-wiki apply binding to plan fingerprint", () => {
   test("writes every entry to its afterFingerprint and refuses any change between plan and apply", async () => {
@@ -146,10 +134,7 @@ describe("AC-18: whole-wiki apply binding to plan fingerprint", () => {
       ).planFingerprint;
 
       item.mutate(freshWiki);
-      const betaBefore = readFileSync(
-        join(freshWiki, "wiki/projects/beta.md"),
-        "utf8",
-      );
+      const snapshotBefore = snapshotMarkdownFiles(join(freshWiki, "wiki"));
 
       const res = await freshCli.inProcess([
         "note",
@@ -168,9 +153,9 @@ describe("AC-18: whole-wiki apply binding to plan fingerprint", () => {
       );
       expect(res.envelope.message, item.label).toContain(item.expectedText);
       expect(
-        readFileSync(join(freshWiki, "wiki/projects/beta.md"), "utf8"),
+        snapshotMarkdownFiles(join(freshWiki, "wiki")),
         item.label,
-      ).toBe(betaBefore);
+      ).toEqual(snapshotBefore);
     }
   });
 });
@@ -232,29 +217,36 @@ describe("AC-19: kill seam partway through whole-wiki apply", () => {
     expect(killed.exitCode, killed.envelope.message).not.toBe(0);
 
     const [firstEntry, secondEntry] = initialPlan.entries;
-    expect(firstEntry).toBeDefined();
-    expect(secondEntry).toBeDefined();
-    if (firstEntry === undefined || secondEntry === undefined) return;
-    expect(sha256Of(readFileSync(join(wiki, "wiki/areas/a-one.md")))).toBe(
-      firstEntry.afterFingerprint,
-    );
-    expect(sha256Of(readFileSync(join(wiki, "wiki/areas/b-two.md")))).toBe(
-      secondEntry.afterFingerprint,
-    );
-    expect(readFileSync(join(wiki, "wiki/projects/c-three.md"), "utf8")).toBe(
-      notes["wiki/projects/c-three.md"],
-    );
-    expect(readFileSync(join(wiki, "wiki/projects/d-four.md"), "utf8")).toBe(
-      notes["wiki/projects/d-four.md"],
-    );
-    expect(listMarkdownFiles(join(wiki, "wiki"))).toEqual([
-      "areas/a-one.md",
-      "areas/b-two.md",
-      "projects/c-three.md",
-      "projects/d-four.md",
-    ]);
+    if (firstEntry === undefined || secondEntry === undefined) {
+      throw new Error("Expected at least two entries in initial plan.");
+    }
+    expect({
+      one: sha256Of(readFileSync(join(wiki, "wiki/areas/a-one.md"))),
+      two: sha256Of(readFileSync(join(wiki, "wiki/areas/b-two.md"))),
+      three: readFileSync(join(wiki, "wiki/projects/c-three.md"), "utf8"),
+      four: readFileSync(join(wiki, "wiki/projects/d-four.md"), "utf8"),
+      files: Object.keys(snapshotMarkdownFiles(join(wiki, "wiki"))).toSorted(),
+    }).toEqual({
+      one: firstEntry.afterFingerprint,
+      two: secondEntry.afterFingerprint,
+      three: notes["wiki/projects/c-three.md"],
+      four: notes["wiki/projects/d-four.md"],
+      files: [
+        "areas/a-one.md",
+        "areas/b-two.md",
+        "projects/c-three.md",
+        "projects/d-four.md",
+      ],
+    });
 
     const recoveryCli = makeRecordIdCli({ stateHome });
+    const unfinishedAfterKill = await readUnfinishedOperationIds(recoveryCli);
+    expect(unfinishedAfterKill).toHaveLength(1);
+    const killedOpId = unfinishedAfterKill[0];
+    if (killedOpId === undefined) {
+      throw new Error("Expected one unfinished operation after kill.");
+    }
+
     const rerunPlanRes = await recoveryCli.inProcess([
       "note",
       "record-id",
@@ -288,6 +280,8 @@ describe("AC-19: kill seam partway through whole-wiki apply", () => {
     expect(completed.kind).toBe("envelope");
     if (completed.kind !== "envelope") return;
     expect(completed.exitCode, completed.envelope.message).toBe(0);
+    expect(completed.envelope.result.superseded).toContain(killedOpId);
+    expect(await readUnfinishedOperationIds(recoveryCli)).toEqual([]);
 
     const finalPlan = await recoveryCli.inProcess([
       "note",
@@ -299,6 +293,71 @@ describe("AC-19: kill seam partway through whole-wiki apply", () => {
     expect(finalPlan.kind).toBe("envelope");
     if (finalPlan.kind !== "envelope") return;
     expect(readDataStatus(finalPlan.envelope.result.data)).toBe("complete");
+  });
+
+  test("wider whole-wiki scope leaves non-target family-folder notes byte-identical", async () => {
+    const holderBytes = noteWith({
+      family: "area",
+      title: "Existing Holder",
+      recordId: "area_existing_holder",
+    });
+    const assignedProjectBytes = noteWith({
+      family: "project",
+      title: "Already Assigned",
+      recordId: "project_already_assigned",
+    });
+    const wiki = makeRecordIdWiki({
+      "wiki/areas/existing-holder.md": holderBytes,
+      "wiki/areas/target-one.md": noteWith({
+        family: "area",
+        title: "Target One",
+      }),
+      "wiki/projects/already-assigned.md": assignedProjectBytes,
+      "wiki/projects/target-two.md": noteWith({
+        family: "project",
+        title: "Target Two",
+      }),
+    });
+    const cli = makeRecordIdCli();
+    const planned = await cli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+    ]);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    expect(planned.exitCode, planned.envelope.message).toBe(0);
+    const plan = readPlanEntries(planned.envelope.result.data);
+    expect(plan.entries.map((entry) => entry.note)).toEqual([
+      "wiki/areas/target-one.md",
+      "wiki/projects/target-two.md",
+    ]);
+
+    const applied = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--plan-fingerprint",
+      plan.planFingerprint,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    expect(
+      readFileSync(join(wiki, "wiki/areas/existing-holder.md"), "utf8"),
+    ).toBe(holderBytes);
+    expect(
+      readFileSync(join(wiki, "wiki/projects/already-assigned.md"), "utf8"),
+    ).toBe(assignedProjectBytes);
+    for (const entry of plan.entries) {
+      expect(sha256Of(readFileSync(join(wiki, entry.note))), entry.note).toBe(
+        entry.afterFingerprint,
+      );
+    }
   });
 });
 
@@ -362,25 +421,36 @@ describe("AC-21: whole-wiki apply stops at the first refused entry", () => {
     expect(res.kind).toBe("envelope");
     if (res.kind !== "envelope") return;
     expect(res.exitCode, res.envelope.message).toBe(3);
-    expect(res.envelope.result.causeCode).toBe("DOMAIN_NOTE_EDIT_UNCONFIRMED");
-    expect(res.envelope.message).toContain("refused");
+    expect({
+      outcome: res.envelope.result.outcome,
+      transactionState: res.envelope.result.transactionState,
+      causeCode: res.envelope.result.causeCode,
+      hasHandoff: res.envelope.result.handoff !== undefined,
+    }).toEqual({
+      outcome: "failed",
+      transactionState: "completed",
+      causeCode: "DOMAIN_NOTE_RECORD_ID_STOPPED",
+      hasHandoff: true,
+    });
     expect(res.envelope.message).toContain("wiki/areas/b-two.md");
     expect(res.envelope.message).toContain("record-id-held");
     expect(res.envelope.message).toContain("wiki/free/planted-holder.md");
     expect(res.envelope.message).toContain("wiki/areas/a-one.md");
+    expect(await readUnfinishedOperationIds(baseCli)).toEqual([]);
 
     const [firstPlanEntry] = plan.entries;
-    expect(firstPlanEntry).toBeDefined();
-    if (firstPlanEntry === undefined) return;
-    expect(sha256Of(readFileSync(join(wiki, "wiki/areas/a-one.md")))).toBe(
-      firstPlanEntry.afterFingerprint,
-    );
-    expect(readFileSync(join(wiki, "wiki/areas/b-two.md"), "utf8")).toBe(
-      notes["wiki/areas/b-two.md"],
-    );
-    expect(readFileSync(join(wiki, "wiki/areas/c-three.md"), "utf8")).toBe(
-      notes["wiki/areas/c-three.md"],
-    );
+    if (firstPlanEntry === undefined) {
+      throw new Error("Expected at least one entry in plan.");
+    }
+    expect({
+      one: sha256Of(readFileSync(join(wiki, "wiki/areas/a-one.md"))),
+      two: readFileSync(join(wiki, "wiki/areas/b-two.md"), "utf8"),
+      three: readFileSync(join(wiki, "wiki/areas/c-three.md"), "utf8"),
+    }).toEqual({
+      one: firstPlanEntry.afterFingerprint,
+      two: notes["wiki/areas/b-two.md"],
+      three: notes["wiki/areas/c-three.md"],
+    });
 
     const rerunRefused = await baseCli.inProcess([
       "note",

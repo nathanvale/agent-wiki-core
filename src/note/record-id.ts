@@ -276,6 +276,19 @@ export function noteRecordIdApplyFor<const Cli extends string>(
         options,
         signal: context.signal,
       });
+      if (reply.kind === "stopped") {
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_NOTE_RECORD_ID_STOPPED",
+          },
+          {
+            message: reply.message,
+            data: null,
+            transaction: reply.transaction,
+          },
+        );
+      }
       return mapApplyReply({
         identity,
         reply,

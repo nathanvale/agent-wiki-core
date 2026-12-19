@@ -1,14 +1,15 @@
 import { join } from "node:path";
 import type { StateCapability } from "agent-cli-kernel";
-import type { RecordIdRefusalCode } from "../../note-name/record-id-grant/rules.ts";
-import type { SurfaceFault } from "../../note-surface/rules.ts";
-import { savedNameFor } from "../../shared/note-surface.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
 import { jsonData } from "../../shared/wiki-command.ts";
-import { checkExpectedRootedFile } from "../../shared/wiki-write-expected.ts";
-import { hasRootedBytes, writeRootedBytes } from "../../shared/wiki-write.ts";
-import { checkRecordIdGrantInTransaction } from "../edit/record-id-check.ts";
-import { writeEffect, type NoteEditApplyOptions } from "../edit/transaction.ts";
+import { hasRootedBytes } from "../../shared/wiki-write.ts";
+import {
+  preflightNoteWriteInTransaction,
+  writeEffect,
+  writeNoteBytesInTransaction,
+  type NoteEditApplyOptions,
+  type NoteWritePreflightStop,
+} from "../edit/transaction.ts";
 import { withRepair } from "../write.ts";
 import {
   formatRecordIdRefusals,
@@ -46,6 +47,11 @@ type RecordIdApplyReply =
       readonly message: string;
     }
   | {
+      readonly kind: "stopped";
+      readonly message: string;
+      readonly transaction: TransactionProof;
+    }
+  | {
       readonly kind: "unconfirmed";
       readonly message: string;
       readonly transaction: TransactionProof;
@@ -55,24 +61,6 @@ type RecordIdApplyReply =
       readonly message: string;
       readonly data: ReturnType<typeof jsonData>;
       readonly transaction: TransactionProof;
-    };
-
-type EntryStopReason =
-  | {
-      readonly kind: "preflight-refused";
-      readonly notePath: string;
-      readonly message: string;
-    }
-  | {
-      readonly kind: "surface-fault";
-      readonly notePath: string;
-      readonly fault: SurfaceFault;
-    }
-  | {
-      readonly kind: "record-id-refused";
-      readonly notePath: string;
-      readonly code: RecordIdRefusalCode | "record-id-plan-changed";
-      readonly message: string;
     };
 
 function blockedCauseFor(kind: TransactionRefusalKind): BlockedCause {
@@ -109,11 +97,12 @@ function prependWrittenSummary(
   return `Already written (${list}); refused at ${message}`;
 }
 
-function stopMessage(
-  stop: EntryStopReason,
-  written: readonly RecordIdPlanEntry[],
-  scope: RecordIdPlanScope,
-): string {
+function stopMessage(input: {
+  readonly stop: NoteWritePreflightStop;
+  readonly written: readonly RecordIdPlanEntry[];
+  readonly scope: RecordIdPlanScope;
+}): string {
+  const { stop, written, scope } = input;
   const flag = scopeFlag(scope);
   switch (stop.kind) {
     case "surface-fault":
@@ -144,71 +133,26 @@ function stopMessage(
   }
 }
 
-async function preflightEntryInTransaction(input: {
-  readonly wikiRoot: string;
-  readonly target: PreparedRecordIdEntry;
-  readonly options: NoteEditApplyOptions;
-  readonly signal: AbortSignal;
-}): Promise<EntryStopReason | null> {
-  const { wikiRoot, target, options, signal } = input;
-  const notePath = target.entry.note;
-  const checked = checkExpectedRootedFile(wikiRoot, notePath, {
-    kind: "bytes",
-    bytes: target.baseBytes,
-  });
-  if (checked.kind !== "matches") {
-    return {
-      kind: "preflight-refused",
-      notePath,
-      message:
-        checked.kind === "target-changed"
-          ? refusalLine({
-              problem: `Note "${notePath}" changed on disk before write.`,
-              repair: `inspect ${notePath}, run note record-id plan again, and retry note record-id apply.`,
-            })
-          : withRepair(
-              checked.message,
-              `inspect ${notePath} and run note record-id apply again.`,
-            ),
-    };
+function stateScopeResourcesFor(
+  wikiRoot: string,
+  scope: RecordIdPlanScope,
+): readonly { readonly resource: "note" | "wiki"; readonly path: string }[] {
+  switch (scope.kind) {
+    case "single-note":
+      return [{ resource: "note", path: join(wikiRoot, scope.notePath) }];
+    case "whole-wiki":
+      if (scope.notePaths.length === 0) {
+        return [{ resource: "wiki", path: wikiRoot }];
+      }
+      return scope.notePaths.map((notePath) => ({
+        resource: "note",
+        path: join(wikiRoot, notePath),
+      }));
+    default: {
+      const unhandled: never = scope;
+      return unhandled;
+    }
   }
-  const rechecked = await checkRecordIdGrantInTransaction({
-    wikiRoot,
-    notePath,
-    baseBytes: target.baseBytes,
-    recordIdGrant: target.grant,
-    noteSurface: options.noteSurface,
-    signal,
-  });
-  if (rechecked.kind === "surface-fault") {
-    return { kind: "surface-fault", notePath, fault: rechecked.fault };
-  }
-  if (rechecked.kind === "refused") {
-    return {
-      kind: "record-id-refused",
-      notePath,
-      code: rechecked.code,
-      message: rechecked.message,
-    };
-  }
-  return null;
-}
-
-function writePreparedEntry(input: {
-  readonly wikiRoot: string;
-  readonly target: PreparedRecordIdEntry;
-  readonly operationId: string;
-  readonly index: number;
-  readonly options: NoteEditApplyOptions;
-}): void {
-  const { wikiRoot, target, operationId, index, options } = input;
-  const suffix = index === 0 ? operationId : `${operationId}-${String(index)}`;
-  writeRootedBytes(wikiRoot, target.entry.note, target.afterBytes, {
-    tempRelativePath: savedNameFor(target.entry.note, suffix),
-    expectedTarget: { kind: "bytes", bytes: target.baseBytes },
-    verifyReadBack: true,
-    ...(options.fileSeam === undefined ? {} : { fileSeam: options.fileSeam }),
-  });
 }
 
 async function applyPlannedOutcome(input: {
@@ -240,7 +184,7 @@ async function applyPlannedOutcome(input: {
 
   const [firstTarget, ...restTargets] = replanned.preparedEntries;
   const writtenEntries: PreparedRecordIdEntry[] = [];
-  let stoppedAt: EntryStopReason | null = null;
+  let stoppedAt: NoteWritePreflightStop | null = null;
   let activeNotePath = firstTarget.entry.note;
 
   const txOutcome = await input.options.state.transaction(
@@ -248,17 +192,17 @@ async function applyPlannedOutcome(input: {
     {
       command: input.identity,
       scope: {
-        resources: replanned.preparedEntries.map((target) => ({
-          resource: "note",
-          path: join(input.wikiRoot, target.entry.note),
-        })),
+        resources: stateScopeResourcesFor(input.wikiRoot, replanned.scope),
       },
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      const firstStop = await preflightEntryInTransaction({
+      const firstStop = await preflightNoteWriteInTransaction({
         wikiRoot: input.wikiRoot,
-        target: firstTarget,
+        notePath: firstTarget.entry.note,
+        baseBytes: firstTarget.baseBytes,
+        recordIdGrant: firstTarget.grant,
+        route: "note record-id",
         options: input.options,
         signal: input.signal,
       });
@@ -270,22 +214,24 @@ async function applyPlannedOutcome(input: {
         writeEffect,
         async () => {
           activeNotePath = firstTarget.entry.note;
-          writePreparedEntry({
+          writeNoteBytesInTransaction({
             wikiRoot: input.wikiRoot,
-            target: firstTarget,
-            operationId: published.operationId,
-            index: 0,
+            notePath: firstTarget.entry.note,
+            baseBytes: firstTarget.baseBytes,
+            afterBytes: firstTarget.afterBytes,
+            tempSuffix: published.operationId,
             options: input.options,
           });
           writtenEntries.push(firstTarget);
 
-          for (let index = 0; index < restTargets.length; index += 1) {
-            const target = restTargets[index];
-            if (target === undefined) continue;
+          for (const [offset, target] of restTargets.entries()) {
             activeNotePath = target.entry.note;
-            const stop = await preflightEntryInTransaction({
+            const stop = await preflightNoteWriteInTransaction({
               wikiRoot: input.wikiRoot,
-              target,
+              notePath: target.entry.note,
+              baseBytes: target.baseBytes,
+              recordIdGrant: target.grant,
+              route: "note record-id",
               options: input.options,
               signal: input.signal,
             });
@@ -293,24 +239,31 @@ async function applyPlannedOutcome(input: {
               stoppedAt = stop;
               break;
             }
-            writePreparedEntry({
+            writeNoteBytesInTransaction({
               wikiRoot: input.wikiRoot,
-              target,
-              operationId: published.operationId,
-              index: index + 1,
+              notePath: target.entry.note,
+              baseBytes: target.baseBytes,
+              afterBytes: target.afterBytes,
+              tempSuffix: `${published.operationId}-${String(offset + 1)}`,
               options: input.options,
             });
             writtenEntries.push(target);
           }
         },
         () => {
-          const allWrittenConfirmed = writtenEntries.every((item) =>
-            hasRootedBytes(input.wikiRoot, item.entry.note, item.afterBytes),
-          );
+          const expectedCount =
+            stoppedAt === null
+              ? replanned.preparedEntries.length
+              : writtenEntries.length;
           return Promise.resolve(
-            stoppedAt === null &&
-              writtenEntries.length === replanned.preparedEntries.length &&
-              allWrittenConfirmed,
+            writtenEntries.length === expectedCount &&
+              writtenEntries.every((item) =>
+                hasRootedBytes(
+                  input.wikiRoot,
+                  item.entry.note,
+                  item.afterBytes,
+                ),
+              ),
           );
         },
       );
@@ -332,7 +285,11 @@ async function applyPlannedOutcome(input: {
     if (stoppedAt !== null) {
       return {
         kind: "precondition",
-        message: stopMessage(stoppedAt, writtenPlanEntries, replanned.scope),
+        message: stopMessage({
+          stop: stoppedAt,
+          written: writtenPlanEntries,
+          scope: replanned.scope,
+        }),
       };
     }
     return {
@@ -349,7 +306,11 @@ async function applyPlannedOutcome(input: {
       kind: "unconfirmed",
       message:
         stoppedAt !== null
-          ? stopMessage(stoppedAt, writtenPlanEntries, replanned.scope)
+          ? stopMessage({
+              stop: stoppedAt,
+              written: writtenPlanEntries,
+              scope: replanned.scope,
+            })
           : prependWrittenSummary(
               writtenPlanEntries,
               refusalLine({
@@ -357,6 +318,17 @@ async function applyPlannedOutcome(input: {
                 repair: `run state report to see the note path and operation id, then run note record-id plan --wiki <root>${flag}: if it reports planned, run note record-id apply --wiki <root>${flag} --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).`,
               }),
             ),
+      transaction: txOutcome.proof,
+    };
+  }
+  if (stoppedAt !== null) {
+    return {
+      kind: "stopped",
+      message: stopMessage({
+        stop: stoppedAt,
+        written: writtenPlanEntries,
+        scope: replanned.scope,
+      }),
       transaction: txOutcome.proof,
     };
   }
@@ -389,19 +361,12 @@ export async function executeRecordIdApply(input: {
   const { replanned } = input;
   switch (replanned.kind) {
     case "complete": {
-      const scopeResource =
-        replanned.scope.kind === "single-note"
-          ? {
-              resource: "note",
-              path: join(input.wikiRoot, replanned.scope.notePath),
-            }
-          : { resource: "wiki", path: input.wikiRoot };
       const noopTx = await input.options.state.transaction(
         input.stateContext,
         {
           command: input.identity,
           scope: {
-            resources: [scopeResource],
+            resources: stateScopeResourcesFor(input.wikiRoot, replanned.scope),
           },
           supersedeUnresolved: true,
         },

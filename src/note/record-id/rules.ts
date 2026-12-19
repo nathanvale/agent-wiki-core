@@ -22,7 +22,7 @@ export function parsePlanFingerprint(value: unknown): PlanFingerprint | null {
 
 export type RecordIdPlanScope =
   | { readonly kind: "single-note"; readonly notePath: string }
-  | { readonly kind: "whole-wiki" };
+  | { readonly kind: "whole-wiki"; readonly notePaths: readonly string[] };
 
 export type RecordIdPlanEntry = {
   readonly note: string;

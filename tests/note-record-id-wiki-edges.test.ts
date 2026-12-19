@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkRecordId, recordIdFromTitle } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { NoteSurfaceFactory } from "../src/note-surface/rules.ts";
 import { planRecordIds } from "../src/note/record-id/plan.ts";
 import { captureProcess, exitCodeOf } from "./support/fixture-process.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -14,6 +15,7 @@ import {
   noteWith,
   readDataStatus,
   readPlanEntries,
+  readUnfinishedOperationIds,
   sha256Of,
 } from "./support/note-record-id.ts";
 
@@ -363,5 +365,75 @@ describe("Property-style class test and real-process CLI seam", () => {
       "complete.result",
     );
     expect(readDataStatus(completeResult["data"])).toBe("complete");
+  });
+
+  test("AC-21: refusal at entry 1 keeps outcome refused, unchanged state, and zero unresolved operations", async () => {
+    const oneBytes = noteWith({ family: "area", title: "One" });
+    const twoBytes = noteWith({ family: "area", title: "Two" });
+    const wiki = makeRecordIdWiki({
+      "wiki/areas/a-one.md": oneBytes,
+      "wiki/areas/b-two.md": twoBytes,
+    });
+    const stateHome = newStateHome();
+    const baseCli = makeRecordIdCli({ stateHome });
+    const planned = await baseCli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+    ]);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    const plan = readPlanEntries(planned.envelope.result.data);
+
+    let listCalls = 0;
+    const plantingSurface: NoteSurfaceFactory = (mountInput) => {
+      const inner = obsidianNoteSurface(mountInput);
+      return {
+        ...inner,
+        list(listOptions) {
+          listCalls += 1;
+          if (listCalls === 2) {
+            mkdirSync(join(wiki, "wiki/free"), { recursive: true });
+            writeFileSync(
+              join(wiki, "wiki/free/planted-first.md"),
+              '---\ntitle: "Planted First"\nrecord_id: area_one\n---\n',
+              "utf8",
+            );
+          }
+          return inner.list(listOptions);
+        },
+      };
+    };
+
+    const applyCli = makeRecordIdCli({
+      stateHome,
+      noteSurface: plantingSurface,
+    });
+    const res = await applyCli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--plan-fingerprint",
+      plan.planFingerprint,
+    ]);
+    expect(res.kind).toBe("envelope");
+    if (res.kind !== "envelope") return;
+    expect(res.exitCode, res.envelope.message).toBe(3);
+    expect(res.envelope.result.outcome).toBe("refused");
+    expect(res.envelope.result.transactionState).toBe("unchanged");
+    expect(res.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(res.envelope.message).toContain("wiki/areas/a-one.md");
+    expect(res.envelope.message).toContain("record-id-held");
+    expect(await readUnfinishedOperationIds(baseCli)).toEqual([]);
+    expect(readFileSync(join(wiki, "wiki/areas/a-one.md"), "utf8")).toBe(
+      oneBytes,
+    );
+    expect(readFileSync(join(wiki, "wiki/areas/b-two.md"), "utf8")).toBe(
+      twoBytes,
+    );
   });
 });

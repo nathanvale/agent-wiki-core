@@ -37,6 +37,29 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       },
       independentObservable: `${identity}:precondition`,
     }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_RECORD_ID_STOPPED",
+      trigger:
+        "Whole-wiki apply stopped at a refused entry after writing earlier entries, confirming only the entries already written.",
+      repairAction:
+        "Inspect the refused note and already-written entries named in the message, resolve the refusal, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
+      guidance: {
+        handoff: {
+          owner: "human",
+          reason:
+            "Whole-wiki record ID apply stopped at a refused entry after writing earlier entries.",
+          inspect: [
+            {
+              kind: "instruction",
+              text: "Read the refused entry and already-written entries in the message, resolve the refusal, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
+            },
+          ],
+        },
+      },
+      independentObservable: `${identity}:stopped`,
+    }),
     ...noteEditSharedStations({
       cli,
       identity,
