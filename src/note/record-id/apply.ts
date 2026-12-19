@@ -20,8 +20,17 @@ type BlockedCause =
   | "DOMAIN_NOTE_EDIT_UNRESOLVED"
   | "DOMAIN_NOTE_EDIT_UNAVAILABLE";
 
+type RawTransactionOutcome = Awaited<
+  ReturnType<NoteEditApplyOptions["state"]["transaction"]>
+>;
+
+type TransactionRefusalKind = Exclude<
+  RawTransactionOutcome,
+  { readonly kind: "ran" }
+>["kind"];
+
 type TransactionProof = Extract<
-  Awaited<ReturnType<NoteEditApplyOptions["state"]["transaction"]>>,
+  RawTransactionOutcome,
   { readonly kind: "ran" }
 >["proof"];
 
@@ -44,49 +53,68 @@ type RecordIdApplyReply =
       readonly transaction: TransactionProof;
     };
 
-function blockedCauseFor(kind: string): BlockedCause {
-  if (kind === "held-lock" || kind === "busy") return "DOMAIN_NOTE_EDIT_HELD";
-  if (kind === "unresolved-case") return "DOMAIN_NOTE_EDIT_UNRESOLVED";
-  return "DOMAIN_NOTE_EDIT_UNAVAILABLE";
+function blockedCauseFor(kind: TransactionRefusalKind): BlockedCause {
+  switch (kind) {
+    case "held-lock":
+    case "busy":
+      return "DOMAIN_NOTE_EDIT_HELD";
+    case "unresolved-case":
+      return "DOMAIN_NOTE_EDIT_UNRESOLVED";
+    case "denied":
+    case "approval-lost":
+    case "approval-unavailable":
+    case "unavailable":
+      return "DOMAIN_NOTE_EDIT_UNAVAILABLE";
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
 }
 
 function unchangedStepReply(
   notePath: string,
   step: Awaited<ReturnType<typeof runNoteEditTransaction>>["step"],
 ): RecordIdApplyReply {
-  if (step.kind === "surface-fault") {
-    return {
-      kind: "precondition",
-      message: withRepair(
-        step.fault.repair,
-        "check the wiki notes and run note record-id apply again.",
-      ),
-    };
+  switch (step.kind) {
+    case "surface-fault":
+      return {
+        kind: "precondition",
+        message: withRepair(
+          step.fault.repair,
+          "check the wiki notes and run note record-id apply again.",
+        ),
+      };
+    case "record-id-refused":
+      return {
+        kind: "precondition",
+        message: `${notePath} [${step.code}]: ${step.message}`,
+      };
+    case "preflight-refused":
+      return {
+        kind: "precondition",
+        message: refusalLine({
+          problem: `record-id-plan-changed: ${step.message}`,
+          repair:
+            "run note record-id plan again and pass its new --plan-fingerprint.",
+        }),
+      };
+    case "idle":
+    case "already-landed":
+    case "written":
+      return {
+        kind: "blocked",
+        causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
+        message: refusalLine({
+          problem: "Note record-id apply stopped before writing.",
+          repair: "check the state folder and run note record-id apply again.",
+        }),
+      };
+    default: {
+      const unhandled: never = step;
+      return unhandled;
+    }
   }
-  if (step.kind === "record-id-refused") {
-    return {
-      kind: "precondition",
-      message: `${notePath} [${step.code}]: ${step.message}`,
-    };
-  }
-  if (step.kind === "preflight-refused") {
-    return {
-      kind: "precondition",
-      message: refusalLine({
-        problem: `record-id-plan-changed: ${step.message}`,
-        repair:
-          "run note record-id plan again and pass its new --plan-fingerprint.",
-      }),
-    };
-  }
-  return {
-    kind: "blocked",
-    causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-    message: refusalLine({
-      problem: "Note record-id apply stopped before writing.",
-      repair: "check the state folder and run note record-id apply again.",
-    }),
-  };
 }
 
 async function applyPlannedOutcome(input: {

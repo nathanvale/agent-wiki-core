@@ -17,7 +17,7 @@ import {
 import { noteEditNoteLimitBytes } from "../edit/note.ts";
 import { recordIdHeaderFieldKey } from "../edit/parse/rules.ts";
 import { grantHeaderOf } from "../edit/record-id-check.ts";
-import { planNoteEditWith } from "../edit/rules.ts";
+import { planNoteEditWith, type NoteEditRefusalReason } from "../edit/rules.ts";
 import {
   readEditFamilyTable,
   readOptionalArchetypeTableText,
@@ -112,6 +112,38 @@ function readTargetNoteBytes(
   return { ok: true, bytes: read.bytes };
 }
 
+function planEditRefusalProblem(
+  notePath: string,
+  reason: NoteEditRefusalReason,
+  detail: string,
+): string {
+  switch (reason) {
+    case "header-contract-refused":
+      return `Note "${notePath}" failed an unrelated header contract check (record_id was not the cause): ${detail}`;
+    case "header-parse-invalid":
+    case "header-write-repeated":
+    case "header-identity-immutable":
+    case "header-format-refused":
+    case "family-table-invalid":
+    case "archetype-table-invalid":
+    case "note-utf8-invalid":
+    case "section-missing":
+    case "section-undeclared":
+    case "section-duplicate":
+    case "section-command-owned":
+    case "section-marked-block":
+    case "section-open-fence":
+    case "line-invalid":
+    case "line-not-found":
+    case "line-ambiguous":
+      return `Note "${notePath}" could not be planned for record_id: ${detail}`;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
 function planGrantedNoteEdit(input: {
   readonly notePath: string;
   readonly noteBytes: Uint8Array;
@@ -145,10 +177,11 @@ function planGrantedNoteEdit(input: {
   );
   if (planned.kind === "refused") {
     const detail = stripTrailingRepair(planned.message);
-    const problem =
-      planned.reason === "header-contract-refused"
-        ? `Note "${input.notePath}" failed an unrelated header contract check (record_id was not the cause): ${detail}`
-        : `Note "${input.notePath}" could not be planned for record_id: ${detail}`;
+    const problem = planEditRefusalProblem(
+      input.notePath,
+      planned.reason,
+      detail,
+    );
     return {
       kind: "refused",
       refusals: [
