@@ -142,7 +142,7 @@ async function applyPlannedOutcome(input: {
       message: refusalLine({
         problem: `Note record-id apply refused (${ran.txOutcome.kind}) for ${target.entry.note}.`,
         repair:
-          "inspect state report and run note record-id plan and apply again.",
+          "inspect state report, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
       }),
     };
   }
@@ -158,7 +158,7 @@ async function applyPlannedOutcome(input: {
       message: refusalLine({
         problem: `Note record-id apply started for ${target.entry.note} and did not confirm.`,
         repair:
-          "run state report to see the note path and operation id, then run note record-id plan and apply again or restore the note from git.",
+          "run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
       }),
       transaction: ran.txOutcome.proof,
     };

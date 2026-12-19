@@ -56,7 +56,7 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       trigger:
         "An earlier write to this note did not finish and could not be closed.",
       repairAction:
-        "Run state report to see the note path and operation id, then run note record-id plan and apply again or restore the note from git.",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
       guidance: wikiStateStep(
         cli,
         "An earlier write to this note did not finish.",
@@ -83,7 +83,7 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       trigger:
         "The initial record ID write started and its read-back did not confirm.",
       repairAction:
-        "Run state report to see the note path and operation id, then run note record-id plan and apply again or restore the note from git.",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
       guidance: wikiStateStep(
         cli,
         "The initial record ID write started and is not confirmed.",

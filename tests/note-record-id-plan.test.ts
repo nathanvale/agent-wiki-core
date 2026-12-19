@@ -16,7 +16,7 @@ import {
 } from "./support/note-record-id.ts";
 
 describe("AC-01: single-note plan, apply, idempotency, family check, and note edit immutability", () => {
-  test("plans, applies, is idempotent with rename spy 0, passes family check, and keeps note edit refusing record_id", async () => {
+  test("plans, applies, is idempotent with rename spy 0, passes family check, and resolves through filedRecords", async () => {
     const wiki = makeRecordIdWiki();
     const stateHome = newStateHome();
     let renameCalls = 0;
@@ -29,25 +29,6 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
         },
       },
     });
-    const recordIdEditFile = writeEditFile({
-      headerWrites: [{ name: "record_id", value: "area_example" }],
-    });
-
-    const editBefore = await cli.inProcess([
-      "note",
-      "edit",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-      "--edit-file",
-      recordIdEditFile,
-    ]);
-    expect(editBefore.kind).toBe("envelope");
-    if (editBefore.kind !== "envelope") return;
-    expect(editBefore.exitCode, editBefore.envelope.message).toBe(3);
-    expect(editBefore.envelope.message).toContain("identity field");
 
     const planned = await cli.inProcess([
       "note",
@@ -62,29 +43,14 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
     if (planned.kind !== "envelope") return;
     expect(planned.exitCode, planned.envelope.message).toBe(0);
     const entry = planEntryFrom(planned.envelope.result.data);
-    expect(entry.note).toBe("wiki/areas/example.md");
-    expect(entry.family).toBe("area");
-    expect(entry.recordId).toBe("area_example");
-    expect(entry.baseFingerprint).toBe(sha256Of(exampleAreaNote));
-    expect(entry.afterFingerprint).toBe(sha256Of(exampleAreaNoteWithRecordId));
-
-    const wrongFp = "0".repeat(64);
-    const badApply = await cli.inProcess([
-      "note",
-      "record-id",
-      "apply",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-      "--plan-fingerprint",
-      wrongFp,
-    ]);
-    expect(badApply.kind).toBe("envelope");
-    if (badApply.kind !== "envelope") return;
-    expect(badApply.exitCode, badApply.envelope.message).toBe(3);
-    expect(badApply.envelope.message).toContain("record-id-plan-changed");
-    expect(renameCalls).toBe(0);
+    expect(entry).toEqual({
+      planFingerprint: entry.planFingerprint,
+      note: "wiki/areas/example.md",
+      family: "area",
+      recordId: "area_example",
+      baseFingerprint: sha256Of(exampleAreaNote),
+      afterFingerprint: sha256Of(exampleAreaNoteWithRecordId),
+    });
 
     const applied = await cli.inProcess([
       "note",
@@ -155,6 +121,83 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
         "wiki/areas/example.md",
       );
     }
+  });
+
+  test("keeps note edit refusing record_id before and after apply, and refuses wrong fingerprint with no rename", async () => {
+    const wiki = makeRecordIdWiki();
+    let renameCalls = 0;
+    const cli = makeRecordIdCli({
+      fileSeam: {
+        rename(from, to) {
+          renameCalls += 1;
+          renameSync(from, to);
+        },
+      },
+    });
+    const recordIdEditFile = writeEditFile({
+      headerWrites: [{ name: "record_id", value: "area_example" }],
+    });
+
+    const editBefore = await cli.inProcess([
+      "note",
+      "edit",
+      "plan",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+      "--edit-file",
+      recordIdEditFile,
+    ]);
+    expect(editBefore.kind).toBe("envelope");
+    if (editBefore.kind !== "envelope") return;
+    expect(editBefore.exitCode, editBefore.envelope.message).toBe(3);
+    expect(editBefore.envelope.message).toContain("identity field");
+
+    const planned = await cli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+    ]);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    const entry = planEntryFrom(planned.envelope.result.data);
+
+    const badApply = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+      "--plan-fingerprint",
+      "0".repeat(64),
+    ]);
+    expect(badApply.kind).toBe("envelope");
+    if (badApply.kind !== "envelope") return;
+    expect(badApply.exitCode, badApply.envelope.message).toBe(3);
+    expect(badApply.envelope.message).toContain("record-id-plan-changed");
+    expect(renameCalls).toBe(0);
+
+    const applied = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+      "--plan-fingerprint",
+      entry.planFingerprint,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
 
     const editAfter = await cli.inProcess([
       "note",
@@ -266,7 +309,7 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
       ]);
       expect(res.kind, blankLine).toBe("envelope");
       if (res.kind !== "envelope") continue;
-      expect(res.exitCode, blankLine).toBe(3);
+      expect(res.exitCode, `${blankLine}: ${res.envelope.message}`).toBe(3);
       expect(res.envelope.message, blankLine).toContain(
         "record-id-not-assignable",
       );
@@ -366,7 +409,7 @@ describe("AC-03: title derivation, header priority, family mismatch, and missing
       ]);
       expect(res.kind, item.label).toBe("envelope");
       if (res.kind !== "envelope") continue;
-      expect(res.exitCode, item.label).toBe(3);
+      expect(res.exitCode, `${item.label}: ${res.envelope.message}`).toBe(3);
       expect(res.envelope.message, item.label).toContain(
         "record-id-not-assignable",
       );

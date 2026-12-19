@@ -71,7 +71,7 @@ describe("AC-04 & AC-16: holders and lost record ID markers", () => {
       ]);
       expect(res.kind, item.label).toBe("envelope");
       if (res.kind !== "envelope") continue;
-      expect(res.exitCode, item.label).toBe(3);
+      expect(res.exitCode, `${item.label}: ${res.envelope.message}`).toBe(3);
       expect(res.envelope.message, item.label).toContain("record-id-held");
       expect(res.envelope.message, item.label).toContain(
         item.expectedSubstring,
@@ -191,7 +191,7 @@ describe("AC-04 & AC-16: holders and lost record ID markers", () => {
       ]);
       expect(res.kind, item.label).toBe("envelope");
       if (res.kind !== "envelope") continue;
-      expect(res.exitCode, item.label).toBe(3);
+      expect(res.exitCode, `${item.label}: ${res.envelope.message}`).toBe(3);
       expect(res.envelope.message, item.label).toContain("record-id-lost");
       expect(res.envelope.message, item.label).toContain(
         "no route derives a new ID for this note",

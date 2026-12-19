@@ -116,7 +116,7 @@ describe("C7, C12, C13: non-string title, unrelated required field drift, and mo
       ]);
       expect(res.kind, rawTitle).toBe("envelope");
       if (res.kind !== "envelope") continue;
-      expect(res.exitCode, rawTitle).toBe(3);
+      expect(res.exitCode, `${rawTitle}: ${res.envelope.message}`).toBe(3);
       expect(res.envelope.message, rawTitle).toContain(
         "record-id-not-assignable",
       );

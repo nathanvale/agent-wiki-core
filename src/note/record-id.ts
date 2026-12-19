@@ -227,7 +227,7 @@ export function noteRecordIdApplyFor<const Cli extends string>(
               problem:
                 "Invalid --plan-fingerprint: expected a 64-character lowercase hex SHA-256 fingerprint.",
               repair:
-                "run note record-id plan and pass its planFingerprint to note record-id apply.",
+                "run note record-id plan --wiki <root> and pass its planFingerprint to note record-id apply --wiki <root> --plan-fingerprint <sha256>.",
             }),
           ),
         );
