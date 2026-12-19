@@ -134,6 +134,10 @@ function editPlanArgs(wiki: string, note: string, editFile: string) {
   ];
 }
 
+function expectedMissingRecordIdMessage(notePath: string): string {
+  return `Header field "record_id" breaks rule required: resulting header is missing required key "record_id". Repair: run note record-id plan --wiki <root> --note ${notePath} and pass its planFingerprint to note record-id apply --wiki <root> --note ${notePath} --plan-fingerprint <sha256>, then run the command again.`;
+}
+
 function recordIdFindingsOf(
   findings: ReturnType<typeof readFamilyCheckFindings>,
 ) {
@@ -384,9 +388,9 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
     expect(missingIdRefused.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
-    expect(missingIdRefused.envelope.message).toContain("record_id");
-    expect(missingIdRefused.envelope.message).toContain("required");
-    expect(missingIdRefused.envelope.message).toContain("note record-id plan");
+    expect(missingIdRefused.envelope.message).toBe(
+      expectedMissingRecordIdMessage("wiki/areas/missing-id.md"),
+    );
   });
 
   test("only record_id required refusal names note record-id plan; other required fields keep their existing repair", () => {
@@ -412,10 +416,9 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
     expect(missingRecordId.kind).toBe("refused");
     if (missingRecordId.kind !== "refused") return;
     expect(missingRecordId.reason).toBe("header-contract-refused");
-    expect(missingRecordId.message).toContain("record_id");
-    expect(missingRecordId.message).toContain("required");
-    expect(missingRecordId.message).toContain("Repair:");
-    expect(missingRecordId.message).toContain("note record-id plan");
+    expect(missingRecordId.message).toBe(
+      expectedMissingRecordIdMessage("wiki/areas/example.md"),
+    );
 
     const otherMissingCases = [
       { field: "status", omit: { omitStatus: true } },
@@ -433,10 +436,9 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") continue;
       expect(outcome.reason).toBe("header-contract-refused");
-      expect(outcome.message).toContain(item.field);
-      expect(outcome.message).toContain("required");
-      expect(outcome.message).toContain("family-table.json");
-      expect(outcome.message).not.toContain("note record-id plan");
+      expect(outcome.message).toBe(
+        `Header field "${item.field}" breaks rule required: resulting header is missing required key "${item.field}". Repair: adjust the header field value to match family-table.json and run the command again.`,
+      );
     }
   });
 });
@@ -487,8 +489,8 @@ describe("real-process CLI proof for recordIdRequired on area and project", () =
     expect(refusedPlan.exitCode, refusedPlan.stdout).toBe(3);
     const refusedEnvelope = readProcessEnvelope(refusedPlan.stdout);
     expect(refusedEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(refusedEnvelope.message).toContain("record_id");
-    expect(refusedEnvelope.message).toContain("required");
-    expect(refusedEnvelope.message).toContain("note record-id plan");
+    expect(refusedEnvelope.message).toBe(
+      expectedMissingRecordIdMessage("wiki/areas/unbackfilled.md"),
+    );
   });
 });

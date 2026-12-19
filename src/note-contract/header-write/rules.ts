@@ -337,8 +337,7 @@ function checkPostWriteInvariants(
         descriptor.name === "record_id"
           ? refusalLine({
               problem: missingProblem,
-              repair:
-                "run note record-id plan --wiki <root> to assign the note its record ID, then run the command again.",
+              repair: `run note record-id plan --wiki <root> --note ${notePath} and pass its planFingerprint to note record-id apply --wiki <root> --note ${notePath} --plan-fingerprint <sha256>, then run the command again.`,
             })
           : missingProblem;
       return refusalFor(descriptor.name, "required", reason);
