@@ -85,6 +85,18 @@ function keyOfBlock(text: string): string | null {
   return singleFieldOf(text)?.key ?? null;
 }
 
+function keyOfColonPrefix(text: string): string | null {
+  const colonIndex = text.indexOf(":");
+  if (colonIndex <= 0) return null;
+  const after = text[colonIndex + 1];
+  const before = text[colonIndex - 1];
+  const isQuotedKey = before === '"' || before === "'";
+  if (!isQuotedKey && after !== undefined && after !== " " && after !== "\t") {
+    return null;
+  }
+  return keyOfBlock(text.slice(0, colonIndex + 1));
+}
+
 export function keyOfLine(text: string): string | null {
   return isTopLevelLine(text) ? keyOfBlock(text) : null;
 }
@@ -99,8 +111,11 @@ export function keyOfSpanLines(
   const direct = keyOfBlock(text);
   if (direct !== null) return direct;
   const end = spanEndOf(lines, index, closing);
-  if (end === index + 1) return null;
-  return keyOfBlock(lines.slice(index, end).join("\n"));
+  if (end > index + 1) {
+    const spanKey = keyOfBlock(lines.slice(index, end).join("\n"));
+    if (spanKey !== null) return spanKey;
+  }
+  return keyOfColonPrefix(text);
 }
 
 type HeaderFieldSpan =
@@ -120,30 +135,6 @@ function singleFieldOf(text: string): SingleFieldEntry | null {
   return key === undefined ? null : { key, value: parsed.fields[key] };
 }
 
-function keyOfBrokenLine(text: string): string | null {
-  const colonIndex = text.indexOf(":");
-  if (colonIndex <= 0) return null;
-  return keyOfBlock(text.slice(0, colonIndex + 1));
-}
-
-function spanMatchFor(
-  text: string,
-  spanText: string,
-  field: string,
-): { readonly matched: boolean; readonly span: HeaderFieldSpan | null } {
-  const entry = singleFieldOf(spanText) ?? singleFieldOf(text);
-  if (entry !== null) {
-    return {
-      matched: true,
-      span: entry.key === field ? { ok: true, value: entry.value } : null,
-    };
-  }
-  if (keyOfBrokenLine(text) === field) {
-    return { matched: true, span: { ok: false } };
-  }
-  return { matched: false, span: null };
-}
-
 export function readHeaderFieldSpans(
   block: string,
   field: string,
@@ -151,20 +142,20 @@ export function readHeaderFieldSpans(
   const lines = block.split("\n");
   const spans: HeaderFieldSpan[] = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const text = lines[index] ?? "";
-    if (!isTopLevelLine(text)) continue;
+    const key = keyOfSpanLines(lines, index, lines.length);
+    if (key === null) continue;
     const end = spanEndOf(lines, index, lines.length);
-    const result = spanMatchFor(
-      text,
-      lines.slice(index, end).join("\n"),
-      field,
-    );
-    if (result.span !== null) {
-      spans.push(result.span);
+    if (key === field) {
+      const spanText = lines.slice(index, end).join("\n");
+      const entry =
+        singleFieldOf(spanText) ?? singleFieldOf(lines[index] ?? "");
+      spans.push(
+        entry !== null && entry.key === field
+          ? { ok: true, value: entry.value }
+          : { ok: false },
+      );
     }
-    if (result.matched) {
-      index = end - 1;
-    }
+    index = end - 1;
   }
   return spans;
 }

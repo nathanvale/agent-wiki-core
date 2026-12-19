@@ -3,6 +3,7 @@ import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRecordId } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
+import { writeHeaderFieldText } from "../src/note-contract/header-text/rules.ts";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { filedRecords } from "../src/shared/record-resolution.ts";
 import {
@@ -266,6 +267,40 @@ describe("C5: unreadable family-folder note refuses the whole list naming the fi
     if (checked.kind === "refused") {
       expect(checked.fault.kind).toBe("unavailable");
       expect(checked.fault.repair).toContain(oversizedPath);
+    }
+  });
+});
+
+describe("C1: shared key reader between header writer and record ID reader", () => {
+  test("header writer detects an alias-valued duplicate key through the same key grammar as the record ID reader", () => {
+    const text = noteWithHeader(
+      [
+        "family: area",
+        'title: "Example Area"',
+        'b: &b "Alias summary"',
+        "summary: *b",
+        'summary: "Direct summary"',
+        'created: "2026-01-01"',
+        "tags: [wiki]",
+      ].join("\n"),
+    );
+    const outcome = writeHeaderFieldText(
+      text,
+      [{ name: "summary", value: "Updated summary" }],
+      {
+        family: "area",
+        title: "Example Area",
+        b: "Alias summary",
+        summary: "Updated summary",
+        created: "2026-01-01",
+        tags: ["wiki"],
+      },
+    );
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.repair).toContain(
+        'Header field "summary" appears 2 times',
+      );
     }
   });
 });
