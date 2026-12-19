@@ -7,7 +7,12 @@ import {
   expectedObsidianFilesOracle,
   expectedObsidianIgnoredFilesOracle,
   expectedResearchVariantsOracle,
+  minimumObsidianVersionOracle,
 } from "./support/example-oracles.ts";
+import {
+  markdownTableUnder,
+  sectionLinesUnder,
+} from "./support/wiki-skill-relationships.ts";
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
@@ -41,47 +46,6 @@ const independentOracleTableSettingDefaults: Readonly<
   noteNames: "title",
   uniqueNoteNames: true,
 };
-
-type MarkdownTable = {
-  readonly headers: readonly string[];
-  readonly rows: readonly (readonly string[])[];
-};
-
-function parseTableRow(line: string): readonly string[] {
-  return line
-    .trim()
-    .slice(1, -1)
-    .split("|")
-    .map((cell) => cell.trim());
-}
-
-function sectionLinesUnder(markdown: string, heading: string): string[] {
-  const lines = markdown.split("\n");
-  const startIndex = lines.findIndex((line) => line.trim() === `## ${heading}`);
-  if (startIndex === -1) {
-    throw new Error(`Missing heading ## ${heading}`);
-  }
-  const rest = lines.slice(startIndex + 1);
-  const nextHeadingIndex = rest.findIndex((line) => line.startsWith("## "));
-  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
-}
-
-function markdownTableUnder(markdown: string, heading: string): MarkdownTable {
-  const sectionLines = sectionLinesUnder(markdown, heading);
-  const headerIndex = sectionLines.findIndex((line) =>
-    line.trim().startsWith("|"),
-  );
-  if (headerIndex === -1) {
-    throw new Error(`Missing Markdown table under ## ${heading}`);
-  }
-  const headers = parseTableRow(sectionLines[headerIndex] ?? "");
-  const rows: (readonly string[])[] = [];
-  for (const line of sectionLines.slice(headerIndex + 2)) {
-    if (!line.trim().startsWith("|")) break;
-    rows.push(parseTableRow(line));
-  }
-  return { headers, rows };
-}
 
 type SkillDocument = {
   readonly name: string;
@@ -424,6 +388,43 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/About this note/i);
   expect(reference).toMatch(/`ls`.*`rg`/i);
   expect(reference).toMatch(/GitHub.*first 1,000 files/i);
+});
+
+test("the wiki skill and obsidian-and-views name the minimum Obsidian version from the oracle, the New button rule, the file.folder rule and the run-checks rule", () => {
+  const fullSkill = readSkill(fullSkillPath);
+  const obsidianRouteLine = sectionLinesUnder(
+    fullSkill.body,
+    "References",
+  ).find((line) => line.includes("references/obsidian-and-views.md"));
+  expect(obsidianRouteLine).toBeDefined();
+  expect(obsidianRouteLine).toContain(minimumObsidianVersionOracle);
+
+  const reference = readFileSync(obsidianAndViewsPath, "utf8");
+  const setupBullets = sectionLinesUnder(reference, "Obsidian setup").filter(
+    (line) => line.trim().startsWith("- "),
+  );
+  expect(setupBullets.length).toBeGreaterThan(0);
+  expect(setupBullets[0]).toContain(minimumObsidianVersionOracle);
+  expect(setupBullets[0]).toMatch(/double-quoted filters/i);
+  expect(setupBullets[0]).toMatch(/kanban.*1\.14/i);
+
+  const savedViewsSection = sectionLinesUnder(reference, "Saved views").join(
+    "\n",
+  );
+  const savedViewsPatterns = [
+    /create records through family templates.*not.*saved view's \*\*New\*\* button/i,
+    /folder filter.*new-note folder/i,
+    /empty key per note column/i,
+    /`family check`/,
+    /fill the family's base fields and required sections.*remove the note/i,
+    /never group a kanban view by `file\.folder`/i,
+    /run `family check` and `note check` after creating or moving notes in Obsidian/i,
+  ];
+  expect(savedViewsSection).toContain("Untitled.md");
+  for (const pattern of savedViewsPatterns) {
+    expect(savedViewsSection).toMatch(pattern);
+  }
+  expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\]/);
 });
 
 function sectionLinesUnderHeading(

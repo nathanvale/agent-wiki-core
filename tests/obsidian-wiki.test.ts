@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   expectedObsidianFilesOracle,
@@ -37,6 +37,20 @@ const expectedNotePathsOracle: readonly string[] = [
   "wiki/research/r2.md",
   "wiki/research/r3.md",
   "wiki/research/r4.md",
+];
+
+const capturedNewButtonNotePath = join(
+  root,
+  "tests/fixtures/obsidian-saved-view-new-note.md",
+);
+
+const expectedNewButtonFindingKindsOracle: readonly string[] = [
+  "base-tag-missing",
+  "created-missing",
+  "family-missing",
+  "required-section-empty",
+  "summary-missing",
+  "variant-missing",
 ];
 
 describe("obsidian fixture wiki", () => {
@@ -128,5 +142,119 @@ describe("obsidian fixture wiki", () => {
       expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
     },
     scriptAndCheckWikiTimeout,
+  );
+
+  test(
+    "family check reports the expected findings for the captured New button note",
+    () => {
+      const folder = testFolder("obsidian-wiki-new-button-");
+      buildObsidianWiki(folder);
+
+      const capturedBytes = readFileSync(capturedNewButtonNotePath);
+      expect(capturedBytes.toString("utf8")).toBe(
+        "---\nsummary:\ncreated:\n---\n",
+      );
+      writeFileSync(join(folder, "wiki/research/Untitled.md"), capturedBytes);
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
+      expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(familyCheck.notes).toBe(6);
+
+      const untitledFindings = familyCheck.findings.filter(
+        (finding) => finding.path === "wiki/research/Untitled.md",
+      );
+      expect(familyCheck.findings.length).toBe(untitledFindings.length);
+
+      const observedKinds: readonly string[] = [
+        ...new Set(untitledFindings.map((finding) => finding.kind)),
+      ].toSorted();
+      expect(observedKinds).toEqual(expectedNewButtonFindingKindsOracle);
+    },
+    buildAndCheckWikiTimeout,
+  );
+
+  test(
+    "family check reports missing base fields for generated New-button-shaped headers across column orders and equality filters",
+    () => {
+      const folder = testFolder("obsidian-wiki-new-button-class-");
+      buildObsidianWiki(folder);
+
+      const generatedCases: readonly {
+        readonly fileName: string;
+        readonly equalityVariant: string | null;
+        readonly emptyKeys: readonly string[];
+      }[] = [
+        {
+          fileName: "Untitled.md",
+          equalityVariant: null,
+          emptyKeys: ["summary", "created"],
+        },
+        {
+          fileName: "Untitled 1.md",
+          equalityVariant: null,
+          emptyKeys: ["created", "summary", "replaced_by"],
+        },
+        {
+          fileName: "Untitled 2.md",
+          equalityVariant: "holiday",
+          emptyKeys: ["summary", "created"],
+        },
+        {
+          fileName: "Untitled 3.md",
+          equalityVariant: "engineering",
+          emptyKeys: ["replaced_by", "created"],
+        },
+      ];
+
+      for (const generated of generatedCases) {
+        const lines = [
+          "---",
+          ...(generated.equalityVariant === null
+            ? []
+            : [`variant: ${generated.equalityVariant}`]),
+          ...generated.emptyKeys.map((key) => `${key}:`),
+          "---",
+          "",
+        ];
+        writeFileSync(
+          join(folder, "wiki/research", generated.fileName),
+          lines.join("\n"),
+        );
+      }
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
+      expect(familyCheck.notes).toBe(5 + generatedCases.length);
+
+      for (const generated of generatedCases) {
+        const relativePath = `wiki/research/${generated.fileName}`;
+        const observedKinds = new Set(
+          familyCheck.findings
+            .filter((finding) => finding.path === relativePath)
+            .map((finding) => finding.kind),
+        );
+        for (const requiredKind of [
+          "family-missing",
+          "base-tag-missing",
+          "created-missing",
+          "summary-missing",
+        ]) {
+          expect(
+            observedKinds.has(requiredKind),
+            `${relativePath} -> ${requiredKind}`,
+          ).toBe(true);
+        }
+        expect(
+          observedKinds.has("variant-missing"),
+          `${relativePath} variant-missing`,
+        ).toBe(generated.equalityVariant === null);
+      }
+    },
+    buildAndCheckWikiTimeout,
   );
 });

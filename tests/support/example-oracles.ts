@@ -17,6 +17,8 @@ export const expectedResearchVariantsOracle: readonly string[] = [
   "product",
   "personal",
 ];
+export const minimumObsidianVersionOracle = "1.15.0";
+
 export const expectedObsidianFilesOracle: readonly string[] = [
   "app.json",
   "core-plugins.json",
