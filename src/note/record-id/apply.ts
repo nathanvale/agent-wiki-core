@@ -109,7 +109,7 @@ function stopMessage(input: {
       return prependWrittenSummary(
         written,
         withRepair(
-          stop.fault.repair,
+          `${stop.notePath} [${stop.fault.kind}]: ${stop.fault.repair}`,
           `check the wiki notes and run note record-id plan --wiki <root>${flag} again.`,
         ),
       );
