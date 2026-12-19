@@ -116,7 +116,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
       familyData !== null &&
         typeof familyData === "object" &&
         !Array.isArray(familyData)
-        ? familyData.findings
+        ? Reflect.get(familyData, "findings")
         : null,
     ).toEqual([]);
 
