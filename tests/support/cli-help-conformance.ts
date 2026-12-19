@@ -45,6 +45,8 @@ export const expectedWikiCoreGroups: Readonly<Record<string, WikiHelpGroup>> = {
   "note edit plan": "Notes",
   "note edit apply": "Notes",
   "note edit example": "Notes",
+  "note record-id plan": "Notes",
+  "note record-id apply": "Notes",
   "family list": "Families",
   "family check": "Families",
   "family drift": "Families",

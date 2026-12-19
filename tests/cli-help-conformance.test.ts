@@ -216,7 +216,7 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
     const coreWikiCommands = help.commands.filter(
       (entry) => entry.route.join(" ") !== "status",
     );
-    expect(coreWikiCommands.length).toBe(12);
+    expect(coreWikiCommands.length).toBe(14);
     const mismatches = coreWikiCommands
       .filter((entry) => {
         const route = entry.route.join(" ");
@@ -232,7 +232,7 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
     expect(mismatches).toEqual([]);
   });
 
-  test("all 25 live wikiCoreFor routes carry a valid closed WikiHelpGroup on the full consumer fixture CLI while fixture-only routes stay ungrouped", async () => {
+  test("all 27 live wikiCoreFor routes carry a valid closed WikiHelpGroup on the full consumer fixture CLI while fixture-only routes stay ungrouped", async () => {
     const stateHome = newStateHome();
     const fullCli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
@@ -278,7 +278,7 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
         expectedGroups: expectedWikiCoreGroups,
       }),
     ).toEqual([
-      "live wikiCoreFor route count 26 !== expected 25",
+      "live wikiCoreFor route count 28 !== expected 27",
       'unexpected live wikiCoreFor route "extra run" (group: missing)',
     ]);
 
@@ -454,6 +454,8 @@ describe("S3: WikiHelpGroup completeness and agentStart conformance", () => {
           "note edit example",
           "note edit plan",
           "note file",
+          "note record-id apply",
+          "note record-id plan",
         ],
       },
       {
