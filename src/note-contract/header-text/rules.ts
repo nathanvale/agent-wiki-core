@@ -3,7 +3,6 @@ import type {
   HeaderValue,
 } from "../../note-surface/rules.ts";
 import {
-  headerAliasLoopRefusal,
   keyOfLine,
   keyOfSpanLines,
   parsedHeaderFields,
@@ -16,8 +15,6 @@ import {
 } from "./renderings/rules.ts";
 import type { HeaderRendering } from "./renderings/rules.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
-
-export { headerAliasLoopRefusal };
 
 type TextLine = { readonly text: string; readonly eol: string };
 
