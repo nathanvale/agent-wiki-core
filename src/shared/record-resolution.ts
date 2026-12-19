@@ -1,5 +1,7 @@
+import type { FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteSurface,
+  NoteSurfaceFactory,
   ReadOptions,
   RecordId,
   RecordListEntry,
@@ -54,6 +56,22 @@ type RecordResolution =
   | { readonly kind: "none" }
   | { readonly kind: "shared" }
   | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
+export function listWikiFiledRecords(input: {
+  readonly wikiRoot: string;
+  readonly table: Pick<FamilyTable, "families">;
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly signal?: AbortSignal;
+}): Promise<FiledRecordsOutcome> {
+  const surface = input.noteSurface({
+    wikiRoot: input.wikiRoot,
+    families: input.table.families.map((entry) => entry.family),
+  });
+  return filedRecords(
+    surface,
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
+}
 
 export function resolveFiledRecord(
   filed: FiledRecords,

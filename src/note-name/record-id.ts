@@ -7,7 +7,7 @@ import type {
 import { readRecords } from "../shared/markdown-files.ts";
 import { familyTableOrFault } from "../shared/note-surface.ts";
 import {
-  filedRecords,
+  listWikiFiledRecords,
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { isRecordId, sharedNoteNamePath } from "./rules.ts";
@@ -58,14 +58,12 @@ export async function checkRecordId(input: {
   if (!declared.ok) {
     return { kind: "refused", fault: declared.fault };
   }
-  const surface = input.noteSurface({
+  const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
-    families: declared.table.families.map((entry) => entry.family),
+    table: declared.table,
+    noteSurface: input.noteSurface,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
-  const listed = await filedRecords(
-    surface,
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
   if (!listed.ok) {
     return { kind: "refused", fault: listed.fault };
   }

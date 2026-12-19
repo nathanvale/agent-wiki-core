@@ -1,6 +1,6 @@
 import type { commonCauses } from "agent-cli-kernel";
 import { refusalLine } from "../../shared/refusal-line.ts";
-import { jsonData } from "../../shared/wiki-command.ts";
+import { jsonData, noEffects, refused } from "../../shared/wiki-command.ts";
 import type { noteEditDiagnosticsFor } from "./diagnostics.ts";
 import type {
   NoteEditApplyOptions,
@@ -68,7 +68,7 @@ type TransactionProof = Extract<
   { readonly kind: "ran" }
 >["proof"];
 
-type ApplyReplyDraft =
+export type ApplyReplyDraft =
   | { readonly kind: "precondition"; readonly message: string }
   | {
       readonly kind: "blocked";
@@ -89,6 +89,60 @@ type ApplyReplyDraft =
       readonly data: ReturnType<typeof jsonData>;
       readonly transaction: TransactionProof;
     };
+
+export function mapApplyReply<R>(input: {
+  readonly reply: ApplyReplyDraft;
+  readonly onPrecondition: (body: ReturnType<typeof refused>) => R;
+  readonly onBlocked: (
+    causeCode:
+      | "DOMAIN_NOTE_EDIT_HELD"
+      | "DOMAIN_NOTE_EDIT_UNRESOLVED"
+      | "DOMAIN_NOTE_EDIT_UNAVAILABLE",
+    body: {
+      readonly message: string;
+      readonly data: null;
+      readonly effects: typeof noEffects;
+    },
+  ) => R;
+  readonly onUnconfirmed: (body: {
+    readonly message: string;
+    readonly data: null;
+    readonly transaction: TransactionProof;
+  }) => R;
+  readonly onCompleted: (body: {
+    readonly message: string;
+    readonly data: ReturnType<typeof jsonData>;
+    readonly transaction: TransactionProof;
+  }) => R;
+}): R {
+  const { reply } = input;
+  switch (reply.kind) {
+    case "precondition":
+      return input.onPrecondition(refused(reply.message));
+    case "blocked":
+      return input.onBlocked(reply.causeCode, {
+        message: reply.message,
+        data: null,
+        effects: noEffects,
+      });
+    case "unconfirmed":
+      return input.onUnconfirmed({
+        message: reply.message,
+        data: null,
+        transaction: reply.transaction,
+      });
+    case "completed":
+      return input.onCompleted({
+        message: reply.message,
+        data: reply.data,
+        transaction: reply.transaction,
+      });
+    default: {
+      const unhandled: never = reply;
+      return unhandled;
+    }
+  }
+}
 
 export function noteEditTransactionAnswer(input: {
   readonly diag: ReturnType<typeof noteEditDiagnosticsFor>;

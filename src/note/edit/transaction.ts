@@ -35,7 +35,10 @@ import type { NoteEditAddress } from "./note.ts";
 import { checkRecordIdGrantInTransaction } from "./record-id-check.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
 
-export { noteEditTransactionAnswer } from "./transaction-answer.ts";
+export {
+  mapApplyReply,
+  noteEditTransactionAnswer,
+} from "./transaction-answer.ts";
 
 export const writeEffect = "note.edit";
 

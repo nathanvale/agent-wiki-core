@@ -1,8 +1,7 @@
 import { commonCauses, station } from "agent-cli-kernel";
-import { wikiStateStep } from "../../shared/state-folders.ts";
-import { ownerRequiredStation } from "../../shared/unattended/stations.ts";
 import { stationWords } from "../../shared/wiki-command.ts";
 import { notesCauses } from "../causes.ts";
+import { noteEditSharedStations } from "../edit/stations.ts";
 
 const causes = { ...commonCauses, ...notesCauses } as const;
 
@@ -38,57 +37,19 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       },
       independentObservable: `${identity}:precondition`,
     }),
-    ownerRequiredStation(identity, cli),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_HELD",
-      trigger: "Another write to this note is running.",
-      repairAction:
-        "Wait for the running write to finish, or run state report to inspect it.",
-      guidance: wikiStateStep(cli, "Another write to this note is running."),
-      independentObservable: `${identity}:held`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNRESOLVED",
-      trigger:
-        "An earlier write to this note did not finish and could not be closed.",
-      repairAction:
+    ...noteEditSharedStations({
+      cli,
+      identity,
+      unresolvedRepair:
         "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
-      guidance: wikiStateStep(
-        cli,
-        "An earlier write to this note did not finish.",
-      ),
-      independentObservable: `${identity}:unresolved`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-      trigger: "The note surface or state folder is unavailable.",
-      repairAction:
+      unconfirmedRepair:
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
+      unavailableRepair:
         "Inspect the state folder and note surface, then run note record-id apply again.",
-      guidance: wikiStateStep(
-        cli,
-        "The note surface or state folder is unavailable.",
-      ),
-      independentObservable: `${identity}:unavailable`,
-    }),
-    station(causes, {
-      ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-      trigger:
+      unconfirmedTrigger:
         "The initial record ID write started and its read-back did not confirm.",
-      repairAction:
-        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
-      guidance: wikiStateStep(
-        cli,
+      unconfirmedGuidance:
         "The initial record ID write started and is not confirmed.",
-      ),
-      independentObservable: `${identity}:unconfirmed`,
     }),
   ] as const;
 }

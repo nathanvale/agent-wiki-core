@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { changing, command, commonCauses } from "agent-cli-kernel";
+import { changing, command, type commonCauses } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
@@ -9,7 +9,6 @@ import {
 } from "../shared/unattended/rules.ts";
 import { ownerRequiredAnswer } from "../shared/unattended/stations.ts";
 import {
-  noEffects,
   noInput,
   preconditionUnmet,
   refused,
@@ -22,13 +21,17 @@ import {
   type WikiHelpGroup,
 } from "../shared/wiki-command.ts";
 import { withRepair } from "./write.ts";
-import { writeEffect, type NoteEditApplyOptions } from "./edit/transaction.ts";
+import {
+  mapApplyReply,
+  writeEffect,
+  type NoteEditApplyOptions,
+} from "./edit/transaction.ts";
 import { executeRecordIdApply } from "./record-id/apply.ts";
 import { planRecordIds } from "./record-id/plan.ts";
+import { recordIdPlainLines } from "./record-id/plain.ts";
 import {
   formatRecordIdRefusals,
   parsePlanFingerprint,
-  recordIdPlainLines,
 } from "./record-id/rules.ts";
 import { noteRecordIdApplyStations } from "./record-id/stations.ts";
 
@@ -180,7 +183,6 @@ export function noteRecordIdApplyFor<const Cli extends string>(
   options: NoteRecordIdApplyOptions,
 ) {
   const identity: `${Cli}.note.record-id.apply` = `${cli}.note.record-id.apply`;
-  const completedCode = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
 
   return changing({
     identity,
@@ -272,43 +274,30 @@ export function noteRecordIdApplyFor<const Cli extends string>(
         options,
         signal: context.signal,
       });
-      switch (reply.kind) {
-        case "precondition":
-          return context.result(
-            preconditionUnmet(identity),
-            refused(reply.message),
-          );
-        case "blocked":
-          return context.result(
-            { commandIdentity: identity, causeCode: reply.causeCode },
-            { message: reply.message, data: null, effects: noEffects },
-          );
-        case "unconfirmed":
-          return context.result(
+      return mapApplyReply({
+        reply,
+        onPrecondition: (body) =>
+          context.result(preconditionUnmet(identity), body),
+        onBlocked: (causeCode, body) =>
+          context.result({ commandIdentity: identity, causeCode }, body),
+        onUnconfirmed: (body) =>
+          context.result(
             {
               commandIdentity: identity,
               causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
             },
+            body,
+          ),
+        onCompleted: (body) =>
+          context.result(
             {
-              message: reply.message,
-              data: null,
-              transaction: reply.transaction,
+              commandIdentity: identity,
+              causeCode:
+                "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
             },
-          );
-        case "completed":
-          return context.result(
-            { commandIdentity: identity, causeCode: completedCode },
-            {
-              message: reply.message,
-              data: reply.data,
-              transaction: reply.transaction,
-            },
-          );
-        default: {
-          const unhandled: never = reply;
-          return unhandled;
-        }
-      }
+            body,
+          ),
+      });
     },
   });
 }

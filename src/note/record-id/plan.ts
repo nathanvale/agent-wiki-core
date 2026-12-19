@@ -1,14 +1,11 @@
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
-import {
-  grantRecordId,
-  type RecordIdGrantHeader,
-} from "../../note-name/record-id-grant/rules.ts";
+import { grantRecordId } from "../../note-name/record-id-grant/rules.ts";
 import type { NoteSurfaceFactory } from "../../note-surface/rules.ts";
 import {
   parseHeaderOutcome,
   parseNote,
 } from "../../shared/markdown-sections.ts";
-import { filedRecords } from "../../shared/record-resolution.ts";
+import { listWikiFiledRecords } from "../../shared/record-resolution.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
@@ -19,6 +16,7 @@ import {
 } from "../../shared/wiki-write.ts";
 import { noteEditNoteLimitBytes } from "../edit/note.ts";
 import { recordIdHeaderFieldKey } from "../edit/parse/rules.ts";
+import { grantHeaderOf } from "../edit/record-id-check.ts";
 import { planNoteEditWith } from "../edit/rules.ts";
 import {
   readEditFamilyTable,
@@ -29,23 +27,6 @@ import { fingerprintOfPlanEntries, type RecordIdPlanOutcome } from "./rules.ts";
 
 function stripTrailingRepair(message: string): string {
   return message.replace(/\s*Repair:.*$/, "").trim();
-}
-
-function grantHeaderOf(
-  outcome: ReturnType<typeof parseHeaderOutcome>,
-): RecordIdGrantHeader {
-  switch (outcome.kind) {
-    case "ok":
-      return { kind: "ok" };
-    case "none":
-      return { kind: "none" };
-    case "invalid":
-      return { kind: "invalid", detail: outcome.detail };
-    default: {
-      const unhandled: never = outcome;
-      return unhandled;
-    }
-  }
 }
 
 function resolveTargetPath(
@@ -326,11 +307,12 @@ export async function planRecordIds(input: {
   if (!resolved.ok) {
     return { kind: "precondition", message: resolved.message };
   }
-  const surface = input.noteSurface({
+  const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
-    families: loadedTable.value.table.families.map((entry) => entry.family),
+    table: loadedTable.value.table,
+    noteSurface: input.noteSurface,
+    signal: input.signal,
   });
-  const listed = await filedRecords(surface, { signal: input.signal });
   if (!listed.ok) {
     return { kind: "surface-fault", fault: listed.fault };
   }

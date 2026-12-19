@@ -12,7 +12,7 @@ import {
   parseHeaderOutcome,
   parseNote,
 } from "../../shared/markdown-sections.ts";
-import { filedRecords } from "../../shared/record-resolution.ts";
+import { listWikiFiledRecords } from "../../shared/record-resolution.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
 import { readEditFamilyTable } from "./tables.ts";
@@ -26,7 +26,7 @@ type RecordIdTransactionCheckOutcome =
       readonly message: string;
     };
 
-function grantHeaderOf(
+export function grantHeaderOf(
   outcome: ReturnType<typeof parseHeaderOutcome>,
 ): RecordIdGrantHeader {
   switch (outcome.kind) {
@@ -62,14 +62,12 @@ export async function checkRecordIdGrantInTransaction(input: {
       message: loaded.message,
     };
   }
-  const surface = input.noteSurface({
+  const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
-    families: loaded.value.table.families.map((entry) => entry.family),
+    table: loaded.value.table,
+    noteSurface: input.noteSurface,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
-  const listed = await filedRecords(
-    surface,
-    input.signal === undefined ? undefined : { signal: input.signal },
-  );
   if (!listed.ok) {
     return { kind: "surface-fault", fault: listed.fault };
   }

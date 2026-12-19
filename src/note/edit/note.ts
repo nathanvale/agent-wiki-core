@@ -13,7 +13,7 @@ import {
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
 import {
-  filedRecords,
+  listWikiFiledRecords,
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
@@ -199,11 +199,12 @@ async function resolveTargetRawPath(input: {
       "retry without an aborted signal.",
     );
   }
-  const surface = input.noteSurface({
+  const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
-    families: input.table.families.map((entry) => entry.family),
+    table: input.table,
+    noteSurface: input.noteSurface,
+    signal: input.signal,
   });
-  const listed = await filedRecords(surface, { signal: input.signal });
   if (!listed.ok) {
     return {
       ok: false,
