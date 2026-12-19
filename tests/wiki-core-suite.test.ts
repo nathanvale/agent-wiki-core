@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readStoredItems } from "agent-wiki-core/ingestion";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { createChapterApplyWiki } from "./support/chapter-apply.ts";
+import {
+  createChapterApplyWiki,
+  draftAuditClock,
+} from "./support/chapter-apply.ts";
+import { handEditBrief } from "./support/brief-refresh.ts";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { chatBatch } from "./support/ingestion.ts";
 import {
@@ -18,7 +22,7 @@ import {
   readSqlReceipts,
   runFixtureProcess,
 } from "./support/ingestion-wiki.ts";
-import { readObject } from "./support/json.ts";
+import { readObject, readRecordArray, readString } from "./support/json.ts";
 import {
   readStoredRevisions,
   reflectionAddArgs,
@@ -61,13 +65,11 @@ function readEnvelopeData(envelope: Record<string, unknown>) {
 
 function readConditionStoreIds(envelope: Record<string, unknown>): string[] {
   const data = readEnvelopeData(envelope);
-  const raw = Array.isArray(data["storeConditions"])
-    ? data["storeConditions"]
-    : [];
-  return raw.map((entry) => {
-    const row = readObject(entry, "storeCondition", (r) => r);
-    return String(row["storeId"]);
-  });
+  return readRecordArray(
+    data["storeConditions"],
+    "envelope.result.data.storeConditions",
+    (row, rowPath) => readString(row["storeId"], `${rowPath}.storeId`),
+  );
 }
 
 afterEach(() => {
@@ -216,6 +218,58 @@ describe("wikiCoreFor with suite across all six state-folder callers", () => {
     expect(refreshed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(existsSync(suiteStorePath(xdgHome))).toBe(true);
     expect(existsSync(flatCliRoot(xdgHome))).toBe(false);
+  });
+
+  test("brief refresh --rescue writes and reads back its push receipt under <XDG_STATE_HOME>/<suite>/<cli> and leaves <XDG_STATE_HOME>/<cli> absent", async () => {
+    const xdgHome = createTempFolder("wcore-505-rescue-");
+    const wiki = createChapterApplyWiki();
+    const notePath = join(wiki, "wiki/people/ada-mercer.md");
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: xdgHome },
+      suite: suiteName,
+      ingestion: true,
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        chapterLength: "monthly",
+        clock: () => new Date(draftAuditClock),
+      },
+    });
+
+    const initial = await cli.inProcess([
+      "brief",
+      "refresh",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(initial).toMatchObject({ kind: "envelope", exitCode: 0 });
+    expect(existsSync(flatCliRoot(xdgHome))).toBe(false);
+    expect(
+      existsSync(suiteStorePath(xdgHome))
+        ? readSqlReceipts(suiteStorePath(xdgHome))
+        : [],
+    ).toHaveLength(0);
+
+    handEditBrief(notePath);
+
+    const rescued = await cli.inProcess([
+      "brief",
+      "refresh",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--rescue",
+    ]);
+    expect(rescued).toMatchObject({ kind: "envelope", exitCode: 0 });
+    expect(existsSync(suiteStorePath(xdgHome))).toBe(true);
+    expect(existsSync(flatCliRoot(xdgHome))).toBe(false);
+    const rescueReceipts = readSqlReceipts(suiteStorePath(xdgHome)).filter(
+      (receipt) => receipt.operation_id.includes(":rescue:"),
+    );
+    expect(rescueReceipts).toHaveLength(1);
+    expect(readStoredRevisions(suiteStorePath(xdgHome))).toHaveLength(1);
   });
 
   test("<CLI>_STATE_DIR wins over suite through wikiCoreFor", async () => {
