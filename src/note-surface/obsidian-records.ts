@@ -12,7 +12,7 @@ import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
 import {
   groupedByRecordId,
-  groupedUnclearCandidates,
+  groupedUnclearRecordIds,
   unclearRecordIdFault,
 } from "./obsidian-record-list.ts";
 import { sealedTextOf } from "../block-marker/rules.ts";
@@ -117,7 +117,7 @@ function filedNotesForMount(
         .map((entry) => entry.note),
     ),
     anyFamily: groupedByRecordId(filed.map((entry) => entry.note)),
-    unclear: groupedUnclearCandidates(inFiledFolders),
+    unclear: groupedUnclearRecordIds(inFiledFolders),
   };
 }
 

@@ -32,43 +32,80 @@ afterEach(() => {
 describe("C3: malformed record_id values read unclear, never absent", () => {
   const malformedCases: readonly {
     readonly name: string;
-    readonly lines: string;
+    readonly noteText: string;
     readonly candidates: readonly string[];
+    readonly malformedValues: readonly string[];
   }[] = [
     {
       name: "spaced title case",
-      lines: "record_id: Area Example",
+      noteText: areaNoteWithRecordIdLines("record_id: Area Example"),
       candidates: [],
+      malformedValues: ["Area Example"],
     },
-    { name: "hyphenated", lines: "record_id: area-example", candidates: [] },
-    { name: "uppercase", lines: "record_id: AREA_EXAMPLE", candidates: [] },
+    {
+      name: "hyphenated",
+      noteText: areaNoteWithRecordIdLines("record_id: area-example"),
+      candidates: [],
+      malformedValues: ["area-example"],
+    },
+    {
+      name: "uppercase",
+      noteText: areaNoteWithRecordIdLines("record_id: AREA_EXAMPLE"),
+      candidates: [],
+      malformedValues: ["AREA_EXAMPLE"],
+    },
     {
       name: "space-padded",
-      lines: 'record_id: " area_example "',
+      noteText: areaNoteWithRecordIdLines('record_id: " area_example "'),
       candidates: [],
+      malformedValues: [" area_example "],
     },
-    { name: "empty list", lines: "record_id: []", candidates: [] },
+    {
+      name: "empty list",
+      noteText: areaNoteWithRecordIdLines("record_id: []"),
+      candidates: [],
+      malformedValues: [],
+    },
     {
       name: "list with valid and invalid items",
-      lines: "record_id:\n  - area_example\n  - bad-id\n  - area_second",
+      noteText: areaNoteWithRecordIdLines(
+        "record_id:\n  - area_example\n  - bad-id\n  - area_second",
+      ),
       candidates: ["area_example", "area_second"],
+      malformedValues: ["bad-id"],
+    },
+    {
+      name: "invalid header with malformed string",
+      noteText: noteWithHeader(
+        "family: area\nbroken: [unclosed\nrecord_id: area-example",
+      ),
+      candidates: [],
+      malformedValues: ["area-example"],
+    },
+    {
+      name: "duplicate keys with malformed and valid string",
+      noteText: areaNoteWithRecordIdLines(
+        "record_id: area-first\nrecord_id: area_second",
+      ),
+      candidates: ["area_second"],
+      malformedValues: ["area-first"],
     },
   ];
 
   for (const entry of malformedCases) {
-    test(`${entry.name} reads unclear with its valid candidates`, async () => {
+    test(`${entry.name} reads unclear, lists refused under every written string, and leaves peers readable`, async () => {
       const notePath = "wiki/areas/example.md";
-      const noteText = areaNoteWithRecordIdLines(entry.lines);
-      const parsed = parseNote(notePath, noteText);
+      const parsed = parseNote(notePath, entry.noteText);
       expect(parsed.recordId).toBeNull();
       expect(parsed.recordIdReading).toEqual({
         kind: "unclear",
         candidates: entry.candidates,
+        malformedValues: entry.malformedValues,
       });
 
       const wiki = areaWiki(
         {
-          [notePath]: noteText,
+          [notePath]: entry.noteText,
           "wiki/people/peer.md": canonicalPeerNote,
         },
         folders.track,
@@ -79,13 +116,29 @@ describe("C3: malformed record_id values read unclear, never absent", () => {
       });
       const listed = await filedRecords(surface);
       expect(listed.ok).toBe(true);
+      const expectedRefused = [...entry.candidates, ...entry.malformedValues];
       if (listed.ok) {
         expect(listed.filed.records.has("person_peer_example")).toBe(true);
-        for (const candidate of entry.candidates) {
-          const fault = listed.filed.refused.get(candidate);
-          expect(fault?.kind, candidate).toBe("unsupported-content");
-          expect(fault?.repair, candidate).toContain(notePath);
+        expect([...listed.filed.refused.keys()].toSorted()).toEqual(
+          expectedRefused.toSorted(),
+        );
+        for (const key of expectedRefused) {
+          const fault = listed.filed.refused.get(key);
+          expect(fault?.kind, key).toBe("unsupported-content");
+          expect(fault?.repair, key).toContain(notePath);
+          expect(fault?.repair, key).toContain("record_id");
         }
+      }
+      for (const key of expectedRefused) {
+        const readOutcome = await surface.read(key, "Overview");
+        expect(readOutcome.kind, key).toBe("refused");
+        if (readOutcome.kind === "refused") {
+          expect(readOutcome.fault.kind, key).toBe("unsupported-content");
+          expect(readOutcome.fault.repair, key).toContain(notePath);
+          expect(readOutcome.fault.repair, key).toContain("record_id");
+        }
+        const checked = await checkRecordId({ wikiRoot: wiki, recordId: key });
+        expect(checked.kind, key).toBe("refused");
       }
     });
   }
@@ -212,6 +265,7 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
     expect(parsed.recordIdReading).toEqual({
       kind: "unclear",
       candidates: ["area_example"],
+      malformedValues: [],
     });
   });
 });
@@ -333,6 +387,7 @@ describe("AC-14: duplicate record_id with an alias value", () => {
     expect(parsed.recordIdReading).toEqual({
       kind: "unclear",
       candidates: ["area_second", "area_first"],
+      malformedValues: [],
     });
 
     const wiki = areaWiki(

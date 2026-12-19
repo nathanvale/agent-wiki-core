@@ -12,14 +12,17 @@ export function groupedByRecordId(notes: readonly Note[]): Map<string, Note[]> {
   return byId;
 }
 
-export function groupedUnclearCandidates(
+export function groupedUnclearRecordIds(
   notes: readonly Note[],
 ): Map<string, Note[]> {
   const byId = new Map<string, Note[]>();
   for (const note of notes) {
     if (note.recordIdReading.kind !== "unclear") continue;
-    for (const candidate of note.recordIdReading.candidates) {
-      byId.set(candidate, [...(byId.get(candidate) ?? []), note]);
+    for (const recordId of [
+      ...note.recordIdReading.candidates,
+      ...note.recordIdReading.malformedValues,
+    ]) {
+      byId.set(recordId, [...(byId.get(recordId) ?? []), note]);
     }
   }
   return byId;

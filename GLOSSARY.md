@@ -180,7 +180,7 @@ _Avoid_: slug
 What a note's `record_id` header field reads as: `absent` (no key), `blank`
 (empty or null, not a holder), `id` (one valid record ID), or `unclear`
 (malformed, duplicated or inside unreadable header fields, with any valid
-candidate record IDs it might hold).
+candidate record IDs and any written malformed string values it might hold).
 
 **Alias**:
 Another name a reader might use to look for a record.

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
+  defaultRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
 } from "./support/relationship.ts";
@@ -13,21 +15,14 @@ import {
 } from "./support/weekly-log-family-check.ts";
 
 describe("weekly-log family check: record ID and contact checks", () => {
-  test("accepts a hyphenated row record cell while treating a hyphenated header ID as not a filed record, refuses '-', and rejects contact values without echoing them", async () => {
-    const hyphenatedWiki = familyWikiFixture({
-      table: relationshipPersonTable,
-      notes: {
-        "wiki/people/ada-mercer.md": relationshipPersonNote({
-          recordId: "person-ada",
-        }),
-      },
-    });
+  test("accepts a hyphenated row record cell, refuses a hyphenated header ID, refuses '-', and rejects contact values without echoing them", async () => {
+    const hyphenatedRowWiki = twoPersonWiki();
     writeLogFile(
-      hyphenatedWiki,
+      hyphenatedRowWiki,
       "2026.tsv",
       `${validHeader}\n${weeklyLogRow({ record: "person-ada" })}\n`,
     );
-    expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([
+    expect(await runRelationshipFamilyCheck(hyphenatedRowWiki)).toEqual([
       {
         path: "weekly-log/2026.tsv",
         check: "weekly-log",
@@ -37,6 +32,35 @@ describe("weekly-log family check: record ID and contact checks", () => {
           'weekly-log/2026.tsv:2: Record "person-ada" does not resolve to one filed record.',
       },
     ]);
+
+    const hyphenatedHeaderWiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person-ada",
+        }),
+      },
+    });
+    const cli = fixtureWiki({
+      environment: {},
+      ingestion: false,
+      relationship: defaultRelationshipSettings,
+    });
+    const refusedOutcome = await cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      hyphenatedHeaderWiki,
+    ]);
+    expect(refusedOutcome.kind).toBe("envelope");
+    if (refusedOutcome.kind === "envelope") {
+      expect(refusedOutcome.exitCode, refusedOutcome.envelope.message).toBe(3);
+      expect(refusedOutcome.envelope.message).toContain(
+        "wiki/people/ada-mercer.md",
+      );
+      expect(refusedOutcome.envelope.message).toContain("person-ada");
+      expect(refusedOutcome.envelope.message).toContain("record_id");
+    }
 
     const hyphenCellWiki = twoPersonWiki();
     writeLogFile(

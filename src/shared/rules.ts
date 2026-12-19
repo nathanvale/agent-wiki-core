@@ -19,7 +19,11 @@ export type RecordIdReading =
   | { readonly kind: "absent" }
   | { readonly kind: "blank" }
   | { readonly kind: "id"; readonly recordId: string }
-  | { readonly kind: "unclear"; readonly candidates: readonly string[] };
+  | {
+      readonly kind: "unclear";
+      readonly candidates: readonly string[];
+      readonly malformedValues: readonly string[];
+    };
 
 export type MarkdownFile = {
   readonly path: string;

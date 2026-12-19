@@ -26,6 +26,7 @@ describe("AC-14: flow-style mapping headers", () => {
     expect(parsed.recordIdReading).toEqual({
       kind: "unclear",
       candidates: ["area_first", "area_second"],
+      malformedValues: [],
     });
 
     const wiki = areaWiki(
@@ -90,6 +91,7 @@ describe("AC-14: flow-style mapping headers", () => {
         expected: {
           kind: "unclear",
           candidates: ["area_first", "area_second"],
+          malformedValues: [],
         },
       },
       {
@@ -99,6 +101,7 @@ describe("AC-14: flow-style mapping headers", () => {
         expected: {
           kind: "unclear",
           candidates: ["area_first", "area_second"],
+          malformedValues: [],
         },
       },
       {
@@ -107,6 +110,7 @@ describe("AC-14: flow-style mapping headers", () => {
         expected: {
           kind: "unclear",
           candidates: ["area_second"],
+          malformedValues: [],
         },
       },
     ];

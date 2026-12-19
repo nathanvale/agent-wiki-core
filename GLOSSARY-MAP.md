@@ -91,7 +91,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Maintainer skill | `.agents/skills/` | never under `skills/` |
 | Note contract | `src/note-contract/`, `src/note-contract/header/rules.ts` | `BaseFieldFinding`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
 | Note name | `src/note-name/` | `noteNameFindings`, `crossRecordNoteNameFindings`, `noteNameByteLimit`, `checkNoteNameBytes`, type `NoteNameBytesOutcome`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
-| Record ID, Record ID reading | `src/note-name/rules.ts`, `src/note-name/record-id.ts`, `src/shared/rules.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name`; type `RecordIdReading` (`absent`, `blank`, `id`, `unclear` with `candidates`) and field `recordIdReading` on `Note` |
+| Record ID, Record ID reading | `src/note-name/rules.ts`, `src/note-name/record-id.ts`, `src/shared/rules.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name`; type `RecordIdReading` (`absent`, `blank`, `id`, `unclear` with `candidates` and `malformedValues`) and field `recordIdReading` on `Note` |
 | Family table | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable` |
 | Table setting | `src/family-table/settings/` | `TableSettings`, `tableSettingKeys`, `checkTableSettings` |
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |

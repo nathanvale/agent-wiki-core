@@ -191,6 +191,7 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
       expect(parsed.recordIdReading, entry.name).toEqual({
         kind: "unclear",
         candidates: ["area_example"],
+        malformedValues: [],
       });
 
       const wiki = areaWiki(
@@ -313,6 +314,7 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
     expect(parsed.recordIdReading).toEqual({
       kind: "unclear",
       candidates: ["area_first", "area_second"],
+      malformedValues: [],
     });
 
     const wiki = areaWiki(
@@ -359,6 +361,7 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
     expect(parsed.recordIdReading).toEqual({
       kind: "unclear",
       candidates: [],
+      malformedValues: [],
     });
 
     const wiki = areaWiki(
@@ -420,6 +423,7 @@ describe("generated class test: key spellings across valid and invalid headers",
           expect(invalidNote.recordIdReading, `invalid ${line}`).toEqual({
             kind: "unclear",
             candidates: [id],
+            malformedValues: [],
           });
           checkedCount += 1;
         }

@@ -117,31 +117,37 @@ export function parseHeaderOutcome(text: string): HeaderParseOutcome {
   }
 }
 
-function recordIdCandidatesFrom(value: unknown): readonly string[] {
+function stringValuesFrom(value: unknown): readonly string[] {
   if (typeof value === "string") {
-    return isRecordId(value) ? [value] : [];
+    return value === "" ? [] : [value];
   }
   if (Array.isArray(value)) {
     return value.flatMap((item) =>
-      typeof item === "string" && isRecordId(item) ? [item] : [],
+      typeof item === "string" && item !== "" ? [item] : [],
     );
   }
   return [];
 }
 
-function uniqueRecordIdCandidates(
-  values: readonly unknown[],
-): readonly string[] {
-  const seen = new Set<string>();
+function unclearRecordIdReading(values: readonly unknown[]): RecordIdReading {
+  const seenCandidates = new Set<string>();
   const candidates: string[] = [];
+  const seenMalformed = new Set<string>();
+  const malformedValues: string[] = [];
   for (const value of values) {
-    for (const candidate of recordIdCandidatesFrom(value)) {
-      if (seen.has(candidate)) continue;
-      seen.add(candidate);
-      candidates.push(candidate);
+    for (const item of stringValuesFrom(value)) {
+      if (isRecordId(item)) {
+        if (seenCandidates.has(item)) continue;
+        seenCandidates.add(item);
+        candidates.push(item);
+        continue;
+      }
+      if (seenMalformed.has(item)) continue;
+      seenMalformed.add(item);
+      malformedValues.push(item);
     }
   }
-  return candidates;
+  return { kind: "unclear", candidates, malformedValues };
 }
 
 function spanValuesOf(
@@ -158,10 +164,7 @@ function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
     case "invalid": {
       const spans = readHeaderFieldSpans(outcome.block, key);
       if (spans.length === 0) return { kind: "absent" };
-      return {
-        kind: "unclear",
-        candidates: uniqueRecordIdCandidates(spanValuesOf(spans)),
-      };
+      return unclearRecordIdReading(spanValuesOf(spans));
     }
     case "ok": {
       if (!Object.hasOwn(outcome.properties, key)) {
@@ -170,10 +173,7 @@ function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
       const value = outcome.properties[key];
       const spans = readHeaderFieldSpans(outcome.block, key);
       if (spans.length > 1) {
-        return {
-          kind: "unclear",
-          candidates: uniqueRecordIdCandidates([...spanValuesOf(spans), value]),
-        };
+        return unclearRecordIdReading([...spanValuesOf(spans), value]);
       }
       if (value === null || value === "") {
         return { kind: "blank" };
@@ -181,10 +181,7 @@ function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
       if (typeof value === "string" && isRecordId(value)) {
         return { kind: "id", recordId: value };
       }
-      return {
-        kind: "unclear",
-        candidates: uniqueRecordIdCandidates([value]),
-      };
+      return unclearRecordIdReading([value]);
     }
     default: {
       const unhandled: never = outcome;
