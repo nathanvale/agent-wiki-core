@@ -97,95 +97,72 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
 
   test(`C4 (Bun ${pinnedBunVersion}): Bun.YAML.parse resolves merge keys into own record_id, own key wins, and parseNote plus checkRecordId hold the resolved ID`, async () => {
     expect(Bun.version).toBe(pinnedBunVersion);
-    const singleMergeYaml = [
-      "base: &b",
-      "  record_id: area_example",
-      "<<: *b",
-    ].join("\n");
-    const singleParsed = Bun.YAML.parse(singleMergeYaml);
-    expect(typeof singleParsed).toBe("object");
-    expect(singleParsed).not.toBeNull();
-    if (typeof singleParsed === "object" && singleParsed !== null) {
-      expect(Object.hasOwn(singleParsed, "record_id")).toBe(true);
-      expect(Reflect.get(singleParsed, "record_id")).toBe("area_example");
-    }
-
-    const listMergeYaml = [
-      "first: &c",
-      "  record_id: area_first",
-      "second: &a",
-      "  record_id: area_second",
-      "<<: [*c, *a]",
-    ].join("\n");
-    const listParsed = Bun.YAML.parse(listMergeYaml);
-    expect(typeof listParsed).toBe("object");
-    expect(listParsed).not.toBeNull();
-    if (typeof listParsed === "object" && listParsed !== null) {
-      expect(Object.hasOwn(listParsed, "record_id")).toBe(true);
-      expect(Reflect.get(listParsed, "record_id")).toBe("area_first");
-    }
-
-    const ownWinsYaml = [
-      "base: &b",
-      "  record_id: area_from_merge",
-      "<<: *b",
-      "record_id: area_own",
-    ].join("\n");
-    const ownParsed = Bun.YAML.parse(ownWinsYaml);
-    expect(typeof ownParsed).toBe("object");
-    expect(ownParsed).not.toBeNull();
-    if (typeof ownParsed === "object" && ownParsed !== null) {
-      expect(Object.hasOwn(ownParsed, "record_id")).toBe(true);
-      expect(Reflect.get(ownParsed, "record_id")).toBe("area_own");
-    }
-
-    const mergedPath = "wiki/areas/merged.md";
-    const mergedText = areaNoteWithRecordIdLines(singleMergeYaml);
-    const parsedMerged = parseNote(mergedPath, mergedText);
-    expect(parsedMerged.recordId).toBe("area_example");
-    expect(parsedMerged.recordIdReading).toEqual({
-      kind: "id",
-      recordId: "area_example",
-    });
-
-    const listMergedPath = "wiki/areas/list-merged.md";
-    const listMergedText = areaNoteWithRecordIdLines(
-      listMergeYaml,
-      "List Merged Area",
-    );
-    const parsedListMerged = parseNote(listMergedPath, listMergedText);
-    expect(parsedListMerged.recordId).toBe("area_first");
-    expect(parsedListMerged.recordIdReading).toEqual({
-      kind: "id",
-      recordId: "area_first",
-    });
-
-    const ownPath = "wiki/areas/own.md";
-    const ownText = areaNoteWithRecordIdLines(ownWinsYaml, "Own Area");
-    const parsedOwn = parseNote(ownPath, ownText);
-    expect(parsedOwn.recordId).toBe("area_own");
-    expect(parsedOwn.recordIdReading).toEqual({
-      kind: "id",
-      recordId: "area_own",
-    });
-
-    const wiki = areaWiki(
+    const mergeCases: readonly {
+      readonly path: string;
+      readonly title: string;
+      readonly yaml: string;
+      readonly expectedId: string;
+    }[] = [
       {
-        [mergedPath]: mergedText,
-        [listMergedPath]: listMergedText,
-        [ownPath]: ownText,
+        path: "wiki/areas/merged.md",
+        title: "Merged Area",
+        yaml: ["base: &b", "  record_id: area_example", "<<: *b"].join("\n"),
+        expectedId: "area_example",
       },
-      folders.track,
-    );
-    expect(
-      await checkRecordId({ wikiRoot: wiki, recordId: "area_example" }),
-    ).toEqual({ kind: "held", path: mergedPath });
-    expect(
-      await checkRecordId({ wikiRoot: wiki, recordId: "area_first" }),
-    ).toEqual({ kind: "held", path: listMergedPath });
-    expect(
-      await checkRecordId({ wikiRoot: wiki, recordId: "area_own" }),
-    ).toEqual({ kind: "held", path: ownPath });
+      {
+        path: "wiki/areas/list-merged.md",
+        title: "List Merged Area",
+        yaml: [
+          "first: &c",
+          "  record_id: area_first",
+          "second: &a",
+          "  record_id: area_second",
+          "<<: [*c, *a]",
+        ].join("\n"),
+        expectedId: "area_first",
+      },
+      {
+        path: "wiki/areas/own.md",
+        title: "Own Area",
+        yaml: [
+          "base: &b",
+          "  record_id: area_from_merge",
+          "<<: *b",
+          "record_id: area_own",
+        ].join("\n"),
+        expectedId: "area_own",
+      },
+    ];
+
+    const notes: Record<string, string> = {};
+    for (const entry of mergeCases) {
+      const parsedYaml = Bun.YAML.parse(entry.yaml);
+      expect(typeof parsedYaml, entry.path).toBe("object");
+      expect(parsedYaml, entry.path).not.toBeNull();
+      if (typeof parsedYaml === "object" && parsedYaml !== null) {
+        expect(Object.hasOwn(parsedYaml, "record_id"), entry.path).toBe(true);
+        expect(Reflect.get(parsedYaml, "record_id"), entry.path).toBe(
+          entry.expectedId,
+        );
+      }
+
+      const noteText = areaNoteWithRecordIdLines(entry.yaml, entry.title);
+      notes[entry.path] = noteText;
+      const parsedNote = parseNote(entry.path, noteText);
+      expect(parsedNote.recordId, entry.path).toBe(entry.expectedId);
+      expect(parsedNote.recordIdReading, entry.path).toEqual({
+        kind: "id",
+        recordId: entry.expectedId,
+      });
+    }
+
+    const wiki = areaWiki(notes, folders.track);
+    for (const entry of mergeCases) {
+      expect(
+        await checkRecordId({ wikiRoot: wiki, recordId: entry.expectedId }),
+        entry.path,
+      ).toEqual({ kind: "held", path: entry.path });
+    }
     expect(
       await checkRecordId({ wikiRoot: wiki, recordId: "area_from_merge" }),
     ).toEqual({ kind: "free" });
