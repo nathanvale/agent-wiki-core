@@ -36,10 +36,12 @@ import {
 } from "./record-lists.ts";
 import type { RhythmRecordLists } from "./rules.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 
 type RhythmRecordsOptions = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly sources: IngestionDeclarations["sources"];
   readonly kinds: IngestionDeclarations["kinds"];
   readonly families: readonly string[];

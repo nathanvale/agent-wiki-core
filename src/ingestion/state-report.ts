@@ -1,5 +1,6 @@
 import { command, commonCauses, station } from "agent-cli-kernel";
 import { stateReportIdentity } from "../shared/state-folders.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import {
   noEffects,
   noInput,
@@ -36,6 +37,7 @@ export function stateReportFor<const Cli extends string>(
   cli: Cli,
   ingestion: Pick<IngestionOption, "state">,
   environment: Readonly<Record<string, string | undefined>>,
+  suite?: SuiteFolder,
 ) {
   const identity = stateReportIdentity(cli);
   return command({
@@ -79,7 +81,12 @@ export function stateReportFor<const Cli extends string>(
     ],
     plain: statePlainLines,
     run: async (_input, context) => {
-      const read = await readStateReport({ ingestion, environment, cli });
+      const read = await readStateReport({
+        ingestion,
+        environment,
+        cli,
+        ...(suite === undefined ? {} : { suite }),
+      });
       if (read.kind === "refused")
         return context.result(preconditionUnmet(identity), {
           message: read.message,

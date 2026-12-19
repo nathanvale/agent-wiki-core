@@ -54,6 +54,7 @@ export type FixtureStateHandle = Pick<
 
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
+  readonly suite?: string;
   readonly calendar?: WikiCoreOptions["calendar"];
   readonly familyClock?: () => Date;
   readonly stateOnly?: boolean;
@@ -156,6 +157,7 @@ function baseCoreOptions(settings: FixtureSettings) {
   return {
     repoRoot,
     environment: settings.environment,
+    ...(settings.suite === undefined ? {} : { suite: settings.suite }),
     noteRules: fixtureNoteRules,
     crossRecordRules: fixtureCrossRecordRules,
     ...(settings.noteSurface === undefined
@@ -211,7 +213,12 @@ function plainFixture(settings: FixtureSettings) {
 }
 
 function createFixtureState(settings: FixtureSettings) {
-  const folders = wikiStateFolders(cliName, settings.environment);
+  const folders =
+    settings.suite === undefined
+      ? wikiStateFolders(cliName, settings.environment)
+      : wikiStateFolders(cliName, settings.environment, {
+          suite: settings.suite,
+        });
   const state = stateAddon({
     root: folders.state,
     report: stateReportIdentity(cliName),

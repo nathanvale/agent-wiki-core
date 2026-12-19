@@ -5,6 +5,7 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import {
   ownerRequiredRefusal,
   unattendedModeOf,
@@ -36,6 +37,7 @@ const writeEffect = "item-store.write";
 
 type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly ingestion: IngestionOption;
   readonly calendar: WikiCalendar;
   readonly noteSurface: NoteSurfaceFactory;
@@ -151,6 +153,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
             identity,
             wikiRoot,
             environment: options.environment,
+            ...(options.suite === undefined ? {} : { suite: options.suite }),
             state,
             stateContext: context.state,
             surface,
@@ -178,6 +181,9 @@ export function ingestionBatchPushFor<const Cli extends string>(
                 ingestion: options.ingestion,
                 calendar: options.calendar,
                 environment: options.environment,
+                ...(options.suite === undefined
+                  ? {}
+                  : { suite: options.suite }),
                 stateContext: context.state,
                 surface,
                 unattended,

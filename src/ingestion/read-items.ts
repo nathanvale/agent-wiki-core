@@ -1,4 +1,5 @@
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import { parseSuiteFolder, type SuiteFolder } from "../shared/state-folders.ts";
 import type { StoredCoverageClaim } from "../shared/item-store/coverage.ts";
 import type { StoredItemConsent } from "../shared/item-store/item-consent.ts";
 import type {
@@ -165,10 +166,23 @@ export function readStoredItems(
       message: parsed.message,
     };
   }
+  let suite: SuiteFolder | undefined;
+  if (parsed.value.suite !== undefined) {
+    const parsedSuite = parseSuiteFolder(parsed.value.suite);
+    if (!parsedSuite.ok) {
+      return {
+        kind: "refused",
+        reason: "invalid-filter",
+        message: parsedSuite.message,
+      };
+    }
+    suite = parsedSuite.value;
+  }
   const resolved = resolveOptionalItemStore({
     cli: parsed.value.cli,
     wikiRoot: parsed.value.wikiRoot,
     environment: parsed.value.environment,
+    ...(suite === undefined ? {} : { suite }),
   });
   switch (resolved.kind) {
     case "none": {

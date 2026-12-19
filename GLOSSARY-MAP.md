@@ -121,5 +121,6 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Locator scheme, Opaque code, Original resolver | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, types `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome`, `OriginalAccess`, `OriginalOutcome`, `OriginalResolver` on `./ingestion`, source field `locator`, batch finding kind `locator-scheme` |
 | Summary mismatch |  | kind `summary-mismatch` |
 | Agent guard | `src/agent-guard/`, `examples/agent-guard/` | export entry `./agent-guard`, `editDecision`, `agentGuardRefusalMessage`, `agentGuardUnreadableRequestMessage`, `agentGuardMissingWikiRootMessage`, `agentHarnessMarkers`, `wikiCommandMarker` |
+| Suite folder | `src/shared/state-folders.ts` | option `suite` on `WikiCoreOptions`, `wikiStateFolders`, and `ReadStoredItemsOptions`; `SuiteFolder`, `parseSuiteFolder` |
 
 Rows without folders fix future names. Add new terms to [GLOSSARY.md](GLOSSARY.md) in the same pull request.

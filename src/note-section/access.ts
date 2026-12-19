@@ -1,4 +1,5 @@
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import {
   resolveOptionalItemStore,
   resolveRequiredItemStore,
@@ -27,6 +28,7 @@ const stateReportSuffix = ".state.report";
 
 type SectionAccessOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly calendar: WikiCalendar;
   readonly ingestion?: {
     readonly families: readonly string[];
@@ -63,6 +65,7 @@ export function assertRelationshipHighestLevel(
 type SectionStoreConfig = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly calendar: WikiCalendar;
 };
 
@@ -201,6 +204,7 @@ export function createSectionAccessFor(
       : {
           cli: cliNameFromIngestion(options.ingestion),
           environment: options.environment,
+          ...(options.suite === undefined ? {} : { suite: options.suite }),
           calendar: options.calendar,
         };
   accessContextMap.set(access, {
@@ -217,15 +221,22 @@ export function sectionContextOf(
   return accessContextMap.get(access) ?? null;
 }
 
+function sectionStoreTarget(store: SectionStoreConfig, wikiRoot: string) {
+  return {
+    cli: store.cli,
+    environment: store.environment,
+    wikiRoot,
+    ...(store.suite === undefined ? {} : { suite: store.suite }),
+  };
+}
+
 export function resolveOptionalSectionStore(
   context: SectionAccessContext,
 ): ResolvedOptionalSectionStore {
   if (context.store === null) return { kind: "none" };
-  const outcome = resolveOptionalItemStore({
-    cli: context.store.cli,
-    environment: context.store.environment,
-    wikiRoot: context.wikiRoot,
-  });
+  const outcome = resolveOptionalItemStore(
+    sectionStoreTarget(context.store, context.wikiRoot),
+  );
   if (outcome.kind === "refused") {
     return {
       kind: "refused",
@@ -248,11 +259,9 @@ export function resolveRequiredSectionStore(
       },
     };
   }
-  const outcome = resolveRequiredItemStore({
-    cli: context.store.cli,
-    environment: context.store.environment,
-    wikiRoot: context.wikiRoot,
-  });
+  const outcome = resolveRequiredItemStore(
+    sectionStoreTarget(context.store, context.wikiRoot),
+  );
   if (outcome.kind === "refused") {
     return {
       kind: "refused",

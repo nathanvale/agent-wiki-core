@@ -1,5 +1,6 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import {
   resolveItemSubjects,
@@ -28,6 +29,7 @@ import { refusalLine } from "../shared/refusal-line.ts";
 
 type ItemStoreSummaryOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly ingestion: IngestionOption;
   readonly noteSurface: NoteSurfaceFactory;
 };
@@ -68,6 +70,7 @@ async function runItemStoreSummary(
     cli,
     environment: options.environment,
     wikiRoot,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
   });
   if (resolved.kind === "refused") {
     return { kind: "refused", message: resolved.message };

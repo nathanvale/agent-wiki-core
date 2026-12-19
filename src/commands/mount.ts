@@ -16,10 +16,6 @@ import {
 } from "../ingestion/option.ts";
 import { ingestionBatchPlanFor } from "../ingestion/plan.ts";
 import { ingestionBatchPushFor } from "../ingestion/push.ts";
-import {
-  assertIngestionDeclarations,
-  type IngestionDeclarations,
-} from "../ingestion/rules.ts";
 import { stateReportFor } from "../ingestion/state-report.ts";
 import { itemStoreSummaryFor } from "../ingestion/summary.ts";
 import { notesCauses } from "../note/causes.ts";
@@ -37,7 +33,6 @@ import type {
   NoteSurfaceFactory,
   SectionAccess,
   SectionHeading,
-  SurfaceProfile,
 } from "../note-surface/rules.ts";
 import {
   assertRelationshipHighestLevel,
@@ -60,6 +55,7 @@ import {
   type Calendars,
 } from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { unattendedCauses } from "../shared/unattended/causes.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import {
@@ -67,15 +63,19 @@ import {
   commandOwnedSectionsFor,
 } from "./chapter-commands.ts";
 import {
+  assertOptionalSuite,
   assertStateHandle,
   assertStrictestIngestionKinds,
+  declaredIngestionFor,
   mountError,
+  probeSurfaceProfile,
 } from "./mount-options.ts";
 
 export type WikiStateHandle = IngestionOption["state"];
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
+    readonly suite?: string;
     readonly calendar?: {
       readonly timeZone?: string;
       readonly clock?: () => Date;
@@ -92,7 +92,8 @@ export type WikiCoreOptions = NoteCheckOptions &
     readonly commandOwnedSections?: readonly SectionHeading[];
   };
 
-type ResolvedWikiCoreOptions = WikiCoreOptions & {
+type ResolvedWikiCoreOptions = Omit<WikiCoreOptions, "suite"> & {
+  readonly suite?: SuiteFolder;
   readonly calendars: Calendars;
   readonly noteSurface: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
@@ -124,29 +125,12 @@ function calendarSettingsFrom(options: WikiCoreOptions): CalendarSettings {
   };
 }
 
-function declaredIngestionFor(
-  ingestion: IngestionOption | undefined,
-): IngestionDeclarations | undefined {
-  if (ingestion === undefined) return undefined;
-  assertIngestionDeclarations(ingestion);
-  return ingestion;
-}
-
-function probeSurfaceProfile(
-  noteSurface: NoteSurfaceFactory,
-): SurfaceProfile | null {
-  try {
-    return noteSurface({ wikiRoot: "", families: [] }).profile;
-  } catch (error) {
-    if (error instanceof Error) return null;
-    throw error;
-  }
-}
-
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
   wikiRoot?: string,
 ): ResolvedWikiCoreOptions {
+  const { suite: rawSuite, ...restOptions } = options;
+  const suite = assertOptionalSuite(rawSuite);
   if (options.family !== undefined) {
     assertFamilyOptions(options.family);
   }
@@ -170,7 +154,8 @@ function withDefaultNoteSurface(
   const calendars = assertCalendars(calendarSettingsFrom(options));
   const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
-    ...options,
+    ...restOptions,
+    ...(suite === undefined ? {} : { suite }),
     calendars,
     noteSurface,
     ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
@@ -317,7 +302,7 @@ function stateOnlyCommandsFor<const Cli extends string>(
 ) {
   return [
     ...noteWriteCommandsFor(cli, options, state),
-    stateReportFor(cli, { state }, options.environment),
+    stateReportFor(cli, { state }, options.environment, options.suite),
   ] as const;
 }
 
@@ -327,29 +312,27 @@ function ingestionCommandsFor<const Cli extends string>(
   ingestion: IngestionOption,
 ) {
   assertIngestionOption(cli, ingestion);
+  const shared = {
+    environment: options.environment,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
+    ingestion,
+    noteSurface: options.noteSurface,
+  };
   return [
     ...noteWriteCommandsFor(cli, options, ingestion.state),
     ingestionBatchPlanFor(cli, {
-      environment: options.environment,
-      ingestion,
+      ...shared,
       calendar: options.calendars.ingestion,
-      noteSurface: options.noteSurface,
     }),
     ingestionBatchPushFor(cli, {
-      environment: options.environment,
-      ingestion,
+      ...shared,
       calendar: options.calendars.ingestion,
-      noteSurface: options.noteSurface,
       ...(options.relationship === undefined
         ? {}
         : { relationshipSectionHeading: options.relationship.sectionHeading }),
     }),
-    itemStoreSummaryFor(cli, {
-      environment: options.environment,
-      ingestion,
-      noteSurface: options.noteSurface,
-    }),
-    stateReportFor(cli, ingestion, options.environment),
+    itemStoreSummaryFor(cli, shared),
+    stateReportFor(cli, ingestion, options.environment, options.suite),
   ] as const;
 }
 

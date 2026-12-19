@@ -18,6 +18,7 @@ import {
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { wikiStateFolders } from "../../shared/state-folders.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 import {
   noEffects,
   noInput,
@@ -111,6 +112,7 @@ type CapturePushRunner = (input: {
 
 type ReflectionAddOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly declarations: IngestionDeclarations;
   readonly state: StateHandle;
   readonly relationship: RelationshipSettings;
@@ -259,11 +261,10 @@ async function runReflectionAdd(input: {
   readonly surface: ReturnType<NoteSurfaceFactory>;
 }): Promise<CaptureCommandOutcome> {
   const { options } = input;
-  const folders = wikiStateFolders(
-    input.cli,
-    options.environment,
-    input.wikiRoot,
-  );
+  const folders = wikiStateFolders(input.cli, options.environment, {
+    wikiRoot: input.wikiRoot,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
+  });
   if (!folders.resolved) {
     return preconditionRefusal(folders.message, null);
   }

@@ -29,6 +29,7 @@ import { isPatternDecisionLogRow } from "../relationship/pattern/decisions/rules
 import { parseRelationshipSection } from "../relationship/section/rules.ts";
 import type { WeeklyLogRow } from "../relationship/weekly-log/rules.ts";
 import { readStoredBlockVersions } from "../shared/item-store/block-read.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 
@@ -43,6 +44,7 @@ export type RecordSectionSummary = {
 export type BlockStoreContext = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly wikiRoot: string;
 };
 
@@ -115,6 +117,9 @@ async function readRecordSectionSummary(input: {
     const stored = readStoredBlockVersions({
       cli: input.blockStore.cli,
       environment: input.blockStore.environment,
+      ...(input.blockStore.suite === undefined
+        ? {}
+        : { suite: input.blockStore.suite }),
       wikiRoot: input.blockStore.wikiRoot,
       recordId: input.recordId,
       section: input.sectionHeading,

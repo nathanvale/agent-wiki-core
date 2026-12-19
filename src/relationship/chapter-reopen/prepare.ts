@@ -47,6 +47,7 @@ import { refusalLine } from "../../shared/refusal-line.ts";
 export type ChapterReopenCommandOptions = Pick<
   ChapterApplyCommandOptions,
   | "environment"
+  | "suite"
   | "families"
   | "state"
   | "relationship"
@@ -291,6 +292,7 @@ export function resolveStoreSelection(
   const resolved = resolveRequiredItemStore({
     cli: options.cli,
     environment: options.environment,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
     wikiRoot,
   });
   if (resolved.kind === "refused") {

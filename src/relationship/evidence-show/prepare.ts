@@ -49,9 +49,11 @@ import {
   indexEligibleRecordItems,
 } from "./resolve/rules.ts";
 import { hasRepair, refusalLine } from "../../shared/refusal-line.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 
 export type EvidenceShowCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly sources: IngestionDeclarations["sources"];
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;
@@ -149,6 +151,9 @@ function readStoreForEvidence(input: {
   const storedBlocks = readStoredBlockVersions({
     cli: input.cli,
     environment: input.options.environment,
+    ...(input.options.suite === undefined
+      ? {}
+      : { suite: input.options.suite }),
     wikiRoot: input.wikiRoot,
     recordId: input.recordId,
     section: input.options.relationship.sectionHeading,
@@ -159,6 +164,9 @@ function readStoreForEvidence(input: {
   const storedItems = readItemStoreForPlan({
     cli: input.cli,
     environment: input.options.environment,
+    ...(input.options.suite === undefined
+      ? {}
+      : { suite: input.options.suite }),
     wikiRoot: input.wikiRoot,
     scheduledSources: scheduledSourcesOf(input.options.sources),
     readOnly: true,

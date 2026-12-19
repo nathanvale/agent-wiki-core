@@ -131,6 +131,7 @@ function resolveWeeklyLogBlockStore(
         ? {
             cli: options.cli,
             environment: options.environment ?? {},
+            ...(options.suite === undefined ? {} : { suite: options.suite }),
             wikiRoot,
           }
         : null,

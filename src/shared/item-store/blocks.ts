@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { wikiStateFolders } from "../state-folders.ts";
+import type { SuiteFolder } from "../state-folders.ts";
 import { hasTable, readingStore, writingStore } from "./database.ts";
 import type { StoreOutcome, StoreWriteOutcome } from "./database.ts";
 import { readItemStoreId, selectItemStore } from "./identity.ts";
@@ -47,6 +48,7 @@ type ItemStoreTarget = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly wikiRoot: string;
+  readonly suite?: SuiteFolder;
 };
 
 type RequiredItemStoreOutcome =
@@ -60,11 +62,10 @@ type OptionalItemStoreOutcome =
 export function resolveRequiredItemStore(
   target: ItemStoreTarget,
 ): RequiredItemStoreOutcome {
-  const folders = wikiStateFolders(
-    target.cli,
-    target.environment,
-    target.wikiRoot,
-  );
+  const folders = wikiStateFolders(target.cli, target.environment, {
+    wikiRoot: target.wikiRoot,
+    ...(target.suite === undefined ? {} : { suite: target.suite }),
+  });
   if (!folders.resolved) {
     return { kind: "refused", message: folders.message };
   }

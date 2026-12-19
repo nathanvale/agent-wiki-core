@@ -4,6 +4,7 @@ import type {
   FamilyStoreUse,
 } from "../family/check-read/rules.ts";
 import type { StateReportRead } from "../ingestion/state-report/rules.ts";
+import type { SuiteFolder } from "../shared/state-folders.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { readWikiFilesOnce } from "../shared/wiki-read.ts";
 import { readRhythmStatus } from "./rhythm-status/read.ts";
@@ -29,6 +30,7 @@ export function rhythmStatusFor<const Cli extends string>(
   cli: Cli,
   options: {
     readonly environment: Readonly<Record<string, string | undefined>>;
+    readonly suite?: SuiteFolder;
     readonly calendar: Parameters<typeof readRhythmStatus>[0]["calendar"];
     readonly readStateReport: () => Promise<StateReportRead>;
     readonly readRecords: (
@@ -57,6 +59,7 @@ export function rhythmStatusFor<const Cli extends string>(
           cli,
           wikiRoot,
           environment: options.environment,
+          ...(options.suite === undefined ? {} : { suite: options.suite }),
           calendar: options.calendar,
           readStateReport: options.readStateReport,
           readRecords: (run) => options.readRecords(wikiRoot, run),

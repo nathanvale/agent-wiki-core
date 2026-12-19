@@ -419,7 +419,10 @@ export async function prepareBriefRefresh(input: {
       ? await prepareOneRecord(shared, input.mode.recordId)
       : await prepareAllRecords(shared);
   if ("kind" in prepared) return prepared;
-  const folders = wikiStateFolders(options.cli, options.environment, wikiRoot);
+  const folders = wikiStateFolders(options.cli, options.environment, {
+    wikiRoot,
+    ...(options.suite === undefined ? {} : { suite: options.suite }),
+  });
   const selected = folders.resolved
     ? selectItemStore(wikiRoot, folders.itemStore)
     : null;

@@ -58,6 +58,7 @@ import {
   unchangedApplyOutcome,
 } from "./settle.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
+import type { SuiteFolder } from "../../shared/state-folders.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -77,6 +78,7 @@ export type ChapterReopenStoreSeam = {
 
 export type ChapterApplyCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly suite?: SuiteFolder;
   readonly sources: IngestionDeclarations["sources"];
   readonly families: readonly string[];
   readonly state: StateHandle;
