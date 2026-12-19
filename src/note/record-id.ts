@@ -222,14 +222,17 @@ export function noteRecordIdApplyFor<const Cli extends string>(
         parsed["--plan-fingerprint"],
       );
       if (expectedFingerprint === null) {
+        const noteArgument =
+          parsed["--note"] !== undefined && parsed["--note"].trim() !== ""
+            ? parsed["--note"]
+            : "<path>";
         return context.result(
           preconditionUnmet(identity),
           refused(
             refusalLine({
               problem:
                 "Invalid --plan-fingerprint: expected a 64-character lowercase hex SHA-256 fingerprint.",
-              repair:
-                "run note record-id plan --wiki <root> and pass its planFingerprint to note record-id apply --wiki <root> --plan-fingerprint <sha256>.",
+              repair: `run note record-id plan --wiki <root> --note ${noteArgument} and pass its planFingerprint to note record-id apply --wiki <root> --note ${noteArgument} --plan-fingerprint <sha256>.`,
             }),
           ),
         );

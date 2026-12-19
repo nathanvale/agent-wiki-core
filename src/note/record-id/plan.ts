@@ -6,7 +6,7 @@ import {
   parseNote,
 } from "../../shared/markdown-sections.ts";
 import { listWikiFiledRecords } from "../../shared/record-resolution.ts";
-import { refusalLine } from "../../shared/refusal-line.ts";
+import { refusalLine, splitRepair } from "../../shared/refusal-line.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
 import { WikiReadRefusal } from "../../shared/wiki-read.ts";
@@ -24,10 +24,6 @@ import {
 } from "../edit/tables.ts";
 import { withRepair } from "../write.ts";
 import { fingerprintOfPlanEntries, type RecordIdPlanOutcome } from "./rules.ts";
-
-function stripTrailingRepair(message: string): string {
-  return message.replace(/\s*Repair:.*$/, "").trim();
-}
 
 function resolveTargetPath(
   wikiRoot: string,
@@ -144,6 +140,40 @@ function planEditRefusalProblem(
   }
 }
 
+function planEditRefusalRepair(
+  reason: NoteEditRefusalReason,
+  originalRepair: string | null,
+): string {
+  switch (reason) {
+    case "header-contract-refused":
+    case "header-parse-invalid":
+    case "header-write-repeated":
+    case "header-identity-immutable":
+    case "header-format-refused":
+      return "fix the header field named above and run note record-id plan again.";
+    case "family-table-invalid":
+    case "archetype-table-invalid":
+    case "note-utf8-invalid":
+    case "section-missing":
+    case "section-undeclared":
+    case "section-duplicate":
+    case "section-command-owned":
+    case "section-marked-block":
+    case "section-open-fence":
+    case "line-invalid":
+    case "line-not-found":
+    case "line-ambiguous":
+      return (
+        originalRepair ??
+        "fix the problem named above and run note record-id plan again."
+      );
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
 function planGrantedNoteEdit(input: {
   readonly notePath: string;
   readonly noteBytes: Uint8Array;
@@ -176,7 +206,10 @@ function planGrantedNoteEdit(input: {
     input.grant,
   );
   if (planned.kind === "refused") {
-    const detail = stripTrailingRepair(planned.message);
+    const split = splitRepair(planned.message);
+    const detail = split === null ? planned.message.trim() : split.problem;
+    const originalRepair =
+      split === null || split.repair === "" ? null : split.repair;
     const problem = planEditRefusalProblem(
       input.notePath,
       planned.reason,
@@ -190,8 +223,7 @@ function planGrantedNoteEdit(input: {
           code: "record-id-not-assignable",
           cause: refusalLine({
             problem,
-            repair:
-              "fix the header field named above and run note record-id plan again.",
+            repair: planEditRefusalRepair(planned.reason, originalRepair),
           }),
         },
       ],

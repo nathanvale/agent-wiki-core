@@ -169,8 +169,7 @@ async function applyPlannedOutcome(input: {
       causeCode: blockedCauseFor(ran.txOutcome.kind),
       message: refusalLine({
         problem: `Note record-id apply refused (${ran.txOutcome.kind}) for ${target.entry.note}.`,
-        repair:
-          "inspect state report, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
+        repair: `inspect state report, then run note record-id plan --wiki <root> --note ${target.entry.note} and note record-id apply --wiki <root> --note ${target.entry.note} --plan-fingerprint <sha256> again.`,
       }),
     };
   }
@@ -185,8 +184,7 @@ async function applyPlannedOutcome(input: {
       kind: "unconfirmed",
       message: refusalLine({
         problem: `Note record-id apply started for ${target.entry.note} and did not confirm.`,
-        repair:
-          "run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
+        repair: `run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note ${target.entry.note}: if it reports planned, run note record-id apply --wiki <root> --note ${target.entry.note} --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).`,
       }),
       transaction: ran.txOutcome.proof,
     };

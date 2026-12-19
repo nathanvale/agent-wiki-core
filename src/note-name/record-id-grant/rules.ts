@@ -162,13 +162,18 @@ function checkReading(note: Note): RecordIdGrantOutcome | null {
   }
 }
 
+function singleQuoteForShell(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function checkLostRecordId(note: Note): RecordIdGrantOutcome | null {
   const markers = readBlockMarkers(bodyOf(note), 0);
   if (markers.markers.length === 0) return null;
+  const quotedPath = singleQuoteForShell(note.path);
   return refused(
     "record-id-lost",
     `Note "${note.path}" has no record_id line but carries agent-wiki-core-block markers; no route derives a new ID for this note.`,
-    `for a lost line, run git log --follow -p -S 'record_id:' -- ${note.path} and restore the record_id line in Obsidian; for a copy, remove the copied marker lines in Obsidian and run note record-id plan again.`,
+    `for a lost line, run git log --follow -p -S 'record_id:' -- ${quotedPath} and restore the record_id line in Obsidian; for a copy, remove the copied marker lines in Obsidian and run note record-id plan again.`,
   );
 }
 

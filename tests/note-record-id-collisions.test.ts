@@ -353,7 +353,7 @@ describe("AC-04 & AC-16: holders and lost record ID markers", () => {
         "no route derives a new ID for this note",
       );
       expect(res.envelope.message, item.label).toContain(
-        "git log --follow -p -S 'record_id:' -- wiki/areas/example.md",
+        "git log --follow -p -S 'record_id:' -- 'wiki/areas/example.md'",
       );
       expect(res.envelope.message, item.label).toContain("Obsidian");
       expect(res.envelope.message, item.label).toContain("copied marker lines");

@@ -41,9 +41,9 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       cli,
       identity,
       unresolvedRepair:
-        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path> and note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> again or restore the note from git.",
       unconfirmedRepair:
-        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again or restore the note from git.",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path>: if it reports planned, run note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
       unavailableRepair:
         "Inspect the state folder and note surface, then run note record-id apply again.",
       unconfirmedTrigger:
