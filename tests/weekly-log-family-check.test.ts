@@ -1,79 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fixtureWiki } from "./fixtures/consumer.ts";
-import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
-  defaultRelationshipSettings,
-  relationshipPersonNote,
-  relationshipPersonTable,
-} from "./support/relationship.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
-
-const validHeader =
-  "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
-
-const defaultRow: Readonly<Record<string, string>> = {
-  id: "L1",
-  date: "2026-05-04",
-  week: "2026-W19",
-  record: "person_ada_mercer",
-  kind: "interaction",
-  what: "Met at the community garden gate.",
-  event: "-",
-  evidence: "chat:msg-1",
-  refs: "-",
-  archetype: "-",
-  level: "normal",
-  seal: "-",
-};
-
-function makeRow(overrides: Readonly<Record<string, string>> = {}): string {
-  const fields: Readonly<Record<string, string>> = {
-    ...defaultRow,
-    ...overrides,
-  };
-  return Object.keys(defaultRow)
-    .map((key) => fields[key])
-    .join("\t");
-}
-
-function twoPersonWiki(): string {
-  return familyWikiFixture({
-    table: relationshipPersonTable,
-    notes: {
-      "wiki/people/ada-mercer.md": relationshipPersonNote({
-        recordId: "person_ada_mercer",
-      }),
-      "wiki/people/ben-okafor.md": relationshipPersonNote({
-        recordId: "person_ben_okafor",
-      })
-        .replaceAll("Ada Mercer", "Ben Okafor")
-        .replace('summary: "Ada ', 'summary: "Ben '),
-    },
-  });
-}
-
-function writeLogFile(wiki: string, name: string, content: string): void {
-  const folder = join(wiki, "weekly-log");
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, name), content);
-}
-
-async function runRelationshipFamilyCheck(wiki: string) {
-  const cli = fixtureWiki({
-    environment: {},
-    ingestion: false,
-    relationship: defaultRelationshipSettings,
-  });
-  const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
-  expect(outcome.kind).toBe("envelope");
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from family check.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  return readFamilyCheckFindings(outcome.envelope.result.data);
-}
+  makeRow,
+  runRelationshipFamilyCheck,
+  twoPersonWiki,
+  validHeader,
+  writeLogFile,
+} from "./support/weekly-log-family-check.ts";
 
 describe("weekly-log family check: no-folder invariance and shape rules", () => {
   test("wiki without weekly-log folder gives identical output; adding a broken file produces a weekly-log finding", async () => {
@@ -410,95 +342,6 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         kind: entry.expectedKind,
         detail: entry.expectedDetail,
       })),
-    );
-  });
-
-  test("accepts hyphenated Spec A record IDs, refuses '-', and rejects contact values in record without echoing them", async () => {
-    const hyphenatedWiki = familyWikiFixture({
-      table: relationshipPersonTable,
-      notes: {
-        "wiki/people/ada-mercer.md": relationshipPersonNote({
-          recordId: "person-ada",
-        }),
-      },
-    });
-    writeLogFile(
-      hyphenatedWiki,
-      "2026.tsv",
-      `${validHeader}\n${makeRow({ record: "person-ada" })}\n`,
-    );
-    expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([
-      {
-        path: "weekly-log/2026.tsv",
-        check: "weekly-log",
-        kind: "log-record-missing",
-        line: 2,
-        detail:
-          'weekly-log/2026.tsv:2: Record "person-ada" does not resolve to one filed record.',
-      },
-    ]);
-
-    const hyphenCellWiki = twoPersonWiki();
-    writeLogFile(
-      hyphenCellWiki,
-      "2026.tsv",
-      `${validHeader}\n${makeRow({ record: "-" })}\n`,
-    );
-    const hyphenFindings = await runRelationshipFamilyCheck(hyphenCellWiki);
-    expect(hyphenFindings).toEqual([
-      {
-        path: "weekly-log/2026.tsv",
-        check: "weekly-log",
-        kind: "log-row-record",
-        line: 2,
-        detail:
-          "weekly-log/2026.tsv:2: Invalid record ID; expected a valid record ID.",
-      },
-    ]);
-
-    const contactRecords = [
-      "ada@example.com",
-      "+61412345678",
-      "0412345678",
-    ] as const;
-    for (const record of contactRecords) {
-      const wiki = twoPersonWiki();
-      writeLogFile(
-        wiki,
-        "2026.tsv",
-        `${validHeader}\n${makeRow({ record })}\n`,
-      );
-      const findings = await runRelationshipFamilyCheck(wiki);
-      expect(findings).toEqual([
-        {
-          path: "weekly-log/2026.tsv",
-          check: "weekly-log",
-          kind: "log-row-record",
-          line: 2,
-          detail: "weekly-log/2026.tsv:2: Record ID contains a contact value.",
-        },
-      ]);
-      expect(findings[0]?.detail).not.toContain(record);
-    }
-  });
-
-  test("carriage return on line 2 does not hide valid line 3 from record and contact audits", async () => {
-    const wiki = twoPersonWiki();
-    const line2 = `${makeRow({ id: "L1" })}\r`;
-    const line3 = makeRow({
-      id: "L2",
-      record: "person_unfiled_guest",
-      what: "Left number 0412 345 678 at the gate.",
-    });
-    writeLogFile(wiki, "2026.tsv", `${validHeader}\n${line2}\n${line3}\n`);
-    const findings = await runRelationshipFamilyCheck(wiki);
-    expect(findings.map((finding) => finding.kind)).toEqual([
-      "log-row-shape",
-      "log-record-missing",
-      "log-contact-value",
-    ]);
-    expect(findings[0]?.detail).toBe(
-      "weekly-log/2026.tsv:2: Carriage return characters are not allowed; use LF line endings.",
     );
   });
 });
