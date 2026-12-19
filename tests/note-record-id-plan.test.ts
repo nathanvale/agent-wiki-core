@@ -111,6 +111,14 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
     expect(familyCheck.kind).toBe("envelope");
     if (familyCheck.kind !== "envelope") return;
     expect(familyCheck.exitCode, familyCheck.envelope.message).toBe(0);
+    const familyData = familyCheck.envelope.result.data;
+    expect(
+      familyData !== null &&
+        typeof familyData === "object" &&
+        !Array.isArray(familyData)
+        ? familyData.findings
+        : null,
+    ).toEqual([]);
 
     const listed = await filedRecords(
       obsidianNoteSurface({ wikiRoot: wiki, families: ["area", "project"] }),

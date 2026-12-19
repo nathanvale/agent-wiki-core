@@ -178,7 +178,8 @@
         "stderr": "",
         "result": {
           "commandIdentity": "fixture-wiki.family.check",
-          "causeCode": "SUCCESS_UNCHANGED"
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.findings": []
         }
       }
     },
