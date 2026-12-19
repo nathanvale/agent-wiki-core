@@ -332,14 +332,15 @@ function checkPostWriteInvariants(
   for (const descriptor of descriptors.values()) {
     if (descriptor.required !== true) continue;
     if (!hasPresentRequiredValue(headerFields, descriptor)) {
+      const missingProblem = `resulting header is missing required key "${descriptor.name}".`;
       const reason =
         descriptor.name === "record_id"
           ? refusalLine({
-              problem: 'resulting header is missing required key "record_id".',
+              problem: missingProblem,
               repair:
                 "run note record-id plan --wiki <root> to assign the note its record ID, then run the command again.",
             })
-          : `resulting header is missing required key "${descriptor.name}".`;
+          : missingProblem;
       return refusalFor(descriptor.name, "required", reason);
     }
   }
