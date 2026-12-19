@@ -144,6 +144,12 @@ function uniqueRecordIdCandidates(
   return candidates;
 }
 
+function spanValuesOf(
+  spans: readonly { readonly ok: boolean; readonly value?: unknown }[],
+): readonly unknown[] {
+  return spans.flatMap((span) => (span.ok ? [span.value] : []));
+}
+
 function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
   const key = "record_id" satisfies BaseFieldName;
   switch (outcome.kind) {
@@ -152,10 +158,9 @@ function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
     case "invalid": {
       const spans = readHeaderFieldSpans(outcome.block, key);
       if (spans.length === 0) return { kind: "absent" };
-      const values = spans.flatMap((span) => (span.ok ? [span.value] : []));
       return {
         kind: "unclear",
-        candidates: uniqueRecordIdCandidates(values),
+        candidates: uniqueRecordIdCandidates(spanValuesOf(spans)),
       };
     }
     case "ok": {
@@ -165,12 +170,9 @@ function recordIdReadingOf(outcome: HeaderParseOutcome): RecordIdReading {
       const value = outcome.properties[key];
       const spans = readHeaderFieldSpans(outcome.block, key);
       if (spans.length > 1) {
-        const spanValues = spans.flatMap((span) =>
-          span.ok ? [span.value] : [],
-        );
         return {
           kind: "unclear",
-          candidates: uniqueRecordIdCandidates([...spanValues, value]),
+          candidates: uniqueRecordIdCandidates([...spanValuesOf(spans), value]),
         };
       }
       if (value === null || value === "") {

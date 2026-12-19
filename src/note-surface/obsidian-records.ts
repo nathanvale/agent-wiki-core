@@ -95,26 +95,29 @@ function filedNotesForMount(
   readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
   readonly unclear: ReadonlyMap<string, readonly Note[]>;
 } {
-  const filed = records.flatMap((note) => {
+  const filed: { readonly note: Note; readonly family: string }[] = [];
+  const inFiledFolders: Note[] = [];
+  for (const note of records) {
     const placement = placementOf(note, table);
     if (
       (placement.kind !== "family-folder" &&
         placement.kind !== "family-free") ||
-      placement.effectiveFamily === null ||
       !sitsDirectlyIn(note.path, placement.folder)
-    )
-      return [];
-    return [{ note, family: placement.effectiveFamily.family }];
-  });
-  const filedNotes = filed.map((entry) => entry.note);
+    ) {
+      continue;
+    }
+    inFiledFolders.push(note);
+    if (placement.effectiveFamily === null) continue;
+    filed.push({ note, family: placement.effectiveFamily.family });
+  }
   return {
     enabled: groupedByRecordId(
       filed
         .filter((entry) => enabledFamilies.includes(entry.family))
         .map((entry) => entry.note),
     ),
-    anyFamily: groupedByRecordId(filedNotes),
-    unclear: groupedUnclearCandidates(filedNotes),
+    anyFamily: groupedByRecordId(filed.map((entry) => entry.note)),
+    unclear: groupedUnclearCandidates(inFiledFolders),
   };
 }
 

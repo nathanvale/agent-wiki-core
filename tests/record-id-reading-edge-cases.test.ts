@@ -1,101 +1,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRecordId } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { filedRecords } from "../src/shared/record-resolution.ts";
-import { familyWikiFixture } from "./support/family-wiki.ts";
+import {
+  areaNoteWithRecordIdLines,
+  areaWiki,
+  canonicalPeerNote,
+  createFolderTracker,
+  noteWithHeader,
+} from "./support/record-id-reading.ts";
 
 const pinnedBunVersion = "1.4.5";
-const readCapBytes = 64 * 1024 * 1024;
-const createdFolders: string[] = [];
+const independentReadCapBytes = 64 * 1024 * 1024;
+const folders = createFolderTracker();
 
 afterEach(() => {
-  while (createdFolders.length > 0) {
-    const folder = createdFolders.pop();
-    if (folder !== undefined) {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  }
+  folders.cleanAll();
 });
-
-const areaTable = {
-  baseTag: "example-wiki",
-  discoveryTags: ["general"],
-  tagLimit: 2,
-  summaryMaxLength: 200,
-  unfiledFolder: "wiki/inbox/",
-  familyFreeFolders: ["wiki/notes/"],
-  families: [
-    {
-      family: "area",
-      folder: "wiki/areas/",
-      familyFields: [],
-      headings: [{ name: "Overview", optional: false }],
-    },
-    {
-      family: "person",
-      folder: "wiki/people/",
-      familyFields: [],
-      headings: [{ name: "Overview", optional: false }],
-    },
-  ],
-};
-
-function areaWiki(notes: Readonly<Record<string, string>>): string {
-  const wiki = familyWikiFixture({
-    table: areaTable,
-    templates: {},
-    notes,
-  });
-  createdFolders.push(wiki);
-  return wiki;
-}
-
-function noteWithHeader(headerBody: string, title = "Example Area"): string {
-  return [
-    "---",
-    headerBody,
-    "---",
-    "",
-    `# ${title}`,
-    "",
-    "## Overview",
-    "",
-    "Fictional overview.",
-    "",
-  ].join("\n");
-}
-
-function areaNoteWithRecordIdLines(
-  recordIdLines: string,
-  title = "Example Area",
-): string {
-  return noteWithHeader(
-    [
-      "family: area",
-      `title: "${title}"`,
-      'summary: "Fictional area record."',
-      'created: "2026-11-01"',
-      "tags: [example-wiki]",
-      recordIdLines,
-    ].join("\n"),
-    title,
-  );
-}
-
-const canonicalPeerNote = noteWithHeader(
-  [
-    "family: person",
-    'title: "Peer Example"',
-    'summary: "Fictional person record."',
-    'created: "2026-11-01"',
-    "tags: [example-wiki]",
-    "record_id: person_peer_example",
-  ].join("\n"),
-  "Peer Example",
-);
 
 describe("C3: malformed record_id values read unclear, never absent", () => {
   const malformedCases: readonly {
@@ -134,10 +58,13 @@ describe("C3: malformed record_id values read unclear, never absent", () => {
         candidates: entry.candidates,
       });
 
-      const wiki = areaWiki({
-        [notePath]: noteText,
-        "wiki/people/peer.md": canonicalPeerNote,
-      });
+      const wiki = areaWiki(
+        {
+          [notePath]: noteText,
+          "wiki/people/peer.md": canonicalPeerNote,
+        },
+        folders.track,
+      );
       const surface = obsidianNoteSurface({
         wikiRoot: wiki,
         families: ["area", "person"],
@@ -221,6 +148,18 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
       recordId: "area_example",
     });
 
+    const listMergedPath = "wiki/areas/list-merged.md";
+    const listMergedText = areaNoteWithRecordIdLines(
+      listMergeYaml,
+      "List Merged Area",
+    );
+    const parsedListMerged = parseNote(listMergedPath, listMergedText);
+    expect(parsedListMerged.recordId).toBe("area_first");
+    expect(parsedListMerged.recordIdReading).toEqual({
+      kind: "id",
+      recordId: "area_first",
+    });
+
     const ownPath = "wiki/areas/own.md";
     const ownText = areaNoteWithRecordIdLines(ownWinsYaml, "Own Area");
     const parsedOwn = parseNote(ownPath, ownText);
@@ -230,13 +169,20 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
       recordId: "area_own",
     });
 
-    const wiki = areaWiki({
-      [mergedPath]: mergedText,
-      [ownPath]: ownText,
-    });
+    const wiki = areaWiki(
+      {
+        [mergedPath]: mergedText,
+        [listMergedPath]: listMergedText,
+        [ownPath]: ownText,
+      },
+      folders.track,
+    );
     expect(
       await checkRecordId({ wikiRoot: wiki, recordId: "area_example" }),
     ).toEqual({ kind: "held", path: mergedPath });
+    expect(
+      await checkRecordId({ wikiRoot: wiki, recordId: "area_first" }),
+    ).toEqual({ kind: "held", path: listMergedPath });
     expect(
       await checkRecordId({ wikiRoot: wiki, recordId: "area_own" }),
     ).toEqual({ kind: "held", path: ownPath });
@@ -280,9 +226,12 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
 describe("C5: unreadable family-folder note refuses the whole list naming the file", () => {
   test("invalid UTF-8 family-folder note refuses the whole listing with a repair naming the file", async () => {
     const badPath = "wiki/areas/invalid-utf8.md";
-    const wiki = areaWiki({
-      "wiki/people/peer.md": canonicalPeerNote,
-    });
+    const wiki = areaWiki(
+      {
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
     mkdirSync(join(wiki, "wiki/areas"), { recursive: true });
     writeFileSync(join(wiki, badPath), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
 
@@ -310,13 +259,16 @@ describe("C5: unreadable family-folder note refuses the whole list naming the fi
 
   test("family-folder note over the read cap refuses the whole listing with a repair naming the file", async () => {
     const oversizedPath = "wiki/areas/oversized.md";
-    const wiki = areaWiki({
-      "wiki/people/peer.md": canonicalPeerNote,
-    });
+    const wiki = areaWiki(
+      {
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
     mkdirSync(join(wiki, "wiki/areas"), { recursive: true });
     const fullPath = join(wiki, oversizedPath);
     writeFileSync(fullPath, "");
-    truncateSync(fullPath, readCapBytes + 1);
+    truncateSync(fullPath, independentReadCapBytes + 1);
 
     const surface = obsidianNoteSurface({
       wikiRoot: wiki,

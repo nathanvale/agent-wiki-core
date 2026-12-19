@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { checkRecordId } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
@@ -7,124 +7,28 @@ import {
   filedRecords,
   resolveFiledRecord,
 } from "../src/shared/record-resolution.ts";
-import { familyWikiFixture } from "./support/family-wiki.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
-  firstStoreId,
   newStateHome,
   planArguments,
   pushArguments,
   runFixtureInProcess,
   storedIn,
 } from "./support/ingestion-wiki.ts";
+import {
+  areaNoteWithRecordIdLines,
+  areaWiki,
+  canonicalPeerNote,
+  createFolderTracker,
+  noteWithHeader,
+  personNoteWithRecordIdLines,
+} from "./support/record-id-reading.ts";
 
-const createdFolders: string[] = [];
+const folders = createFolderTracker();
 
 afterEach(() => {
-  while (createdFolders.length > 0) {
-    const folder = createdFolders.pop();
-    if (folder !== undefined) {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  }
+  folders.cleanAll();
 });
-
-const areaTable = {
-  baseTag: "example-wiki",
-  discoveryTags: ["general"],
-  tagLimit: 2,
-  summaryMaxLength: 200,
-  unfiledFolder: "wiki/inbox/",
-  familyFreeFolders: ["wiki/notes/"],
-  families: [
-    {
-      family: "area",
-      folder: "wiki/areas/",
-      familyFields: [],
-      headings: [{ name: "Overview", optional: false }],
-    },
-    {
-      family: "person",
-      folder: "wiki/people/",
-      familyFields: [],
-      headings: [{ name: "Overview", optional: false }],
-    },
-  ],
-};
-
-function trackFolder(folder: string): string {
-  createdFolders.push(folder);
-  return folder;
-}
-
-function areaWiki(notes: Readonly<Record<string, string>>): string {
-  const wiki = trackFolder(
-    familyWikiFixture({
-      table: areaTable,
-      templates: {},
-      notes,
-    }),
-  );
-  writeFileSync(
-    join(wiki, "item-store-id.json"),
-    JSON.stringify({ version: 1, storeId: firstStoreId }),
-  );
-  return wiki;
-}
-
-function noteWithHeader(headerBody: string, title = "Example Area"): string {
-  return [
-    "---",
-    headerBody,
-    "---",
-    "",
-    `# ${title}`,
-    "",
-    "## Overview",
-    "",
-    "Fictional overview.",
-    "",
-  ].join("\n");
-}
-
-function areaNoteWithRecordIdLines(
-  recordIdLines: string,
-  title = "Example Area",
-): string {
-  return noteWithHeader(
-    [
-      "family: area",
-      `title: "${title}"`,
-      'summary: "Fictional area record."',
-      'created: "2026-11-01"',
-      "tags: [example-wiki]",
-      recordIdLines,
-    ].join("\n"),
-    title,
-  );
-}
-
-function personNoteWithRecordIdLines(
-  recordIdLines: string,
-  title = "Ada Example",
-): string {
-  return noteWithHeader(
-    [
-      "family: person",
-      `title: "${title}"`,
-      'summary: "Fictional person record."',
-      'created: "2026-11-01"',
-      "tags: [example-wiki]",
-      recordIdLines,
-    ].join("\n"),
-    title,
-  );
-}
-
-const canonicalPeerNote = personNoteWithRecordIdLines(
-  "record_id: person_peer_example",
-  "Peer Example",
-);
 
 const ac14ValidSpellings: readonly {
   readonly name: string;
@@ -147,71 +51,78 @@ const ac14ValidSpellings: readonly {
   },
 ];
 
+async function verifyFullIngestionFlow(
+  wiki: string,
+  targetId: string,
+  targetPath: string,
+): Promise<void> {
+  expect(await checkRecordId({ wikiRoot: wiki, recordId: targetId })).toEqual({
+    kind: "held",
+    path: targetPath,
+  });
+
+  const surface = obsidianNoteSurface({
+    wikiRoot: wiki,
+    families: ["area", "person"],
+  });
+  const listed = await filedRecords(surface);
+  expect(listed.ok).toBe(true);
+  if (listed.ok) {
+    const resolved = resolveFiledRecord(listed.filed, targetId);
+    expect(resolved.kind).toBe("one");
+    if (resolved.kind === "one") {
+      expect(resolved.record.location.label).toBe(targetPath);
+    }
+  }
+
+  const readOutcome = await surface.read(targetId, "Overview");
+  expect(readOutcome.kind).toBe("read");
+  if (readOutcome.kind === "read") {
+    expect(readOutcome.note.recordId).toBe(targetId);
+  }
+
+  const stateHome = folders.track(newStateHome());
+  const batch = chatBatch([chatItem("m1", { record: targetId })], {
+    records: [targetId],
+  });
+  const planRun = await runFixtureInProcess(
+    stateHome,
+    planArguments(wiki, batch),
+  );
+  expect(planRun).toMatchObject({ kind: "envelope", exitCode: 0 });
+  const pushRun = await runFixtureInProcess(
+    stateHome,
+    pushArguments(wiki, batch),
+  );
+  expect(pushRun).toMatchObject({ kind: "envelope", exitCode: 0 });
+  const stored = storedIn(stateHome);
+  expect(stored.recordMarks[targetId]).toBe("filed");
+}
+
 describe("AC-14 and C2: valid YAML record_id spellings", () => {
   for (const spelling of ac14ValidSpellings) {
     test(`${spelling.name}: checkRecordId says held, ingestion resolves, and surface read plus ingestion push succeed identically to canonical twin`, async () => {
       const targetId = "person_ada_example";
       const targetPath = "wiki/people/ada-example.md";
-      const wiki = areaWiki({
-        [targetPath]: personNoteWithRecordIdLines(spelling.lines),
-      });
-      const canonicalWiki = areaWiki({
-        [targetPath]: personNoteWithRecordIdLines(`record_id: ${targetId}`),
-      });
-
-      const parsed = parseNote(
-        targetPath,
-        personNoteWithRecordIdLines(spelling.lines),
+      const noteText = personNoteWithRecordIdLines(spelling.lines);
+      const canonicalText = personNoteWithRecordIdLines(
+        `record_id: ${targetId}`,
       );
+      const wiki = areaWiki({ [targetPath]: noteText }, folders.track);
+      const canonicalWiki = areaWiki(
+        { [targetPath]: canonicalText },
+        folders.track,
+      );
+
+      const parsed = parseNote(targetPath, noteText);
       expect(parsed.recordId).toBe(targetId);
       expect(parsed.recordIdReading).toEqual({
         kind: "id",
         recordId: targetId,
       });
 
-      expect(
-        await checkRecordId({ wikiRoot: wiki, recordId: targetId }),
-      ).toEqual({ kind: "held", path: targetPath });
-      expect(
-        await checkRecordId({ wikiRoot: canonicalWiki, recordId: targetId }),
-      ).toEqual({ kind: "held", path: targetPath });
-
-      const surface = obsidianNoteSurface({
-        wikiRoot: wiki,
-        families: ["area", "person"],
-      });
-      const listed = await filedRecords(surface);
-      expect(listed.ok).toBe(true);
-      if (listed.ok) {
-        const resolved = resolveFiledRecord(listed.filed, targetId);
-        expect(resolved.kind).toBe("one");
-        if (resolved.kind === "one") {
-          expect(resolved.record.location.label).toBe(targetPath);
-        }
-      }
-
-      const readOutcome = await surface.read(targetId, "Overview");
-      expect(readOutcome.kind).toBe("read");
-      if (readOutcome.kind === "read") {
-        expect(readOutcome.note.recordId).toBe(targetId);
-      }
-
-      const stateHome = trackFolder(newStateHome());
-      const batch = chatBatch([chatItem("m1", { record: targetId })], {
-        records: [targetId],
-      });
-      const planRun = await runFixtureInProcess(
-        stateHome,
-        planArguments(wiki, batch),
-      );
-      expect(planRun).toMatchObject({ kind: "envelope", exitCode: 0 });
-      const pushRun = await runFixtureInProcess(
-        stateHome,
-        pushArguments(wiki, batch),
-      );
-      expect(pushRun).toMatchObject({ kind: "envelope", exitCode: 0 });
-      const stored = storedIn(stateHome);
-      expect(stored.recordMarks[targetId]).toBe("filed");
+      await verifyFullIngestionFlow(wiki, targetId, targetPath);
+      await verifyFullIngestionFlow(canonicalWiki, targetId, targetPath);
 
       rmSync(join(wiki, targetPath));
       expect(
@@ -235,10 +146,13 @@ describe("AC-14: blank and null values are not holders", () => {
       expect(parsed.recordId).toBeNull();
       expect(parsed.recordIdReading).toEqual({ kind: "blank" });
 
-      const wiki = areaWiki({
-        [targetPath]: noteText,
-        "wiki/people/peer.md": canonicalPeerNote,
-      });
+      const wiki = areaWiki(
+        {
+          [targetPath]: noteText,
+          "wiki/people/peer.md": canonicalPeerNote,
+        },
+        folders.track,
+      );
       const surface = obsidianNoteSurface({
         wikiRoot: wiki,
         families: ["area", "person"],
@@ -279,10 +193,13 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
         candidates: ["area_example"],
       });
 
-      const wiki = areaWiki({
-        [brokenPath]: brokenText,
-        "wiki/people/peer.md": canonicalPeerNote,
-      });
+      const wiki = areaWiki(
+        {
+          [brokenPath]: brokenText,
+          "wiki/people/peer.md": canonicalPeerNote,
+        },
+        folders.track,
+      );
       const surface = obsidianNoteSurface({
         wikiRoot: wiki,
         families: ["area", "person"],
@@ -312,6 +229,37 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
         }),
       ).toEqual({ kind: "held", path: "wiki/people/peer.md" });
     }
+  });
+
+  test("invalid YAML in a family-free folder still refuses its candidate ID without breaking the list", async () => {
+    const brokenPath = "wiki/notes/broken.md";
+    const brokenText = noteWithHeader(
+      ["family: area", "broken: [unclosed", "record_id: area_example"].join(
+        "\n",
+      ),
+    );
+    const wiki = areaWiki(
+      {
+        [brokenPath]: brokenText,
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
+    const checked = await checkRecordId({
+      wikiRoot: wiki,
+      recordId: "area_example",
+    });
+    expect(checked.kind).toBe("refused");
+    if (checked.kind === "refused") {
+      expect(checked.fault.kind).toBe("unsupported-content");
+      expect(checked.fault.repair).toContain(brokenPath);
+    }
+    expect(
+      await checkRecordId({
+        wikiRoot: wiki,
+        recordId: "person_peer_example",
+      }),
+    ).toEqual({ kind: "held", path: "wiki/people/peer.md" });
   });
 
   test("C1: indented record_id in a block scalar or nested map and a full-line comment give no candidate in invalid YAML", () => {
@@ -367,10 +315,13 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
       candidates: ["area_first", "area_second"],
     });
 
-    const wiki = areaWiki({
-      [duplicatePath]: duplicateText,
-      "wiki/people/peer.md": canonicalPeerNote,
-    });
+    const wiki = areaWiki(
+      {
+        [duplicatePath]: duplicateText,
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
     const surface = obsidianNoteSurface({
       wikiRoot: wiki,
       families: ["area", "person"],
@@ -410,10 +361,13 @@ describe("AC-14 and C1: unclear headers refuse candidates while the rest of the 
       candidates: [],
     });
 
-    const wiki = areaWiki({
-      [numericPath]: numericText,
-      "wiki/people/peer.md": canonicalPeerNote,
-    });
+    const wiki = areaWiki(
+      {
+        [numericPath]: numericText,
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
     const surface = obsidianNoteSurface({
       wikiRoot: wiki,
       families: ["area", "person"],

@@ -82,9 +82,7 @@ function isTopLevelLine(text: string): boolean {
 }
 
 function keyOfBlock(text: string): string | null {
-  const parsed = parsedHeaderFields(text);
-  const keys = parsed.ok ? Object.keys(parsed.fields) : [];
-  return keys.length === 1 ? (keys[0] ?? null) : null;
+  return singleFieldOf(text)?.key ?? null;
 }
 
 export function keyOfLine(text: string): string | null {
