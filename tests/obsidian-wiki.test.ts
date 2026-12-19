@@ -44,14 +44,18 @@ const capturedNewButtonNotePath = join(
   "tests/fixtures/obsidian-saved-view-new-note.md",
 );
 
-const expectedNewButtonFindingKindsOracle: readonly string[] = [
+const expectedNewButtonBaseFindingKindsOracle: readonly string[] = [
   "base-tag-missing",
   "created-missing",
   "family-missing",
-  "required-section-empty",
   "summary-missing",
-  "variant-missing",
 ];
+
+const expectedNewButtonFindingKindsOracle: readonly string[] = [
+  ...expectedNewButtonBaseFindingKindsOracle,
+  "required-section-empty",
+  "variant-missing",
+].toSorted();
 
 describe("obsidian fixture wiki", () => {
   test(
@@ -161,7 +165,7 @@ describe("obsidian fixture wiki", () => {
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(familyCheck.notes).toBe(6);
+      expect(familyCheck.notes).toBe(expectedNotePathsOracle.length + 1);
 
       const untitledFindings = familyCheck.findings.filter(
         (finding) => finding.path === "wiki/research/Untitled.md",
@@ -182,32 +186,23 @@ describe("obsidian fixture wiki", () => {
       const folder = testFolder("obsidian-wiki-new-button-class-");
       buildObsidianWiki(folder);
 
-      const generatedCases: readonly {
-        readonly fileName: string;
-        readonly equalityVariant: string | null;
-        readonly emptyKeys: readonly string[];
-      }[] = [
-        {
-          fileName: "Untitled.md",
-          equalityVariant: null,
-          emptyKeys: ["summary", "created"],
-        },
-        {
-          fileName: "Untitled 1.md",
-          equalityVariant: null,
-          emptyKeys: ["created", "summary", "replaced_by"],
-        },
-        {
-          fileName: "Untitled 2.md",
-          equalityVariant: "holiday",
-          emptyKeys: ["summary", "created"],
-        },
-        {
-          fileName: "Untitled 3.md",
-          equalityVariant: "engineering",
-          emptyKeys: ["replaced_by", "created"],
-        },
+      const columnPools: readonly (readonly string[])[] = [
+        ["summary", "created"],
+        ["created", "summary", "replaced_by"],
+        ["replaced_by", "created"],
       ];
+      const variantOptions: readonly (string | null)[] = [
+        null,
+        "holiday",
+        "engineering",
+      ];
+      const generatedCases = columnPools.flatMap((emptyKeys, poolIndex) =>
+        variantOptions.map((equalityVariant, variantIndex) => ({
+          fileName: `Untitled-${String(poolIndex)}-${String(variantIndex)}.md`,
+          equalityVariant,
+          emptyKeys,
+        })),
+      );
 
       for (const generated of generatedCases) {
         const lines = [
@@ -229,7 +224,9 @@ describe("obsidian fixture wiki", () => {
         runCoreCli(["family", "check", "--wiki", folder]),
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
-      expect(familyCheck.notes).toBe(5 + generatedCases.length);
+      expect(familyCheck.notes).toBe(
+        expectedNotePathsOracle.length + generatedCases.length,
+      );
 
       for (const generated of generatedCases) {
         const relativePath = `wiki/research/${generated.fileName}`;
@@ -238,12 +235,7 @@ describe("obsidian fixture wiki", () => {
             .filter((finding) => finding.path === relativePath)
             .map((finding) => finding.kind),
         );
-        for (const requiredKind of [
-          "family-missing",
-          "base-tag-missing",
-          "created-missing",
-          "summary-missing",
-        ]) {
+        for (const requiredKind of expectedNewButtonBaseFindingKindsOracle) {
           expect(
             observedKinds.has(requiredKind),
             `${relativePath} -> ${requiredKind}`,

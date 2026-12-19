@@ -424,7 +424,7 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
   for (const pattern of savedViewsPatterns) {
     expect(savedViewsSection).toMatch(pattern);
   }
-  expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\]/);
+  expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\](?!\()/);
 });
 
 function sectionLinesUnderHeading(

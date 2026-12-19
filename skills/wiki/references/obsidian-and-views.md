@@ -41,9 +41,9 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 - Copy the shipped saved views from `examples/saved-views/` into `saved-views/` at the wiki root (outside `wiki/` so the wiki folder list stays unchanged) and edit their folder filter to match the wiki's copy.
 - Show a per-subject saved view inside a subject note with a fenced `base` code block rather than a wikilink embed.
 - Create records through family templates, not through a saved view's **New** button.
-- A saved view's **New** button writes `Untitled.md` in the folder from the view's folder filter rather than the new-note folder setting (`newFileFolderPath`). Its header holds one empty key per note column of the view in column order (`summary:` and `created:` on the shipped research view) and nothing else: no `family`, `variant`, base tag, created date, `title`, or body. A view with an equality filter adds that filter value first (such as `variant: holiday`); the plain button note with empty column keys is the pinned fixture.
+- A saved view's **New** button writes `Untitled.md` in the folder from the view's folder filter rather than the new-note folder setting (`newFileFolderPath`). Its header holds one empty key per note column of the view in column order (`summary:` and `created:` on the shipped research view) and nothing else: no `family`, `variant`, base tag, created date, `title`, or body.
 - To repair a note created from a saved view's **New** button, run `family check` to list the findings (`family-missing`, `base-tag-missing`, `created-missing`, `summary-missing`, `variant-missing` where the family declares variants, and `required-section-empty`), then fill the family's base fields and required sections or remove the note and create it from the family template.
-- Never group a kanban view by `file.folder`, so dragging a card never moves a file outside the note-name rules.
+- Group a kanban view only by a header field whose change is a normal edit, and never group a kanban view by `file.folder`, so dragging a card never moves a file outside the note-name rules.
 - Run `family check` and `note check` after creating or moving notes in Obsidian.
 
 ## Large families
