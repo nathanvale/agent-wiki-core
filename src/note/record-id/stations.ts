@@ -15,7 +15,7 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       commandIdentity: identity,
       causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
       trigger:
-        "The planned initial record ID write was verified against the plan fingerprint, re-checked inside the transaction, written atomically, and confirmed on read-back, or the note already held its record ID.",
+        "The planned initial record ID writes were verified against the plan fingerprint, re-checked inside the transaction, written atomically, and confirmed on read-back, or every target note already held its record ID.",
       repairAction: null,
       guidance: { next: { kind: "done" } },
       independentObservable: `${identity}:applied`,
@@ -37,13 +37,36 @@ export function noteRecordIdApplyStations<const Cli extends string>(
       },
       independentObservable: `${identity}:precondition`,
     }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_NOTE_RECORD_ID_STOPPED",
+      trigger:
+        "Whole-wiki apply stopped at a refused entry after writing earlier entries, confirming only the entries already written.",
+      repairAction:
+        "Inspect the refused note and already-written entries named in the message, resolve the refusal, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
+      guidance: {
+        handoff: {
+          owner: "human",
+          reason:
+            "Whole-wiki record ID apply stopped at a refused entry after writing earlier entries.",
+          inspect: [
+            {
+              kind: "instruction",
+              text: "Read the refused entry and already-written entries in the message, resolve the refusal, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
+            },
+          ],
+        },
+      },
+      independentObservable: `${identity}:stopped`,
+    }),
     ...noteEditSharedStations({
       cli,
       identity,
       unresolvedRepair:
-        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path> and note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> again or restore the note from git.",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>] and note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> again or restore the note from git.",
       unconfirmedRepair:
-        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path>: if it reports planned, run note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
+        "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>]: if it reports planned, run note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
       unavailableRepair:
         "Inspect the state folder and note surface, then run note record-id apply again.",
       unconfirmedTrigger:

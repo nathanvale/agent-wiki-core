@@ -1,6 +1,6 @@
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { grantRecordId } from "../../note-name/record-id-grant/rules.ts";
-import type { NoteSurfaceFactory } from "../../note-surface/rules.ts";
+import type { NoteSurfaceFactory, RecordId } from "../../note-surface/rules.ts";
 import {
   parseHeaderOutcome,
   parseNote,
@@ -9,7 +9,10 @@ import { listWikiFiledRecords } from "../../shared/record-resolution.ts";
 import { refusalLine, splitRepair } from "../../shared/refusal-line.ts";
 import { errorCode } from "../../shared/rumdl-config.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
-import { WikiReadRefusal } from "../../shared/wiki-read.ts";
+import {
+  WikiReadRefusal,
+  listFamilyFolderNotePaths,
+} from "../../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
   resolveRootedRelativePath,
@@ -17,13 +20,21 @@ import {
 import { noteEditNoteLimitBytes } from "../edit/note.ts";
 import { recordIdHeaderFieldKey } from "../edit/parse/rules.ts";
 import { grantHeaderOf } from "../edit/record-id-check.ts";
-import { planNoteEditWith, type NoteEditRefusalReason } from "../edit/rules.ts";
+import { planNoteEditWith } from "../edit/rules.ts";
 import {
   readEditFamilyTable,
   readOptionalArchetypeTableText,
 } from "../edit/tables.ts";
 import { withRepair } from "../write.ts";
-import { fingerprintOfPlanEntries, type RecordIdPlanOutcome } from "./rules.ts";
+import {
+  fingerprintOfPlanEntries,
+  planEditRefusalProblem,
+  planEditRefusalRepair,
+  type PreparedRecordIdEntry,
+  type RecordIdPlanEntry,
+  type RecordIdPlanOutcome,
+  type RecordIdPlanRefusal,
+} from "./rules.ts";
 
 function resolveTargetPath(
   wikiRoot: string,
@@ -108,71 +119,10 @@ function readTargetNoteBytes(
   return { ok: true, bytes: read.bytes };
 }
 
-function planEditRefusalProblem(
-  notePath: string,
-  reason: NoteEditRefusalReason,
-  detail: string,
-): string {
-  switch (reason) {
-    case "header-contract-refused":
-      return `Note "${notePath}" failed an unrelated header contract check (record_id was not the cause): ${detail}`;
-    case "header-parse-invalid":
-    case "header-write-repeated":
-    case "header-identity-immutable":
-    case "header-format-refused":
-    case "family-table-invalid":
-    case "archetype-table-invalid":
-    case "note-utf8-invalid":
-    case "section-missing":
-    case "section-undeclared":
-    case "section-duplicate":
-    case "section-command-owned":
-    case "section-marked-block":
-    case "section-open-fence":
-    case "line-invalid":
-    case "line-not-found":
-    case "line-ambiguous":
-      return `Note "${notePath}" could not be planned for record_id: ${detail}`;
-    default: {
-      const unhandled: never = reason;
-      return unhandled;
-    }
-  }
-}
-
-function planEditRefusalRepair(
-  reason: NoteEditRefusalReason,
-  originalRepair: string | null,
-): string {
-  switch (reason) {
-    case "header-contract-refused":
-    case "header-parse-invalid":
-    case "header-write-repeated":
-    case "header-identity-immutable":
-    case "header-format-refused":
-      return "fix the header field named above and run note record-id plan again.";
-    case "family-table-invalid":
-    case "archetype-table-invalid":
-    case "note-utf8-invalid":
-    case "section-missing":
-    case "section-undeclared":
-    case "section-duplicate":
-    case "section-command-owned":
-    case "section-marked-block":
-    case "section-open-fence":
-    case "line-invalid":
-    case "line-not-found":
-    case "line-ambiguous":
-      return (
-        originalRepair ??
-        "fix the problem named above and run note record-id plan again."
-      );
-    default: {
-      const unhandled: never = reason;
-      return unhandled;
-    }
-  }
-}
+type TargetEvaluationOutcome =
+  | { readonly kind: "prepared"; readonly prepared: PreparedRecordIdEntry }
+  | { readonly kind: "complete" }
+  | { readonly kind: "refused"; readonly refusal: RecordIdPlanRefusal };
 
 function planGrantedNoteEdit(input: {
   readonly notePath: string;
@@ -183,7 +133,7 @@ function planGrantedNoteEdit(input: {
     ReturnType<typeof grantRecordId>,
     { readonly kind: "granted" }
   >["grant"];
-}): RecordIdPlanOutcome {
+}): TargetEvaluationOutcome {
   const planned = planNoteEditWith(
     {
       notePath: input.notePath,
@@ -217,80 +167,70 @@ function planGrantedNoteEdit(input: {
     );
     return {
       kind: "refused",
-      refusals: [
-        {
-          note: input.notePath,
-          code: "record-id-not-assignable",
-          cause: refusalLine({
-            problem,
-            repair: planEditRefusalRepair(planned.reason, originalRepair),
-          }),
-        },
-      ],
+      refusal: {
+        note: input.notePath,
+        code: "record-id-not-assignable",
+        cause: refusalLine({
+          problem,
+          repair: planEditRefusalRepair(planned.reason, originalRepair),
+        }),
+      },
     };
   }
   if (planned.kind === "unchanged") {
-    return { kind: "complete", notePath: input.notePath };
+    return { kind: "complete" };
   }
-  const entry = {
+  const entry: RecordIdPlanEntry = {
     note: input.notePath,
     family: input.grant.family,
     recordId: input.grant.recordId,
     baseFingerprint: planned.baseFingerprint,
     afterFingerprint: planned.afterFingerprint,
   };
-  const entries = [entry] as const;
   return {
-    kind: "planned",
-    planFingerprint: fingerprintOfPlanEntries(entries),
-    entries,
-    preparedEntries: [
-      {
-        entry,
-        grant: input.grant,
-        baseBytes: input.noteBytes,
-        afterBytes: planned.afterBytes,
-      },
-    ],
+    kind: "prepared",
+    prepared: {
+      entry,
+      grant: input.grant,
+      baseBytes: input.noteBytes,
+      afterBytes: planned.afterBytes,
+    },
   };
 }
 
-function planSingleNote(input: {
+function evaluateTargetNote(input: {
   readonly wikiRoot: string;
   readonly notePath: string;
   readonly familyTable: Parameters<typeof grantRecordId>[0]["table"];
   readonly familyTableText: string;
   readonly archetypeTableText: string | undefined;
   readonly filed: Parameters<typeof grantRecordId>[0]["filed"];
-}): RecordIdPlanOutcome {
+  readonly reserved: Map<RecordId, string>;
+}): TargetEvaluationOutcome {
   const readBytes = readTargetNoteBytes(input.wikiRoot, input.notePath);
   if (!readBytes.ok) {
     return {
       kind: "refused",
-      refusals: [
-        {
-          note: input.notePath,
-          code: "record-id-not-assignable",
-          cause: readBytes.cause,
-        },
-      ],
+      refusal: {
+        note: input.notePath,
+        code: "record-id-not-assignable",
+        cause: readBytes.cause,
+      },
     };
   }
   const decoded = decodeUtf8(readBytes.bytes);
   if (decoded.kind !== "ok") {
     return {
       kind: "refused",
-      refusals: [
-        {
-          note: input.notePath,
-          code: "record-id-not-assignable",
-          cause: refusalLine({
-            problem: `Note "${input.notePath}" contains invalid UTF-8 byte sequences.`,
-            repair:
-              "save the note as valid UTF-8 and run note record-id plan again.",
-          }),
-        },
-      ],
+      refusal: {
+        note: input.notePath,
+        code: "record-id-not-assignable",
+        cause: refusalLine({
+          problem: `Note "${input.notePath}" contains invalid UTF-8 byte sequences.`,
+          repair:
+            "save the note as valid UTF-8 and run note record-id plan again.",
+        }),
+      },
     };
   }
   const headerOutcome = parseHeaderOutcome(decoded.text);
@@ -300,23 +240,22 @@ function planSingleNote(input: {
     header: grantHeaderOf(headerOutcome),
     table: input.familyTable,
     filed: input.filed,
-    reserved: new Set(),
+    reserved: input.reserved,
   });
   switch (grantOutcome.kind) {
     case "complete":
-      return { kind: "complete", notePath: input.notePath };
+      return { kind: "complete" };
     case "refused":
       return {
         kind: "refused",
-        refusals: [
-          {
-            note: input.notePath,
-            code: grantOutcome.refusal.code,
-            cause: grantOutcome.refusal.message,
-          },
-        ],
+        refusal: {
+          note: input.notePath,
+          code: grantOutcome.refusal.code,
+          cause: grantOutcome.refusal.message,
+        },
       };
     case "granted":
+      input.reserved.set(grantOutcome.grant.recordId, input.notePath);
       return planGrantedNoteEdit({
         notePath: input.notePath,
         noteBytes: readBytes.bytes,
@@ -329,6 +268,146 @@ function planSingleNote(input: {
       return unhandled;
     }
   }
+}
+
+function listFamilyFolderNotes(
+  wikiRoot: string,
+  table: Parameters<typeof grantRecordId>[0]["table"],
+  route: "note record-id plan" | "note record-id apply",
+):
+  | { readonly ok: true; readonly notePaths: readonly string[] }
+  | { readonly ok: false; readonly message: string } {
+  const familyFolders = [
+    ...table.families.map((entry) => entry.folder),
+    ...Object.keys(table.reservedFamilies),
+  ];
+  try {
+    return {
+      ok: true,
+      notePaths: listFamilyFolderNotePaths(wikiRoot, familyFolders),
+    };
+  } catch (error) {
+    if (error instanceof WikiReadRefusal) {
+      return {
+        ok: false,
+        message: withRepair(
+          error.message,
+          `fix the unreadable entry inside the family folders and run ${route} again.`,
+        ),
+      };
+    }
+    throw error;
+  }
+}
+
+function planSingleNote(input: {
+  readonly wikiRoot: string;
+  readonly notePath: string;
+  readonly familyTable: Parameters<typeof grantRecordId>[0]["table"];
+  readonly familyTableText: string;
+  readonly archetypeTableText: string | undefined;
+  readonly filed: Parameters<typeof grantRecordId>[0]["filed"];
+}): RecordIdPlanOutcome {
+  const scope = { kind: "single-note" as const, notePath: input.notePath };
+  const evaluated = evaluateTargetNote({
+    ...input,
+    reserved: new Map(),
+  });
+  switch (evaluated.kind) {
+    case "complete":
+      return { kind: "complete", scope };
+    case "refused":
+      return { kind: "refused", refusals: [evaluated.refusal] };
+    case "prepared": {
+      const entries = [evaluated.prepared.entry] as const;
+      return {
+        kind: "planned",
+        scope,
+        planFingerprint: fingerprintOfPlanEntries(entries),
+        entries,
+        preparedEntries: [evaluated.prepared],
+      };
+    }
+    default: {
+      const unhandled: never = evaluated;
+      return unhandled;
+    }
+  }
+}
+
+function planWholeWiki(input: {
+  readonly wikiRoot: string;
+  readonly familyTable: Parameters<typeof grantRecordId>[0]["table"];
+  readonly familyTableText: string;
+  readonly archetypeTableText: string | undefined;
+  readonly filed: Parameters<typeof grantRecordId>[0]["filed"];
+  readonly route: "note record-id plan" | "note record-id apply";
+}): RecordIdPlanOutcome {
+  const listedPaths = listFamilyFolderNotes(
+    input.wikiRoot,
+    input.familyTable,
+    input.route,
+  );
+  if (!listedPaths.ok) {
+    return { kind: "precondition", message: listedPaths.message };
+  }
+  const reserved = new Map<RecordId, string>();
+  const preparedEntries: PreparedRecordIdEntry[] = [];
+  const refusals: RecordIdPlanRefusal[] = [];
+
+  for (const notePath of listedPaths.notePaths) {
+    const evaluated = evaluateTargetNote({
+      wikiRoot: input.wikiRoot,
+      notePath,
+      familyTable: input.familyTable,
+      familyTableText: input.familyTableText,
+      archetypeTableText: input.archetypeTableText,
+      filed: input.filed,
+      reserved,
+    });
+    switch (evaluated.kind) {
+      case "complete":
+        break;
+      case "refused":
+        refusals.push(evaluated.refusal);
+        break;
+      case "prepared":
+        preparedEntries.push(evaluated.prepared);
+        break;
+      default: {
+        const unhandled: never = evaluated;
+        return unhandled;
+      }
+    }
+  }
+
+  const [firstRefusal, ...restRefusals] = refusals;
+  if (firstRefusal !== undefined) {
+    return { kind: "refused", refusals: [firstRefusal, ...restRefusals] };
+  }
+  const [firstPrepared, ...restPrepared] = preparedEntries;
+  const scope = {
+    kind: "whole-wiki" as const,
+    notePaths: listedPaths.notePaths,
+  };
+  if (firstPrepared === undefined) {
+    return { kind: "complete", scope };
+  }
+  const allPrepared: readonly [
+    PreparedRecordIdEntry,
+    ...PreparedRecordIdEntry[],
+  ] = [firstPrepared, ...restPrepared];
+  const entries: readonly [RecordIdPlanEntry, ...RecordIdPlanEntry[]] = [
+    firstPrepared.entry,
+    ...restPrepared.map((item) => item.entry),
+  ];
+  return {
+    kind: "planned",
+    scope,
+    planFingerprint: fingerprintOfPlanEntries(entries),
+    entries,
+    preparedEntries: allPrepared,
+  };
 }
 
 export async function planRecordIds(input: {
@@ -348,15 +427,6 @@ export async function planRecordIds(input: {
       }),
     };
   }
-  if (input.note === undefined) {
-    return {
-      kind: "precondition",
-      message: refusalLine({
-        problem: `${route} currently requires --note <path>.`,
-        repair: `pass --note <path> naming one family-folder note and run ${route} again.`,
-      }),
-    };
-  }
   const loadedTable = readEditFamilyTable({ wikiRoot: input.wikiRoot, route });
   if (!loadedTable.ok) {
     return { kind: "precondition", message: loadedTable.message };
@@ -368,9 +438,12 @@ export async function planRecordIds(input: {
   if (!archetypeText.ok) {
     return { kind: "precondition", message: archetypeText.message };
   }
-  const resolved = resolveTargetPath(input.wikiRoot, input.note, route);
-  if (!resolved.ok) {
-    return { kind: "precondition", message: resolved.message };
+  const resolvedNote =
+    input.note === undefined
+      ? null
+      : resolveTargetPath(input.wikiRoot, input.note, route);
+  if (resolvedNote !== null && !resolvedNote.ok) {
+    return { kind: "precondition", message: resolvedNote.message };
   }
   const listed = await listWikiFiledRecords({
     wikiRoot: input.wikiRoot,
@@ -381,9 +454,19 @@ export async function planRecordIds(input: {
   if (!listed.ok) {
     return { kind: "surface-fault", fault: listed.fault };
   }
+  if (resolvedNote === null) {
+    return planWholeWiki({
+      wikiRoot: input.wikiRoot,
+      familyTable: loadedTable.value.table,
+      familyTableText: loadedTable.value.text,
+      archetypeTableText: archetypeText.value,
+      filed: listed.filed,
+      route,
+    });
+  }
   return planSingleNote({
     wikiRoot: input.wikiRoot,
-    notePath: resolved.notePath,
+    notePath: resolvedNote.notePath,
     familyTable: loadedTable.value.table,
     familyTableText: loadedTable.value.text,
     archetypeTableText: archetypeText.value,

@@ -18,6 +18,7 @@ import { relativeInsideRoot, resolveRootPair } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { decodeUtf8 } from "./strict-text.ts";
+import { textOrder } from "./text/rules.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
 import { refusalLine } from "./refusal-line.ts";
@@ -433,4 +434,16 @@ export function walkWikiOrThrow(
   return walked.files.map((fullPath) =>
     relative(wikiRoot, fullPath).replaceAll("\\", "/"),
   );
+}
+
+export function listFamilyFolderNotePaths(
+  wikiRoot: string,
+  folders: readonly string[],
+): readonly string[] {
+  const uniqueFolders = [...new Set(folders)].toSorted(textOrder);
+  return walkWikiOrThrow(wikiRoot, {
+    folders: uniqueFolders,
+    handleDirectory: () => "stop",
+    includeEntry: (name) => name.endsWith(".md"),
+  }).toSorted(textOrder);
 }

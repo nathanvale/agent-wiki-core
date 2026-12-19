@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import { newStateHome } from "./ingestion-wiki.ts";
@@ -158,4 +160,111 @@ export function readSinglePlanEntry(data: unknown): {
 
 export function readDataStatus(data: unknown): string {
   return readString(readRecord(data, "result.data")["status"], "status");
+}
+
+export function noteWith(input: {
+  readonly family: "area" | "project";
+  readonly title: string;
+  readonly recordId?: string;
+  readonly extraBody?: string;
+}): string {
+  return [
+    "---",
+    `family: ${input.family}`,
+    `title: ${JSON.stringify(input.title)}`,
+    `summary: ${JSON.stringify(`${input.title} summary.`)}`,
+    'created: "2026-10-01"',
+    "tags: [example-wiki]",
+    ...(input.recordId === undefined ? [] : [`record_id: ${input.recordId}`]),
+    `status: ${input.family === "area" ? "active" : "seed"}`,
+    "---",
+    "",
+    "## Overview",
+    "",
+    `- Tracks ${input.title}.`,
+    ...(input.extraBody === undefined ? [] : ["", input.extraBody]),
+    "",
+  ].join("\n");
+}
+
+export function readPlanEntries(data: unknown): {
+  readonly planFingerprint: string;
+  readonly entries: readonly {
+    readonly note: string;
+    readonly family: string;
+    readonly recordId: string;
+    readonly baseFingerprint: string;
+    readonly afterFingerprint: string;
+  }[];
+} {
+  const record = readRecord(data, "record-id plan data");
+  const planFingerprint = readString(
+    record["planFingerprint"],
+    "planFingerprint",
+  );
+  const rawEntries = record["entries"];
+  if (!Array.isArray(rawEntries)) {
+    throw new Error(`Expected entries array, got ${JSON.stringify(data)}`);
+  }
+  const entries = rawEntries.map((item, index) => {
+    const entry = readRecord(item, `entries[${String(index)}]`);
+    return {
+      note: readString(entry["note"], `entries[${String(index)}].note`),
+      family: readString(entry["family"], `entries[${String(index)}].family`),
+      recordId: readString(
+        entry["recordId"],
+        `entries[${String(index)}].recordId`,
+      ),
+      baseFingerprint: readString(
+        entry["baseFingerprint"],
+        `entries[${String(index)}].baseFingerprint`,
+      ),
+      afterFingerprint: readString(
+        entry["afterFingerprint"],
+        `entries[${String(index)}].afterFingerprint`,
+      ),
+    };
+  });
+  return { planFingerprint, entries };
+}
+
+export function snapshotMarkdownFiles(
+  dir: string,
+  prefix = "",
+): Readonly<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      for (const [nestedKey, nestedContent] of Object.entries(
+        snapshotMarkdownFiles(full, rel),
+      )) {
+        files[nestedKey] = nestedContent;
+      }
+    } else if (entry.name.endsWith(".md")) {
+      files[rel] = readFileSync(full, "utf8");
+    }
+  }
+  return files;
+}
+
+export async function readUnfinishedOperationIds(
+  cli: ReturnType<typeof makeRecordIdCli>,
+): Promise<readonly string[]> {
+  const report = await cli.inProcess(["state", "report"]);
+  if (report.kind !== "envelope" || report.exitCode !== 0) {
+    throw new Error("Expected successful state report envelope.");
+  }
+  const data = readRecord(report.envelope.result.data, "state report data");
+  const unfinished = data["unfinished"];
+  if (!Array.isArray(unfinished)) {
+    throw new Error(`Expected unfinished array, got ${JSON.stringify(data)}`);
+  }
+  return unfinished.map((item, index) =>
+    readString(
+      readRecord(item, `unfinished[${String(index)}]`)["operationId"],
+      `unfinished[${String(index)}].operationId`,
+    ),
+  );
 }

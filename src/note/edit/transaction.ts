@@ -78,7 +78,6 @@ type NoteEditApplyPrepared =
       readonly afterBytes: Uint8Array;
       readonly headerChanges: readonly NoteEditHeaderChange[];
       readonly sectionChanges: readonly NoteEditSectionChange[];
-      readonly recordIdGrant: RecordIdGrant | null;
     };
 
 export type NoteEditReadyPlan = Exclude<
@@ -86,15 +85,29 @@ export type NoteEditReadyPlan = Exclude<
   { readonly kind: "precondition" }
 >;
 
+type NoteBytesPreflightStop = {
+  readonly kind: "preflight-refused";
+  readonly notePath: string;
+  readonly message: string;
+};
+
+export type NoteWritePreflightStop =
+  | NoteBytesPreflightStop
+  | {
+      readonly kind: "surface-fault";
+      readonly notePath: string;
+      readonly fault: SurfaceFault;
+    }
+  | {
+      readonly kind: "record-id-refused";
+      readonly notePath: string;
+      readonly code: RecordIdRefusalCode | "record-id-plan-changed";
+      readonly message: string;
+    };
+
 type NoteEditStepState =
   | { readonly kind: "idle" }
   | { readonly kind: "preflight-refused"; readonly message: string }
-  | { readonly kind: "surface-fault"; readonly fault: SurfaceFault }
-  | {
-      readonly kind: "record-id-refused";
-      readonly code: RecordIdRefusalCode | "record-id-plan-changed";
-      readonly message: string;
-    }
   | { readonly kind: "already-landed" }
   | { readonly kind: "written" };
 
@@ -210,7 +223,6 @@ export async function prepareNoteEditApply(input: {
     afterBytes: planned.value.afterBytes,
     headerChanges: planned.value.headerChanges,
     sectionChanges: planned.value.sectionChanges,
-    recordIdGrant: null,
   };
 }
 
@@ -221,31 +233,94 @@ export type NoteEditTransactionOutcome = {
   readonly step: NoteEditStepState;
 };
 
-async function recordIdStepBeforeWrite(input: {
-  readonly prepared: Extract<NoteEditReadyPlan, { readonly kind: "ready" }>;
+export async function preflightNoteWriteInTransaction(input: {
+  readonly wikiRoot: string;
+  readonly notePath: string;
+  readonly baseBytes: Uint8Array;
+  readonly recordIdGrant: null;
+  readonly route: "note edit" | "note record-id";
   readonly options: NoteEditApplyOptions;
   readonly signal?: AbortSignal;
-}): Promise<NoteEditStepState | null> {
-  if (input.prepared.recordIdGrant === null) return null;
+}): Promise<NoteBytesPreflightStop | null>;
+export async function preflightNoteWriteInTransaction(input: {
+  readonly wikiRoot: string;
+  readonly notePath: string;
+  readonly baseBytes: Uint8Array;
+  readonly recordIdGrant: RecordIdGrant;
+  readonly route: "note edit" | "note record-id";
+  readonly options: NoteEditApplyOptions;
+  readonly signal?: AbortSignal;
+}): Promise<NoteWritePreflightStop | null>;
+export async function preflightNoteWriteInTransaction(input: {
+  readonly wikiRoot: string;
+  readonly notePath: string;
+  readonly baseBytes: Uint8Array;
+  readonly recordIdGrant: RecordIdGrant | null;
+  readonly route: "note edit" | "note record-id";
+  readonly options: NoteEditApplyOptions;
+  readonly signal?: AbortSignal;
+}): Promise<NoteWritePreflightStop | null> {
+  const { wikiRoot, notePath, baseBytes, recordIdGrant, route, options } =
+    input;
+  const checked = checkExpectedRootedFile(wikiRoot, notePath, {
+    kind: "bytes",
+    bytes: baseBytes,
+  });
+  if (checked.kind !== "matches") {
+    return {
+      kind: "preflight-refused",
+      notePath,
+      message:
+        checked.kind === "target-changed"
+          ? refusalLine({
+              problem: `Note "${notePath}" changed on disk before write.`,
+              repair: `inspect ${notePath}, run ${route} plan again, and retry ${route} apply.`,
+            })
+          : withRepair(
+              checked.message,
+              `inspect ${notePath} and run ${route} apply again.`,
+            ),
+    };
+  }
+  if (recordIdGrant === null) return null;
   const rechecked = await checkRecordIdGrantInTransaction({
-    wikiRoot: input.prepared.wikiRoot,
-    notePath: input.prepared.notePath,
-    baseBytes: input.prepared.baseBytes,
-    recordIdGrant: input.prepared.recordIdGrant,
-    noteSurface: input.options.noteSurface,
+    wikiRoot,
+    notePath,
+    baseBytes,
+    recordIdGrant,
+    noteSurface: options.noteSurface,
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   if (rechecked.kind === "surface-fault") {
-    return { kind: "surface-fault", fault: rechecked.fault };
+    return { kind: "surface-fault", notePath, fault: rechecked.fault };
   }
   if (rechecked.kind === "refused") {
     return {
       kind: "record-id-refused",
+      notePath,
       code: rechecked.code,
       message: rechecked.message,
     };
   }
   return null;
+}
+
+export function writeNoteBytesInTransaction(input: {
+  readonly wikiRoot: string;
+  readonly notePath: string;
+  readonly baseBytes: Uint8Array;
+  readonly afterBytes: Uint8Array;
+  readonly tempSuffix: string;
+  readonly options: NoteEditApplyOptions;
+}): void {
+  writeRootedBytes(input.wikiRoot, input.notePath, input.afterBytes, {
+    tempRelativePath: savedNameFor(input.notePath, input.tempSuffix),
+    expectedTarget: { kind: "bytes", bytes: input.baseBytes },
+    verifyReadBack: true,
+    ...(input.options.fileSeam === undefined
+      ? {}
+      : { fileSeam: input.options.fileSeam }),
+  });
 }
 
 export async function runNoteEditTransaction(input: {
@@ -311,56 +386,30 @@ export async function runNoteEditTransaction(input: {
         );
         return;
       }
-      const checked = checkExpectedRootedFile(
-        prepared.wikiRoot,
-        prepared.notePath,
-        { kind: "bytes", bytes: prepared.baseBytes },
-      );
-      if (checked.kind !== "matches") {
-        step = {
-          kind: "preflight-refused",
-          message:
-            checked.kind === "target-changed"
-              ? refusalLine({
-                  problem: `Note "${prepared.notePath}" changed on disk before write.`,
-                  repair: `inspect ${prepared.notePath}, run note edit plan again, and retry note edit apply.`,
-                })
-              : withRepair(
-                  checked.message,
-                  `inspect ${prepared.notePath} and run note edit apply again.`,
-                ),
-        };
-        return;
-      }
-      const recordIdStop = await recordIdStepBeforeWrite({
-        prepared,
+      const preflightStop = await preflightNoteWriteInTransaction({
+        wikiRoot: prepared.wikiRoot,
+        notePath: prepared.notePath,
+        baseBytes: prepared.baseBytes,
+        recordIdGrant: null,
+        route: "note edit",
         options,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       });
-      if (recordIdStop !== null) {
-        step = recordIdStop;
+      if (preflightStop !== null) {
+        step = { kind: "preflight-refused", message: preflightStop.message };
         return;
       }
-      const tempRelativePath = savedNameFor(
-        prepared.notePath,
-        published.operationId,
-      );
       await transaction.record(
         writeEffect,
         () => {
-          writeRootedBytes(
-            prepared.wikiRoot,
-            prepared.notePath,
-            prepared.afterBytes,
-            {
-              tempRelativePath,
-              expectedTarget: { kind: "bytes", bytes: prepared.baseBytes },
-              verifyReadBack: true,
-              ...(options.fileSeam === undefined
-                ? {}
-                : { fileSeam: options.fileSeam }),
-            },
-          );
+          writeNoteBytesInTransaction({
+            wikiRoot: prepared.wikiRoot,
+            notePath: prepared.notePath,
+            baseBytes: prepared.baseBytes,
+            afterBytes: prepared.afterBytes,
+            tempSuffix: published.operationId,
+            options,
+          });
           step = { kind: "written" };
           return Promise.resolve();
         },

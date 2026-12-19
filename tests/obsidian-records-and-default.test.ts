@@ -98,7 +98,7 @@ const expectedCoreHelpLines = [
   "                        writing.",
   "  note file             Fill required header fields on an unfiled note and move it to its family",
   "                        folder.",
-  "  note record-id apply  Apply a planned initial record ID write to a family-folder note.",
+  "  note record-id apply  Apply planned initial record ID writes to family-folder notes.",
   "  note record-id plan   Plan initial record ID writes for family-folder notes without writing.",
   "",
   "State:",

@@ -53,4 +53,9 @@ export const notesCauses = {
     outcome: "failed",
     transactionState: "unknown",
   },
+  DOMAIN_NOTE_RECORD_ID_STOPPED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "completed",
+  },
 } as const satisfies CauseTable;

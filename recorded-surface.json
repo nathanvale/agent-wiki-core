@@ -2459,7 +2459,7 @@
             "command": {
               "commandIdentity": "agent-wiki-core.note.record-id.apply",
               "route": ["note", "record-id", "apply"],
-              "summary": "Apply a planned initial record ID write to a family-folder note.",
+              "summary": "Apply planned initial record ID writes to family-folder notes.",
               "effectClass": "repository-local"
             },
             "semantics": "possible-outcomes",
@@ -2488,7 +2488,7 @@
                 {
                   "name": "--note",
                   "aliases": [],
-                  "summary": "Wiki-relative path of the family-folder note to plan or assign a record ID for.",
+                  "summary": "Wiki-relative path of one family-folder note; omit for the whole wiki.",
                   "required": false,
                   "repeatable": false,
                   "value": {
@@ -2553,6 +2553,21 @@
                 "unreachableRationale": null,
                 "outcome": "refused",
                 "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "repository-local"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.note.record-id.apply",
+                "causeCode": "DOMAIN_NOTE_RECORD_ID_STOPPED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "completed",
                 "failureClass": "domain",
                 "exitCode": 3,
                 "retryable": false,
@@ -2754,7 +2769,7 @@
                 {
                   "name": "--note",
                   "aliases": [],
-                  "summary": "Wiki-relative path of the family-folder note to plan or assign a record ID for.",
+                  "summary": "Wiki-relative path of one family-folder note; omit for the whole wiki.",
                   "required": false,
                   "repeatable": false,
                   "value": {

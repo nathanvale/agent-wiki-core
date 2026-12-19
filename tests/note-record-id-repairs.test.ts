@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { fsyncSync, writeFileSync } from "node:fs";
+import { fsyncSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type NoteSurfaceFactory,
+  obsidianNoteSurface,
+} from "agent-wiki-core/notes";
 import { noteRecordIdApplyStations } from "../src/note/record-id/stations.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
   exampleAreaNote,
   makeRecordIdCli,
   makeRecordIdWiki,
+  noteWith,
+  readPlanEntries,
   readPlanFingerprint as planFingerprintFrom,
+  readUnfinishedOperationIds,
 } from "./support/note-record-id.ts";
 
 function decodePosixWord(token: string): string {
@@ -72,7 +79,7 @@ describe("note record-id repair actions", () => {
     if (withoutNote.kind !== "envelope") return;
     expect(withoutNote.exitCode, withoutNote.envelope.message).toBe(3);
     expect(withoutNote.envelope.message).toContain(
-      "Repair: run note record-id plan --wiki <root> --note <path> and pass its planFingerprint to note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256>.",
+      "Repair: run note record-id plan --wiki <root> and pass its planFingerprint to note record-id apply --wiki <root> --plan-fingerprint <sha256>.",
     );
   });
 
@@ -115,6 +122,32 @@ describe("note record-id repair actions", () => {
     );
     expect(blocked.envelope.message).toContain(
       "Repair: inspect state report, then run note record-id plan --wiki <root> --note wiki/areas/example.md and note record-id apply --wiki <root> --note wiki/areas/example.md --plan-fingerprint <sha256> again.",
+    );
+
+    const wholePlanned = await planCli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+    ]);
+    expect(wholePlanned.kind).toBe("envelope");
+    if (wholePlanned.kind !== "envelope") return;
+    const wholeFp = planFingerprintFrom(wholePlanned.envelope.result.data);
+    const wholeBlocked = await blockedCli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--plan-fingerprint",
+      wholeFp,
+    ]);
+    expect(wholeBlocked.kind).toBe("envelope");
+    if (wholeBlocked.kind !== "envelope") return;
+    expect(wholeBlocked.exitCode, wholeBlocked.envelope.message).toBe(3);
+    expect(wholeBlocked.envelope.message).toContain(
+      "Repair: inspect state report, then run note record-id plan --wiki <root> and note record-id apply --wiki <root> --plan-fingerprint <sha256> again.",
     );
   });
 
@@ -177,10 +210,10 @@ describe("note record-id repair actions", () => {
       (entry) => entry.causeCode === "DOMAIN_NOTE_EDIT_UNCONFIRMED",
     );
     expect(unresolvedStation?.repairAction).toBe(
-      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path> and note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> again or restore the note from git.",
+      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>] and note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> again or restore the note from git.",
     );
     expect(unconfirmedStation?.repairAction).toBe(
-      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> --note <path>: if it reports planned, run note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
+      "Run state report to see the note path and operation id, then run note record-id plan --wiki <root> [--note <path>]: if it reports planned, run note record-id apply --wiki <root> [--note <path>] --plan-fingerprint <sha256> with the new fingerprint; if it reports complete, the write landed and nothing is left to apply (or restore the note from git).",
     );
   });
 
@@ -286,5 +319,94 @@ describe("note record-id repair actions", () => {
         item.notePath,
       ]);
     }
+  });
+
+  test("whole-wiki apply stop on listing surface fault at entry 2 names stopped note, fault kind, repair, and written entry", async () => {
+    const notes = {
+      "wiki/areas/a-one.md": noteWith({ family: "area", title: "One" }),
+      "wiki/areas/b-two.md": noteWith({ family: "area", title: "Two" }),
+      "wiki/areas/c-three.md": noteWith({ family: "area", title: "Three" }),
+    };
+    const wiki = makeRecordIdWiki(notes);
+    const stateHome = newStateHome();
+    const baseCli = makeRecordIdCli({ stateHome });
+    const planRes = await baseCli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+    ]);
+    expect(planRes.kind).toBe("envelope");
+    if (planRes.kind !== "envelope") return;
+    const plan = readPlanEntries(planRes.envelope.result.data);
+
+    let listCalls = 0;
+    const faultingSurface: NoteSurfaceFactory = (mountInput) => {
+      const inner = obsidianNoteSurface(mountInput);
+      return {
+        ...inner,
+        async *list(listOptions) {
+          listCalls += 1;
+          if (listCalls === 3) {
+            yield {
+              kind: "refused",
+              recordId: null,
+              fault: {
+                kind: "unavailable",
+                repair: "Vault index is offline.",
+              },
+            };
+            return;
+          }
+          yield* inner.list(listOptions);
+        },
+      };
+    };
+
+    const applyCli = makeRecordIdCli({
+      stateHome,
+      noteSurface: faultingSurface,
+    });
+    const res = await applyCli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--plan-fingerprint",
+      plan.planFingerprint,
+    ]);
+    expect(res.kind).toBe("envelope");
+    if (res.kind !== "envelope") return;
+    expect(res.exitCode, res.envelope.message).toBe(3);
+    expect({
+      outcome: res.envelope.result.outcome,
+      transactionState: res.envelope.result.transactionState,
+      causeCode: res.envelope.result.causeCode,
+      hasHandoff: res.envelope.result.handoff !== undefined,
+    }).toEqual({
+      outcome: "failed",
+      transactionState: "completed",
+      causeCode: "DOMAIN_NOTE_RECORD_ID_STOPPED",
+      hasHandoff: true,
+    });
+    expect(res.envelope.message).toContain("wiki/areas/a-one.md (area_one)");
+    expect(res.envelope.message).toContain(
+      "wiki/areas/b-two.md [unavailable]: Vault index is offline.",
+    );
+    expect(res.envelope.message).toContain(
+      "Repair: check the wiki notes and run note record-id plan --wiki <root> again.",
+    );
+    expect(await readUnfinishedOperationIds(baseCli)).toEqual([]);
+    expect(readFileSync(join(wiki, "wiki/areas/a-one.md"), "utf8")).toBe(
+      noteWith({ family: "area", title: "One", recordId: "area_one" }),
+    );
+    expect(readFileSync(join(wiki, "wiki/areas/b-two.md"), "utf8")).toBe(
+      notes["wiki/areas/b-two.md"],
+    );
+    expect(readFileSync(join(wiki, "wiki/areas/c-three.md"), "utf8")).toBe(
+      notes["wiki/areas/c-three.md"],
+    );
   });
 });
