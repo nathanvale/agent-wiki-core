@@ -6,6 +6,7 @@ import type {
   FamilyTable,
 } from "../../family-table/rules.ts";
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
+import { refusalLine } from "../../shared/refusal-line.ts";
 import { baseFields } from "../../shared/rules.ts";
 import { composedArchetypeFor } from "../../relationship/archetypes/composed/rules.ts";
 import { selectRecordArchetypes } from "../../relationship/archetypes/selection/rules.ts";
@@ -331,11 +332,15 @@ function checkPostWriteInvariants(
   for (const descriptor of descriptors.values()) {
     if (descriptor.required !== true) continue;
     if (!hasPresentRequiredValue(headerFields, descriptor)) {
-      return refusalFor(
-        descriptor.name,
-        "required",
-        `resulting header is missing required key "${descriptor.name}".`,
-      );
+      const reason =
+        descriptor.name === "record_id"
+          ? refusalLine({
+              problem: 'resulting header is missing required key "record_id".',
+              repair:
+                "run note record-id plan to assign the note its record ID, then run the command again.",
+            })
+          : `resulting header is missing required key "${descriptor.name}".`;
+      return refusalFor(descriptor.name, "required", reason);
     }
   }
   return null;
