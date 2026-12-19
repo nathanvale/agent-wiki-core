@@ -118,12 +118,17 @@ describe("spec O plain output", () => {
         "fix the seal-broken finding in the draft",
       );
       expect(multiSealReal.stderr).not.toContain("  ");
+      const multiSealRepair =
+        "Fix every finding or fault named in the refusal and run chapter apply again.";
+      expect(multiSealJson.envelope.result.repairAction).toBe(multiSealRepair);
+      expect(multiSealReal.stderr).toContain(`\nRepair: ${multiSealRepair}\n`);
       expectPlainCovers(
         multiSealJson.envelope.result.data,
         multiSealReal.stderr,
         {
           omit: ["findings[].check", "findings[].path"],
           allowPlainValues: ["2"],
+          allowPlainLines: [`Repair: ${multiSealRepair}`],
           context: "multi-chapter seal refusal real process",
         },
       );
