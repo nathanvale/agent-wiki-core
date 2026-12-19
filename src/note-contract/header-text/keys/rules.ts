@@ -135,12 +135,42 @@ function singleFieldOf(text: string): SingleFieldEntry | null {
   return key === undefined ? null : { key, value: parsed.fields[key] };
 }
 
+type IndexedHeaderFieldSpan = {
+  readonly start: number;
+  readonly end: number;
+  readonly span: HeaderFieldSpan;
+};
+
+function resolveSpanInBlock(
+  lines: readonly string[],
+  matched: readonly IndexedHeaderFieldSpan[],
+  targetIndex: number,
+  field: string,
+): HeaderFieldSpan {
+  const droppedLines = new Set<number>();
+  for (let index = targetIndex + 1; index < matched.length; index += 1) {
+    const later = matched[index];
+    if (later === undefined) continue;
+    for (let line = later.start; line < later.end; line += 1) {
+      droppedLines.add(line);
+    }
+  }
+  const filtered = lines
+    .filter((_, lineIndex) => !droppedLines.has(lineIndex))
+    .join("\n");
+  const parsed = parsedHeaderFields(filtered);
+  if (!parsed.ok || !Object.hasOwn(parsed.fields, field)) {
+    return { ok: false };
+  }
+  return { ok: true, value: parsed.fields[field] };
+}
+
 export function readHeaderFieldSpans(
   block: string,
   field: string,
 ): readonly HeaderFieldSpan[] {
   const lines = block.split("\n");
-  const spans: HeaderFieldSpan[] = [];
+  const matched: IndexedHeaderFieldSpan[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const key = keyOfSpanLines(lines, index, lines.length);
     if (key === null) continue;
@@ -149,13 +179,20 @@ export function readHeaderFieldSpans(
       const spanText = lines.slice(index, end).join("\n");
       const entry =
         singleFieldOf(spanText) ?? singleFieldOf(lines[index] ?? "");
-      spans.push(
-        entry !== null && entry.key === field
-          ? { ok: true, value: entry.value }
-          : { ok: false },
-      );
+      matched.push({
+        start: index,
+        end,
+        span:
+          entry !== null && entry.key === field
+            ? { ok: true, value: entry.value }
+            : { ok: false },
+      });
     }
     index = end - 1;
   }
-  return spans;
+  return matched.map((item, targetIndex) =>
+    item.span.ok || matched.length <= 1
+      ? item.span
+      : resolveSpanInBlock(lines, matched, targetIndex, field),
+  );
 }

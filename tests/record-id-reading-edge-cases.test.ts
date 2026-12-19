@@ -304,3 +304,55 @@ describe("C1: shared key reader between header writer and record ID reader", () 
     }
   });
 });
+
+describe("AC-14: duplicate record_id with an alias value", () => {
+  test("alias-valued first duplicate and direct second duplicate hold both candidates as unclear", async () => {
+    const duplicatePath = "wiki/areas/alias-duplicate.md";
+    const duplicateText = areaNoteWithRecordIdLines(
+      ["b: &b area_second", "record_id: *b", "record_id: area_first"].join(
+        "\n",
+      ),
+    );
+    const parsed = parseNote(duplicatePath, duplicateText);
+    expect(parsed.recordId).toBeNull();
+    expect(parsed.recordIdReading).toEqual({
+      kind: "unclear",
+      candidates: ["area_second", "area_first"],
+    });
+
+    const wiki = areaWiki(
+      {
+        [duplicatePath]: duplicateText,
+        "wiki/people/peer.md": canonicalPeerNote,
+      },
+      folders.track,
+    );
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["area", "person"],
+    });
+    const listed = await filedRecords(surface);
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.filed.records.has("person_peer_example")).toBe(true);
+      expect(listed.filed.refused.get("area_second")?.kind).toBe(
+        "unsupported-content",
+      );
+      expect(listed.filed.refused.get("area_first")?.kind).toBe(
+        "unsupported-content",
+      );
+    }
+
+    for (const candidate of ["area_second", "area_first"]) {
+      const checked = await checkRecordId({
+        wikiRoot: wiki,
+        recordId: candidate,
+      });
+      expect(checked.kind, candidate).toBe("refused");
+      if (checked.kind === "refused") {
+        expect(checked.fault.kind).toBe("unsupported-content");
+        expect(checked.fault.repair).toContain(duplicatePath);
+      }
+    }
+  });
+});
