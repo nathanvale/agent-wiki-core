@@ -282,15 +282,7 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
         `${blankLine}\nstatus: active`,
       );
       const wiki = makeRecordIdWiki({ "wiki/areas/example.md": blankNote });
-      const res = await cli.inProcess([
-        "note",
-        "record-id",
-        "plan",
-        "--wiki",
-        wiki,
-        "--note",
-        "wiki/areas/example.md",
-      ]);
+      const res = await planExample(cli, wiki);
       expect(res.kind, blankLine).toBe("envelope");
       if (res.kind !== "envelope") continue;
       expect(res.exitCode, `${blankLine}: ${res.envelope.message}`).toBe(3);
@@ -300,18 +292,45 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
       expect(res.envelope.message, blankLine).toContain("blank record_id");
     }
 
+    for (const unclearCase of [
+      { label: "malformed", lines: "record_id: area-example" },
+      {
+        label: "duplicate",
+        lines: "record_id: area_one\nrecord_id: area_two",
+      },
+    ] as const) {
+      const unclearNote = exampleAreaNote.replace(
+        "status: active",
+        `${unclearCase.lines}\nstatus: active`,
+      );
+      const wiki = makeRecordIdWiki({ "wiki/areas/example.md": unclearNote });
+      const res = await planExample(cli, wiki);
+      expect(res.kind, unclearCase.label).toBe("envelope");
+      if (res.kind !== "envelope") continue;
+      expect(
+        res.exitCode,
+        `${unclearCase.label}: ${res.envelope.message}`,
+      ).toBe(3);
+      expect(res.envelope.message, unclearCase.label).toContain(
+        "record-id-not-assignable",
+      );
+      expect(res.envelope.message, unclearCase.label).toContain(
+        "malformed record_id",
+      );
+      expect(
+        readFileSync(join(wiki, "wiki/areas/example.md"), "utf8"),
+        unclearCase.label,
+      ).toBe(unclearNote);
+    }
+
     const wikiNested = makeRecordIdWiki({
       "wiki/areas/sub/example.md": exampleAreaNote,
     });
-    const nestedRes = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
+    const nestedRes = await planExample(
+      cli,
       wikiNested,
-      "--note",
       "wiki/areas/sub/example.md",
-    ]);
+    );
     expect(nestedRes.kind).toBe("envelope");
     if (nestedRes.kind !== "envelope") return;
     expect(nestedRes.exitCode, nestedRes.envelope.message).toBe(3);
@@ -321,15 +340,7 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
     const wikiInvalid = makeRecordIdWiki({
       "wiki/areas/example.md": "---\nfamily: [unterminated\n---\n\n# Example\n",
     });
-    const invalidRes = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wikiInvalid,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const invalidRes = await planExample(cli, wikiInvalid);
     expect(invalidRes.kind).toBe("envelope");
     if (invalidRes.kind !== "envelope") return;
     expect(invalidRes.exitCode, invalidRes.envelope.message).toBe(3);
@@ -339,15 +350,7 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
     const positiveWiki = makeRecordIdWiki({
       "wiki/areas/example.md": exampleAreaNote,
     });
-    const positiveRes = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      positiveWiki,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const positiveRes = await planExample(cli, positiveWiki);
     expect(positiveRes.kind).toBe("envelope");
     if (positiveRes.kind !== "envelope") return;
     expect(positiveRes.exitCode, positiveRes.envelope.message).toBe(0);
