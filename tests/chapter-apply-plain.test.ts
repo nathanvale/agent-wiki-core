@@ -296,6 +296,10 @@ describe("spec O plain output", () => {
         fixture.wiki,
         standingOnlyDraftPath,
       );
+      const sealRepair =
+        "Fix every finding or fault named in the refusal and run chapter apply again.";
+      expect(sealRefusedJson.envelope.result.repairAction).toBe(sealRepair);
+      expect(sealRefusedReal.stderr).toContain(`\nRepair: ${sealRepair}\n`);
       expectPlainCovers(
         sealRefusedJson.envelope.result.data,
         sealRefusedReal.stderr,
@@ -305,7 +309,7 @@ describe("spec O plain output", () => {
             "findings[].detail": (value) =>
               String(value).replace(/\s+/g, " ").trim(),
           },
-          allowPlainValues: ["1"],
+          allowPlainValues: ["1", `Repair: ${sealRepair}`],
           context: "seal refusal real process",
         },
       );

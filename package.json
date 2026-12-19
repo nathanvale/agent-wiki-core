@@ -68,7 +68,7 @@
     "quality:fallow:test-only-exports": "bun --no-install scripts/check-test-only-exports.ts"
   },
   "dependencies": {
-    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#354bd5a5f17012d2c4b634548092c5e8b8a9887c",
+    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#ab44a430d6a16df6810d9445dc4d97387887295a",
     "rumdl": "0.3.5",
     "zod": "4.6.7"
   },

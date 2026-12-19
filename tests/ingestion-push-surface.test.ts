@@ -26,14 +26,14 @@ import {
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery", () => {
-  test("kernel pin carries 354bd5a5 (OSC 7501 terminal status and allowLogTape opt-in on kernelLint)", () => {
+  test("kernel pin carries ab44a430 (diagnostics suite folder, plain Repair line on refusals)", () => {
     const manifest = parseJsonRecord(
       readFileSync(join(root, "package.json"), "utf8"),
       "package.json",
     );
     const deps = readObject(manifest["dependencies"], "dependencies", (r) => r);
     expect(deps["agent-cli-kernel"]).toBe(
-      "github:nathanvale/agent-cli-kernel#354bd5a5f17012d2c4b634548092c5e8b8a9887c",
+      "github:nathanvale/agent-cli-kernel#ab44a430d6a16df6810d9445dc4d97387887295a",
     );
   });
 
