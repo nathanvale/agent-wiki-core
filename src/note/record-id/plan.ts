@@ -165,7 +165,7 @@ function planGrantedNoteEdit(input: {
     };
   }
   if (planned.kind === "unchanged") {
-    return { kind: "complete" };
+    return { kind: "complete", notePath: input.notePath };
   }
   const entry = {
     note: input.notePath,
@@ -239,7 +239,7 @@ function planSingleNote(input: {
   });
   switch (grantOutcome.kind) {
     case "complete":
-      return { kind: "complete" };
+      return { kind: "complete", notePath: input.notePath };
     case "refused":
       return {
         kind: "refused",

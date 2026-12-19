@@ -267,7 +267,6 @@ export function noteRecordIdApplyFor<const Cli extends string>(
       const reply = await executeRecordIdApply({
         identity,
         wikiRoot: rootOutcome.value.wikiRoot,
-        rawNote: parsed["--note"],
         expectedFingerprint,
         replanned: rootOutcome.value.replanned,
         stateContext: context.state,

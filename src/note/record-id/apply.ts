@@ -178,7 +178,6 @@ async function applyPlannedOutcome(input: {
 export async function executeRecordIdApply(input: {
   readonly identity: string;
   readonly wikiRoot: string;
-  readonly rawNote: string | undefined;
   readonly expectedFingerprint: PlanFingerprint;
   readonly replanned: RecordIdPlanOutcome;
   readonly stateContext: StateCapability<typeof writeEffect>;
@@ -188,10 +187,7 @@ export async function executeRecordIdApply(input: {
   const { replanned } = input;
   switch (replanned.kind) {
     case "complete": {
-      const noteScopePath =
-        input.rawNote === undefined
-          ? input.wikiRoot
-          : join(input.wikiRoot, input.rawNote);
+      const noteScopePath = join(input.wikiRoot, replanned.notePath);
       const noopTx = await input.options.state.transaction(
         input.stateContext,
         {

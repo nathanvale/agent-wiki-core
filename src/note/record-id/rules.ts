@@ -51,7 +51,7 @@ export type RecordIdPlanOutcome =
         ...PreparedRecordIdEntry[],
       ];
     }
-  | { readonly kind: "complete" }
+  | { readonly kind: "complete"; readonly notePath: string }
   | {
       readonly kind: "refused";
       readonly refusals: readonly [
