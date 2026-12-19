@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRecordId } from "agent-wiki-core/note-name";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import {
+  filedRecords,
+  resolveFiledRecord,
+} from "../src/shared/record-resolution.ts";
 import {
   exampleAreaNote,
   exampleAreaNoteWithRecordId,
@@ -9,6 +14,19 @@ import {
   makeRecordIdWiki,
   readSinglePlanEntry as planEntryFrom,
 } from "./support/note-record-id.ts";
+
+const familyFreeHolderWithoutFamily = [
+  "---",
+  'title: "Outside"',
+  'summary: "Family-free holder without a family header."',
+  'created: "2026-10-01"',
+  "tags: [example-wiki]",
+  "record_id: area_example",
+  "---",
+  "",
+  "# Outside",
+  "",
+].join("\n");
 
 describe("AC-04 & AC-16: holders and lost record ID markers", () => {
   test("AC-04: refuses family-folder holder, shared holder, family-free holder, unclear candidate, and planted holder between plan and apply", async () => {
@@ -150,6 +168,144 @@ describe("AC-04 & AC-16: holders and lost record ID markers", () => {
         })
       ).kind,
     ).toBe("held");
+  });
+
+  test("AC-04: refuses family-free holder without a family header at plan and when planted between plan and apply", async () => {
+    const cli = makeRecordIdCli();
+    const spellingCases: readonly {
+      readonly label: string;
+      readonly recordIdLine: string;
+    }[] = [
+      { label: "canonical", recordIdLine: "record_id: area_example" },
+      { label: "quoted-key", recordIdLine: '"record_id": area_example' },
+      {
+        label: "trailing-comment",
+        recordIdLine: "record_id: area_example # held",
+      },
+    ];
+    for (const item of spellingCases) {
+      const holder = familyFreeHolderWithoutFamily.replace(
+        "record_id: area_example",
+        item.recordIdLine,
+      );
+      const wiki = makeRecordIdWiki({
+        "wiki/areas/example.md": exampleAreaNote,
+        "wiki/free/outside.md": holder,
+      });
+      const planned = await cli.inProcess([
+        "note",
+        "record-id",
+        "plan",
+        "--wiki",
+        wiki,
+        "--note",
+        "wiki/areas/example.md",
+      ]);
+      expect(planned.kind, item.label).toBe("envelope");
+      if (planned.kind !== "envelope") continue;
+      expect(
+        planned.exitCode,
+        `${item.label}: ${planned.envelope.message}`,
+      ).toBe(3);
+      expect(planned.envelope.message, item.label).toContain("record-id-held");
+      expect(planned.envelope.message, item.label).toContain(
+        "wiki/free/outside.md",
+      );
+      expect(readFileSync(join(wiki, "wiki/areas/example.md"), "utf8")).toBe(
+        exampleAreaNote,
+      );
+    }
+
+    const wikiPlanted = makeRecordIdWiki();
+    const planBefore = await cli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wikiPlanted,
+      "--note",
+      "wiki/areas/example.md",
+    ]);
+    expect(planBefore.kind).toBe("envelope");
+    if (planBefore.kind !== "envelope") return;
+    const fp = planEntryFrom(planBefore.envelope.result.data).planFingerprint;
+
+    mkdirSync(join(wikiPlanted, "wiki/free"), { recursive: true });
+    writeFileSync(
+      join(wikiPlanted, "wiki/free/outside.md"),
+      familyFreeHolderWithoutFamily,
+      "utf8",
+    );
+    const applied = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wikiPlanted,
+      "--note",
+      "wiki/areas/example.md",
+      "--plan-fingerprint",
+      fp,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(3);
+    expect(applied.envelope.message).toContain("record-id-plan-changed");
+    expect(applied.envelope.message).toContain("record-id-held");
+    expect(applied.envelope.message).toContain("wiki/free/outside.md");
+    expect(
+      readFileSync(join(wikiPlanted, "wiki/areas/example.md"), "utf8"),
+    ).toBe(exampleAreaNote);
+  });
+
+  test("AC-04: filedRecords omits a family-free holder without a family header, and removing it lets plan and apply succeed", async () => {
+    const cli = makeRecordIdCli();
+    const wiki = makeRecordIdWiki({
+      "wiki/areas/example.md": exampleAreaNote,
+      "wiki/free/outside.md": familyFreeHolderWithoutFamily,
+    });
+    const listed = await filedRecords(
+      obsidianNoteSurface({ wikiRoot: wiki, families: ["area", "project"] }),
+    );
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.filed.records.has("area_example")).toBe(false);
+    expect(resolveFiledRecord(listed.filed, "area_example")).toEqual({
+      kind: "none",
+    });
+
+    rmSync(join(wiki, "wiki/free/outside.md"));
+    const planned = await cli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+    ]);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    expect(planned.exitCode, planned.envelope.message).toBe(0);
+    const fp = planEntryFrom(planned.envelope.result.data).planFingerprint;
+
+    const applied = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+      "--plan-fingerprint",
+      fp,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    expect(readFileSync(join(wiki, "wiki/areas/example.md"), "utf8")).toBe(
+      exampleAreaNoteWithRecordId,
+    );
   });
 
   test("AC-16: refuses record-id-lost for paired, lone start, or lone end markers outside code fences; ignores fenced markers; positive control plans", async () => {

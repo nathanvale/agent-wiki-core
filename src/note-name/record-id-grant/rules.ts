@@ -33,6 +33,7 @@ type RecordIdGrantFiledRecords = {
     RecordId,
     { readonly location: { readonly label: string } }
   >;
+  readonly holders: ReadonlyMap<RecordId, string>;
   readonly shared: ReadonlySet<RecordId>;
   readonly refused: ReadonlyMap<RecordId, SurfaceFault>;
 };
@@ -212,11 +213,12 @@ function checkHolders(
   filed: RecordIdGrantFiledRecords,
   reserved: ReadonlySet<RecordId>,
 ): RecordIdGrantOutcome | null {
-  const existing = filed.records.get(recordId);
-  if (existing !== undefined) {
+  const existingHolder =
+    filed.records.get(recordId)?.location.label ?? filed.holders.get(recordId);
+  if (existingHolder !== undefined) {
     return refused(
       "record-id-held",
-      `Derived record ID "${recordId}" is already held by "${existing.location.label}".`,
+      `Derived record ID "${recordId}" is already held by "${existingHolder}".`,
       "retitle one of the notes or resolve the duplicate holder, then run note record-id plan again.",
     );
   }

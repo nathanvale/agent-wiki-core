@@ -387,4 +387,88 @@ describe("C8 & C9: in-transaction holder listing checks", () => {
       exampleAreaNote,
     );
   });
+
+  test("C9: family-free holder without a family header planted after apply re-plan and before transaction body refuses record-id-held with one listing inside transaction", async () => {
+    const wiki = makeRecordIdWiki();
+    const stateHome = newStateHome();
+    let listCalls = 0;
+    let renameCalls = 0;
+    const familyFreeHolder = [
+      "---",
+      'title: "Outside"',
+      'summary: "Family-free holder without a family header."',
+      'created: "2026-10-01"',
+      "tags: [example-wiki]",
+      "record_id: area_example",
+      "---",
+      "",
+      "# Outside",
+      "",
+    ].join("\n");
+
+    const surfaceFactory: NoteSurfaceFactory = (mount) => {
+      const inner = obsidianNoteSurface(mount);
+      return {
+        ...inner,
+        list(options) {
+          listCalls += 1;
+          if (listCalls === 3) {
+            mkdirSync(join(wiki, "wiki/free"), { recursive: true });
+            writeFileSync(
+              join(wiki, "wiki/free/outside.md"),
+              familyFreeHolder,
+              "utf8",
+            );
+          }
+          return inner.list(options);
+        },
+      };
+    };
+
+    const cli = makeRecordIdCli({
+      stateHome,
+      noteSurface: surfaceFactory,
+      fileSeam: {
+        rename(from, to) {
+          renameCalls += 1;
+          renameSync(from, to);
+        },
+      },
+    });
+
+    const planned = await cli.inProcess([
+      "note",
+      "record-id",
+      "plan",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+    ]);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    const planFp = planFingerprintFrom(planned.envelope.result.data);
+
+    const applied = await cli.inProcess([
+      "note",
+      "record-id",
+      "apply",
+      "--wiki",
+      wiki,
+      "--note",
+      "wiki/areas/example.md",
+      "--plan-fingerprint",
+      planFp,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(3);
+    expect(applied.envelope.message).toContain("record-id-held");
+    expect(applied.envelope.message).toContain("wiki/free/outside.md");
+    expect(listCalls).toBe(3);
+    expect(renameCalls).toBe(0);
+    expect(readFileSync(join(wiki, "wiki/areas/example.md"), "utf8")).toBe(
+      exampleAreaNote,
+    );
+  });
 });
