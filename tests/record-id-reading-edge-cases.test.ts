@@ -6,6 +6,13 @@ import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
 import { writeHeaderFieldText } from "../src/note-contract/header-text/rules.ts";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { filedRecords } from "../src/shared/record-resolution.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import {
+  createNoteCli,
+  createWikiTable,
+  noteFileArgs,
+  snapshotWikiFiles,
+} from "./support/note-create.ts";
 import {
   areaNoteWithRecordIdLines,
   areaWiki,
@@ -354,5 +361,40 @@ describe("AC-14: duplicate record_id with an alias value", () => {
         expect(checked.fault.repair).toContain(duplicatePath);
       }
     }
+  });
+});
+
+describe("note file uses recordIdReading without falling back to header fields", () => {
+  test("refuses an unfiled note with duplicate record_id keys and writes nothing", async () => {
+    const sourcePath = "wiki/inbox/duplicate-id.md";
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        [sourcePath]: [
+          "---",
+          'title: "Ada Lovelace"',
+          "record_id: person_ada_first",
+          "record_id: person_ada_second",
+          "---",
+          "",
+          "## Context",
+          "",
+          "Duplicate record_id in unfiled note.",
+          "",
+        ].join("\n"),
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(noteFileArgs(wiki, sourcePath, "person"));
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode, run.envelope.message).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain(sourcePath);
+    expect(run.envelope.message).toContain("record_id");
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 });

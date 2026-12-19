@@ -311,7 +311,7 @@ async function prepareNoteFile(
       title: parsedNote.title,
       summary: parsedNote.summary,
       created: parsedNote.created,
-      recordId: parsedNote.recordId,
+      recordIdReading: parsedNote.recordIdReading,
       variant: parsedNote.variant,
       headerFields: parsedNote.headerFields,
     },
