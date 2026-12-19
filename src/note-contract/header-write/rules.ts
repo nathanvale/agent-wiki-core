@@ -337,7 +337,7 @@ function checkPostWriteInvariants(
           ? refusalLine({
               problem: 'resulting header is missing required key "record_id".',
               repair:
-                "run note record-id plan to assign the note its record ID, then run the command again.",
+                "run note record-id plan --wiki <root> to assign the note its record ID, then run the command again.",
             })
           : `resulting header is missing required key "${descriptor.name}".`;
       return refusalFor(descriptor.name, "required", reason);
