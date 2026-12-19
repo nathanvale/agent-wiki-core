@@ -127,7 +127,8 @@ describe("spec O plain output", () => {
         multiSealReal.stderr,
         {
           omit: ["findings[].check", "findings[].path"],
-          allowPlainValues: ["2", `Repair: ${multiSealRepair}`],
+          allowPlainValues: ["2"],
+          allowPlainLines: [`Repair: ${multiSealRepair}`],
           context: "multi-chapter seal refusal real process",
         },
       );

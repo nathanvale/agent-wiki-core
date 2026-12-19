@@ -309,7 +309,8 @@ describe("spec O plain output", () => {
             "findings[].detail": (value) =>
               String(value).replace(/\s+/g, " ").trim(),
           },
-          allowPlainValues: ["1", `Repair: ${sealRepair}`],
+          allowPlainValues: ["1"],
+          allowPlainLines: [`Repair: ${sealRepair}`],
           context: "seal refusal real process",
         },
       );
