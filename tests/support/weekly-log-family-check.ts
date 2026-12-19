@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "../fixtures/consumer.ts";
+import { makeRow as makeCaptureRow } from "./capture-log-kinds.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import {
   defaultRelationshipSettings,
@@ -13,31 +14,15 @@ import { readFamilyCheckFindings } from "./seal-check.ts";
 export const validHeader =
   "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
 
-const defaultRow: Readonly<Record<string, string>> = {
-  id: "L1",
-  date: "2026-05-04",
-  week: "2026-W19",
-  record: "person_ada_mercer",
-  kind: "interaction",
-  what: "Met at the community garden gate.",
-  event: "-",
-  evidence: "chat:msg-1",
-  refs: "-",
-  archetype: "-",
-  level: "normal",
-  seal: "-",
-};
-
 export function makeRow(
   overrides: Readonly<Record<string, string>> = {},
 ): string {
-  const fields: Readonly<Record<string, string>> = {
-    ...defaultRow,
+  return makeCaptureRow({
+    record: "person_ada_mercer",
+    what: "Met at the community garden gate.",
+    evidence: "chat:msg-1",
     ...overrides,
-  };
-  return Object.keys(defaultRow)
-    .map((key) => fields[key])
-    .join("\t");
+  });
 }
 
 export function twoPersonWiki(): string {
