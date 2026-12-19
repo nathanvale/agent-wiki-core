@@ -15,6 +15,22 @@ import {
   sha256Of,
 } from "./support/note-record-id.ts";
 
+function planExample(
+  cli: ReturnType<typeof makeRecordIdCli>,
+  wiki: string,
+  notePath = "wiki/areas/example.md",
+) {
+  return cli.inProcess([
+    "note",
+    "record-id",
+    "plan",
+    "--wiki",
+    wiki,
+    "--note",
+    notePath,
+  ]);
+}
+
 describe("AC-01: single-note plan, apply, idempotency, family check, and note edit immutability", () => {
   test("plans, applies, is idempotent with rename spy 0, passes family check, and resolves through filedRecords", async () => {
     const wiki = makeRecordIdWiki();
@@ -30,15 +46,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
       },
     });
 
-    const planned = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const planned = await planExample(cli, wiki);
     expect(planned.kind).toBe("envelope");
     if (planned.kind !== "envelope") return;
     expect(planned.exitCode, planned.envelope.message).toBe(0);
@@ -88,15 +96,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
     expect(readDataStatus(secondApply.envelope.result.data)).toBe("complete");
     expect(renameCalls).toBe(1);
 
-    const secondPlan = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const secondPlan = await planExample(cli, wiki);
     expect(secondPlan.kind).toBe("envelope");
     if (secondPlan.kind !== "envelope") return;
     expect(secondPlan.exitCode, secondPlan.envelope.message).toBe(0);
@@ -154,15 +154,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
     expect(editBefore.exitCode, editBefore.envelope.message).toBe(3);
     expect(editBefore.envelope.message).toContain("identity field");
 
-    const planned = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const planned = await planExample(cli, wiki);
     expect(planned.kind).toBe("envelope");
     if (planned.kind !== "envelope") return;
     const entry = planEntryFrom(planned.envelope.result.data);
@@ -227,15 +219,7 @@ describe("AC-01: single-note plan, apply, idempotency, family check, and note ed
         },
       },
     });
-    const planned = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wiki,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const planned = await planExample(cli, wiki);
     expect(planned.kind).toBe("envelope");
     if (planned.kind !== "envelope") return;
     const entry = planEntryFrom(planned.envelope.result.data);
@@ -274,15 +258,7 @@ describe("AC-02: existing ID, blank record_id, nested placement, and invalid hea
     const wikiHolder = makeRecordIdWiki({
       "wiki/areas/example.md": retitledHolder,
     });
-    const holderPlan = await cli.inProcess([
-      "note",
-      "record-id",
-      "plan",
-      "--wiki",
-      wikiHolder,
-      "--note",
-      "wiki/areas/example.md",
-    ]);
+    const holderPlan = await planExample(cli, wikiHolder);
     expect(holderPlan.kind).toBe("envelope");
     if (holderPlan.kind !== "envelope") return;
     expect(holderPlan.exitCode, holderPlan.envelope.message).toBe(0);
