@@ -20,6 +20,7 @@ type TextLine = { readonly text: string; readonly eol: string };
 
 type HeaderLines = {
   readonly lines: readonly TextLine[];
+  readonly headerTexts: readonly string[];
   readonly closing: number;
   readonly eol: "\r\n" | "\n";
   readonly fields: Readonly<Record<string, unknown>>;
@@ -85,10 +86,8 @@ function readHeaderLines(text: string): HeaderRead {
         "The note has no header fields between two --- lines; nothing was written. Add them and run the command again.",
     };
   }
-  const block = lines
-    .slice(1, closing)
-    .map((line) => line.text)
-    .join("\n");
+  const headerTexts = lines.slice(0, closing).map((line) => line.text);
+  const block = headerTexts.slice(1).join("\n");
   const parsed = parsedHeaderFields(block);
   if (!parsed.ok) {
     return {
@@ -97,7 +96,10 @@ function readHeaderLines(text: string): HeaderRead {
     };
   }
   const eol = lines[0]?.eol === "\r\n" ? "\r\n" : "\n";
-  return { ok: true, header: { lines, closing, eol, fields: parsed.fields } };
+  return {
+    ok: true,
+    header: { lines, headerTexts, closing, eol, fields: parsed.fields },
+  };
 }
 
 export function readHeaderTextFields(text: string): HeaderTextFieldsOutcome {
@@ -116,20 +118,12 @@ export function headerParseRefusal(text: string): string | null {
   return read.ok ? null : read.repair;
 }
 
-function spanEnd(lines: readonly TextLine[], start: number, closing: number) {
-  return spanEndOf(
-    lines.map((line) => line.text),
-    start,
-    closing,
-  );
+function spanEnd(header: HeaderLines, start: number): number {
+  return spanEndOf(header.headerTexts, start, header.closing);
 }
 
 function keyOfSpan(header: HeaderLines, index: number): string | null {
-  return keyOfSpanLines(
-    header.lines.map((line) => line.text),
-    index,
-    header.closing,
-  );
+  return keyOfSpanLines(header.headerTexts, index, header.closing);
 }
 
 function spanStarts(header: HeaderLines, field: string): readonly number[] {
@@ -144,7 +138,7 @@ function spanStarts(header: HeaderLines, field: string): readonly number[] {
 
 function lineOfKey(header: HeaderLines, key: string): number | null {
   for (let index = 1; index < header.closing; index += 1) {
-    if (keyOfLine(header.lines[index]?.text ?? "") === key) return index;
+    if (keyOfLine(header.headerTexts[index] ?? "") === key) return index;
   }
   return null;
 }
@@ -169,16 +163,14 @@ function spanRefusal(
   if (start === undefined && !held) return null;
   if (
     start === undefined ||
-    !(header.lines[start]?.text ?? "").startsWith(`${field}:`)
+    !(header.headerTexts[start] ?? "").startsWith(`${field}:`)
   ) {
     return refusalLine({
       problem: `Header field "${field}" has no line of its own starting "${field}:", such as a quoted key; nothing was written.`,
       repair: `write it as ${field}: at the start of a line, or remove it, and run the command again.`,
     });
   }
-  const lines = header.lines
-    .slice(start, spanEnd(header.lines, start, header.closing))
-    .map((line) => line.text);
+  const lines = header.headerTexts.slice(start, spanEnd(header, start));
   const value = held ? header.fields[field] : undefined;
   if (
     held &&
@@ -249,10 +241,10 @@ function spanEditFor(
   start: number,
   target: HeaderValue,
 ): SpanEdit | null {
-  const end = spanEnd(header.lines, start, header.closing);
+  const end = spanEnd(header, start);
   if (target === null) return { end, lines: [] };
   if (Bun.deepEquals(header.fields[field], target, true)) return null;
-  const old = header.lines.slice(start, end).map((line) => line.text);
+  const old = header.headerTexts.slice(start, end);
   return {
     end,
     lines: renderHeaderField(field, target, isBlockList(field, old)),
