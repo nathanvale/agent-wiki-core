@@ -35,7 +35,7 @@ export function unclearRecordIdFault(
   return {
     kind: "unsupported-content",
     repair: refusalLine({
-      problem: `Note ${paths} has an unreadable record_id referencing "${recordId}".`,
+      problem: `Note ${paths} has an unclear record_id referencing "${recordId}".`,
       repair: `fix the record_id header field in ${paths} so it holds one valid record ID and run the command again.`,
     }),
   };

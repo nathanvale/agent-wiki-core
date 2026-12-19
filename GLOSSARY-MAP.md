@@ -8,6 +8,7 @@ use its word.
 | Glossary | Owns | Where |
 | --- | --- | --- |
 | This repository | Wiki core, consumer wikis, wiki contents, families, note contract, and check reports | [GLOSSARY.md](GLOSSARY.md) |
+| Note surface | Note surface, surface profile, strictest note, sealed blocks, callouts, block keys, block entries, provenance and seals | [docs/note-surface/GLOSSARY.md](docs/note-surface/GLOSSARY.md) |
 | Contacts | Contacts: contact base, sources, rule, values, adapters, prefixes, resolution and contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
 | Ingestion | The ingestion capability's words, such as connectors, batches and items, locator schemes, pushes, the store epoch and party keys | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
 | Item store | Store ID, item store time, coverage, record resolution, unfiled and orphaned items, record marks, retraction, erasure, layout, push receipts, item revisions and arrivals | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
@@ -90,7 +91,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Maintainer skill | `.agents/skills/` | never under `skills/` |
 | Note contract | `src/note-contract/`, `src/note-contract/header/rules.ts` | `BaseFieldFinding`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
 | Note name | `src/note-name/` | `noteNameFindings`, `crossRecordNoteNameFindings`, `noteNameByteLimit`, `checkNoteNameBytes`, type `NoteNameBytesOutcome`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
-| Record ID | `src/note-name/rules.ts`, `src/note-name/record-id.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name` |
+| Record ID, Record ID reading | `src/note-name/rules.ts`, `src/note-name/record-id.ts`, `src/shared/rules.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name`; type `RecordIdReading` (`absent`, `blank`, `id`, `unclear` with `candidates`) and field `recordIdReading` on `Note` |
 | Family table | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable` |
 | Table setting | `src/family-table/settings/` | `TableSettings`, `tableSettingKeys`, `checkTableSettings` |
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
