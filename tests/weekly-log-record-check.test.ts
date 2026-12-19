@@ -13,7 +13,7 @@ import {
 } from "./support/weekly-log-family-check.ts";
 
 describe("weekly-log family check: record ID and contact checks", () => {
-  test("accepts hyphenated Spec A record IDs, refuses '-', and rejects contact values in record without echoing them", async () => {
+  test("accepts a hyphenated row record cell while treating a hyphenated header ID as not a filed record, refuses '-', and rejects contact values without echoing them", async () => {
     const hyphenatedWiki = familyWikiFixture({
       table: relationshipPersonTable,
       notes: {
