@@ -427,7 +427,16 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       "2026.tsv",
       `${validHeader}\n${makeRow({ record: "person-ada" })}\n`,
     );
-    expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([]);
+    expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([
+      {
+        path: "weekly-log/2026.tsv",
+        check: "weekly-log",
+        kind: "log-record-missing",
+        line: 2,
+        detail:
+          'weekly-log/2026.tsv:2: Record "person-ada" does not resolve to one filed record.',
+      },
+    ]);
 
     const hyphenCellWiki = twoPersonWiki();
     writeLogFile(

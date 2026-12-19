@@ -113,7 +113,7 @@ family: decision
 summary: "Decision one."
 created: 2026-11-28
 tags: [example-wiki]
-record_id: "shared-id"
+record_id: "shared_id"
 ---
 
 # Decision One
@@ -131,7 +131,7 @@ family: project
 summary: "Project two."
 created: 2026-11-28
 tags: [example-wiki]
-record_id: "unique-id"
+record_id: "unique_id"
 ---
 
 # Project Two
@@ -144,13 +144,13 @@ Ship the feature.
 summary: "Archived three."
 created: 2026-11-28
 tags: [example-wiki]
-record_id: "shared-id"
+record_id: "shared_id"
 ---
 
 # Archived Three
 `,
         "wiki/inbox/four.md": `---
-record_id: "shared-id"
+record_id: "shared_id"
 ---
 
 # Unfiled Four
@@ -174,7 +174,7 @@ title: "Wiki Index"
         check: "wiki-rule",
         kind: "duplicate-record-id",
         detail:
-          'Duplicate record_id "shared-id" across wiki/archive/three.md, wiki/decisions/one.md, wiki/inbox/four.md (records=4, unique=4, families=2).',
+          'Duplicate record_id "shared_id" across wiki/archive/three.md, wiki/decisions/one.md, wiki/inbox/four.md (records=4, unique=4, families=2).',
       },
     ]);
   });

@@ -3,6 +3,13 @@ import type {
   HeaderValue,
 } from "../../note-surface/rules.ts";
 import {
+  headerAliasLoopRefusal,
+  keyOfLine,
+  keyOfSpanLines,
+  parsedHeaderFields,
+  spanEndOf,
+} from "./keys/rules.ts";
+import {
   headerRenderings,
   isBlockList,
   renderHeaderField,
@@ -10,44 +17,7 @@ import {
 import type { HeaderRendering } from "./renderings/rules.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
 
-const cyclicYamlAliasText = "cyclic YAML alias";
-
-type ValueWalkFrame = {
-  readonly node: object;
-  readonly children: readonly unknown[];
-  index: number;
-};
-
-function childValues(node: object): readonly unknown[] {
-  return Array.isArray(node) ? node : Object.values(node);
-}
-
-export function headerAliasLoopRefusal(value: unknown): string | null {
-  if (value === null || typeof value !== "object") return null;
-  const visiting = new Set<object>([value]);
-  const visited = new Set<object>();
-  const stack: ValueWalkFrame[] = [
-    { node: value, children: childValues(value), index: 0 },
-  ];
-  while (stack.length > 0) {
-    const frame = stack.at(-1);
-    if (frame === undefined) break;
-    if (frame.index >= frame.children.length) {
-      stack.pop();
-      visiting.delete(frame.node);
-      visited.add(frame.node);
-      continue;
-    }
-    const child = frame.children[frame.index];
-    frame.index += 1;
-    if (child === null || typeof child !== "object") continue;
-    if (visiting.has(child)) return cyclicYamlAliasText;
-    if (visited.has(child)) continue;
-    visiting.add(child);
-    stack.push({ node: child, children: childValues(child), index: 0 });
-  }
-  return null;
-}
+export { headerAliasLoopRefusal };
 
 type TextLine = { readonly text: string; readonly eol: string };
 
@@ -105,32 +75,6 @@ function joinLines(lines: readonly TextLine[]): string {
   return lines.map((line) => `${line.text}${line.eol}`).join("");
 }
 
-type ParsedFields =
-  | { readonly ok: true; readonly fields: Record<string, unknown> }
-  | { readonly ok: false; readonly detail: string };
-
-function parsedFields(block: string): ParsedFields {
-  try {
-    const parsed: unknown = Bun.YAML.parse(block);
-    if (parsed === null || parsed === undefined) {
-      return { ok: true, fields: {} };
-    }
-    const loopRefusal = headerAliasLoopRefusal(parsed);
-    if (loopRefusal !== null) {
-      return { ok: false, detail: loopRefusal };
-    }
-    if (typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, detail: "they are not a list of named values" };
-    }
-    return { ok: true, fields: Object.fromEntries(Object.entries(parsed)) };
-  } catch (error) {
-    return {
-      ok: false,
-      detail: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
 function readHeaderLines(text: string): HeaderRead {
   const lines = textLines(text);
   const first = (lines[0]?.text ?? "").replace(/^\uFEFF/, "");
@@ -148,7 +92,7 @@ function readHeaderLines(text: string): HeaderRead {
     .slice(1, closing)
     .map((line) => line.text)
     .join("\n");
-  const parsed = parsedFields(block);
+  const parsed = parsedHeaderFields(block);
   if (!parsed.ok) {
     return {
       ok: false,
@@ -176,41 +120,18 @@ export function headerParseRefusal(text: string): string | null {
 }
 
 function spanEnd(lines: readonly TextLine[], start: number, closing: number) {
-  let end = start + 1;
-  while (end < closing) {
-    const text = lines[end]?.text ?? "";
-    if (!text.startsWith(" ") && !text.startsWith("- ")) break;
-    end += 1;
-  }
-  return end;
-}
-
-function isTopLevelLine(text: string): boolean {
-  return text !== "" && !/^[ \t#]/.test(text) && !text.startsWith("- ");
-}
-
-function keyOfBlock(text: string): string | null {
-  const parsed = parsedFields(text);
-  const keys = parsed.ok ? Object.keys(parsed.fields) : [];
-  return keys.length === 1 ? (keys[0] ?? null) : null;
-}
-
-function keyOfLine(text: string): string | null {
-  return isTopLevelLine(text) ? keyOfBlock(text) : null;
+  return spanEndOf(
+    lines.map((line) => line.text),
+    start,
+    closing,
+  );
 }
 
 function keyOfSpan(header: HeaderLines, index: number): string | null {
-  const text = header.lines[index]?.text ?? "";
-  if (!isTopLevelLine(text)) return null;
-  const direct = keyOfBlock(text);
-  if (direct !== null) return direct;
-  const end = spanEnd(header.lines, index, header.closing);
-  if (end === index + 1) return null;
-  return keyOfBlock(
-    header.lines
-      .slice(index, end)
-      .map((line) => line.text)
-      .join("\n"),
+  return keyOfSpanLines(
+    header.lines.map((line) => line.text),
+    index,
+    header.closing,
   );
 }
 
