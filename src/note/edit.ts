@@ -451,28 +451,9 @@ export function noteEditApplyFor<const Cli extends string>(
         });
         const reply = noteEditTransactionAnswer({ diag, prepared, ran });
         return mapApplyReply({
+          identity,
           reply,
-          onPrecondition: (body) =>
-            context.result(preconditionUnmet(identity), body),
-          onBlocked: (causeCode, body) =>
-            context.result({ commandIdentity: identity, causeCode }, body),
-          onUnconfirmed: (body) =>
-            context.result(
-              {
-                commandIdentity: identity,
-                causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-              },
-              body,
-            ),
-          onCompleted: (body) =>
-            context.result(
-              {
-                commandIdentity: identity,
-                causeCode:
-                  "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
-              },
-              body,
-            ),
+          result: context.result,
         });
       } catch (error) {
         diag.failed(error);

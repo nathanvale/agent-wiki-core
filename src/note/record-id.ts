@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { changing, command, type commonCauses } from "agent-cli-kernel";
+import { changing, command } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
@@ -275,28 +275,9 @@ export function noteRecordIdApplyFor<const Cli extends string>(
         signal: context.signal,
       });
       return mapApplyReply({
+        identity,
         reply,
-        onPrecondition: (body) =>
-          context.result(preconditionUnmet(identity), body),
-        onBlocked: (causeCode, body) =>
-          context.result({ commandIdentity: identity, causeCode }, body),
-        onUnconfirmed: (body) =>
-          context.result(
-            {
-              commandIdentity: identity,
-              causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-            },
-            body,
-          ),
-        onCompleted: (body) =>
-          context.result(
-            {
-              commandIdentity: identity,
-              causeCode:
-                "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
-            },
-            body,
-          ),
+        result: context.result,
       });
     },
   });

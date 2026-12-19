@@ -1,6 +1,11 @@
 import type { commonCauses } from "agent-cli-kernel";
 import { refusalLine } from "../../shared/refusal-line.ts";
-import { jsonData, noEffects, refused } from "../../shared/wiki-command.ts";
+import {
+  jsonData,
+  noEffects,
+  preconditionUnmet,
+  refused,
+} from "../../shared/wiki-command.ts";
 import type { noteEditDiagnosticsFor } from "./diagnostics.ts";
 import type {
   NoteEditApplyOptions,
@@ -68,7 +73,7 @@ type TransactionProof = Extract<
   { readonly kind: "ran" }
 >["proof"];
 
-export type ApplyReplyDraft =
+type ApplyReplyDraft =
   | { readonly kind: "precondition"; readonly message: string }
   | {
       readonly kind: "blocked";
@@ -90,53 +95,91 @@ export type ApplyReplyDraft =
       readonly transaction: TransactionProof;
     };
 
-export function mapApplyReply<R>(input: {
-  readonly reply: ApplyReplyDraft;
-  readonly onPrecondition: (body: ReturnType<typeof refused>) => R;
-  readonly onBlocked: (
-    causeCode:
-      | "DOMAIN_NOTE_EDIT_HELD"
-      | "DOMAIN_NOTE_EDIT_UNRESOLVED"
-      | "DOMAIN_NOTE_EDIT_UNAVAILABLE",
+type BlockedBody = {
+  readonly message: string;
+  readonly data: null;
+  readonly effects: typeof noEffects;
+};
+
+type ApplyResultSink<Id extends string, R> = ((
+  station: ReturnType<typeof preconditionUnmet<Id>>,
+  body: ReturnType<typeof refused>,
+) => R) &
+  ((
+    station: {
+      readonly commandIdentity: Id;
+      readonly causeCode:
+        | "DOMAIN_NOTE_EDIT_HELD"
+        | "DOMAIN_NOTE_EDIT_UNRESOLVED"
+        | "DOMAIN_NOTE_EDIT_UNAVAILABLE";
+    },
+    body: BlockedBody,
+  ) => R) &
+  ((
+    station: {
+      readonly commandIdentity: Id;
+      readonly causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED";
+    },
     body: {
       readonly message: string;
       readonly data: null;
-      readonly effects: typeof noEffects;
+      readonly transaction: TransactionProof;
     },
-  ) => R;
-  readonly onUnconfirmed: (body: {
-    readonly message: string;
-    readonly data: null;
-    readonly transaction: TransactionProof;
-  }) => R;
-  readonly onCompleted: (body: {
-    readonly message: string;
-    readonly data: ReturnType<typeof jsonData>;
-    readonly transaction: TransactionProof;
-  }) => R;
+  ) => R) &
+  ((
+    station: {
+      readonly commandIdentity: Id;
+      readonly causeCode: "SUCCESS_COMPLETED";
+    },
+    body: {
+      readonly message: string;
+      readonly data: ReturnType<typeof jsonData>;
+      readonly transaction: TransactionProof;
+    },
+  ) => R);
+
+export function mapApplyReply<Id extends string, R>(input: {
+  readonly identity: Id;
+  readonly reply: ApplyReplyDraft;
+  readonly result: ApplyResultSink<Id, R>;
 }): R {
-  const { reply } = input;
+  const { identity, reply, result } = input;
   switch (reply.kind) {
     case "precondition":
-      return input.onPrecondition(refused(reply.message));
+      return result(preconditionUnmet(identity), refused(reply.message));
     case "blocked":
-      return input.onBlocked(reply.causeCode, {
-        message: reply.message,
-        data: null,
-        effects: noEffects,
-      });
+      return result(
+        { commandIdentity: identity, causeCode: reply.causeCode },
+        {
+          message: reply.message,
+          data: null,
+          effects: noEffects,
+        },
+      );
     case "unconfirmed":
-      return input.onUnconfirmed({
-        message: reply.message,
-        data: null,
-        transaction: reply.transaction,
-      });
+      return result(
+        {
+          commandIdentity: identity,
+          causeCode: "DOMAIN_NOTE_EDIT_UNCONFIRMED",
+        },
+        {
+          message: reply.message,
+          data: null,
+          transaction: reply.transaction,
+        },
+      );
     case "completed":
-      return input.onCompleted({
-        message: reply.message,
-        data: reply.data,
-        transaction: reply.transaction,
-      });
+      return result(
+        {
+          commandIdentity: identity,
+          causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+        },
+        {
+          message: reply.message,
+          data: reply.data,
+          transaction: reply.transaction,
+        },
+      );
     default: {
       const unhandled: never = reply;
       return unhandled;
