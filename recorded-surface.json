@@ -2560,6 +2560,21 @@
               },
               {
                 "commandIdentity": "agent-wiki-core.note.record-id.apply",
+                "causeCode": "DOMAIN_NOTE_RECORD_ID_STOPPED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "completed",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "repository-local"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.note.record-id.apply",
                 "causeCode": "DOMAIN_OWNER_REQUIRED",
                 "retryDelayPolicy": {
                   "kind": "none"
