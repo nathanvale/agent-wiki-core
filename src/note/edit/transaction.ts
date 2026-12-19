@@ -1,13 +1,16 @@
 import { join } from "node:path";
-import { commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type {
+  RecordIdGrant,
+  RecordIdRefusalCode,
+} from "../../note-name/record-id-grant/rules.ts";
+import type {
   NoteSurfaceFactory,
   SectionHeading,
+  SurfaceFault,
 } from "../../note-surface/rules.ts";
 import { savedNameFor } from "../../shared/note-surface.ts";
-import { jsonData } from "../../shared/wiki-command.ts";
 import { WikiReadRefusal } from "../../shared/wiki-read.ts";
 import { checkExpectedRootedFile } from "../../shared/wiki-write-expected.ts";
 import {
@@ -18,7 +21,6 @@ import {
 } from "../../shared/wiki-write.ts";
 import type { WikiWriteSeam } from "../../shared/wiki-write.ts";
 import { withRepair } from "../write.ts";
-import type { noteEditDiagnosticsFor } from "./diagnostics.ts";
 import type {
   NoteEditHeaderChange,
   NoteEditSectionChange,
@@ -30,7 +32,10 @@ import {
   resolveNoteEditNote,
 } from "./note.ts";
 import type { NoteEditAddress } from "./note.ts";
+import { checkRecordIdGrantInTransaction } from "./record-id-check.ts";
 import { refusalLine } from "../../shared/refusal-line.ts";
+
+export { noteEditTransactionAnswer } from "./transaction-answer.ts";
 
 export const writeEffect = "note.edit";
 
@@ -70,9 +75,10 @@ type NoteEditApplyPrepared =
       readonly afterBytes: Uint8Array;
       readonly headerChanges: readonly NoteEditHeaderChange[];
       readonly sectionChanges: readonly NoteEditSectionChange[];
+      readonly recordIdGrant: RecordIdGrant | null;
     };
 
-type NoteEditReadyPlan = Exclude<
+export type NoteEditReadyPlan = Exclude<
   NoteEditApplyPrepared,
   { readonly kind: "precondition" }
 >;
@@ -80,60 +86,14 @@ type NoteEditReadyPlan = Exclude<
 type NoteEditStepState =
   | { readonly kind: "idle" }
   | { readonly kind: "preflight-refused"; readonly message: string }
+  | { readonly kind: "surface-fault"; readonly fault: SurfaceFault }
+  | {
+      readonly kind: "record-id-refused";
+      readonly code: RecordIdRefusalCode | "record-id-plan-changed";
+      readonly message: string;
+    }
   | { readonly kind: "already-landed" }
   | { readonly kind: "written" };
-
-type NoteEditRefusalKind = "held" | "unresolved" | "unavailable";
-
-const refusalCauseCodes: Readonly<
-  Record<
-    NoteEditRefusalKind,
-    | "DOMAIN_NOTE_EDIT_HELD"
-    | "DOMAIN_NOTE_EDIT_UNRESOLVED"
-    | "DOMAIN_NOTE_EDIT_UNAVAILABLE"
-  >
-> = {
-  held: "DOMAIN_NOTE_EDIT_HELD",
-  unresolved: "DOMAIN_NOTE_EDIT_UNRESOLVED",
-  unavailable: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-};
-
-function noteEditRefusalKind(kind: string): NoteEditRefusalKind {
-  if (kind === "held-lock" || kind === "busy") return "held";
-  if (kind === "unresolved-case") return "unresolved";
-  return "unavailable";
-}
-
-function noteEditRefusalText(input: {
-  readonly kind: NoteEditRefusalKind;
-  readonly reason: string;
-  readonly notePath: string;
-}): string {
-  switch (input.kind) {
-    case "held":
-      return refusalLine({
-        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
-        repair:
-          "wait for the running write to finish, or run state report to inspect it.",
-      });
-    case "unresolved":
-      return refusalLine({
-        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
-        repair:
-          "run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints or restore the note from git.",
-      });
-    case "unavailable":
-      return refusalLine({
-        problem: `Note edit apply refused (${input.reason}) for ${input.notePath}.`,
-        repair:
-          "inspect the state folder and note surface, then run note edit apply again.",
-      });
-    default: {
-      const unhandled: never = input.kind;
-      return unhandled;
-    }
-  }
-}
 
 function preflightWritePath(input: {
   readonly wikiRoot: string;
@@ -247,21 +207,50 @@ export async function prepareNoteEditApply(input: {
     afterBytes: planned.value.afterBytes,
     headerChanges: planned.value.headerChanges,
     sectionChanges: planned.value.sectionChanges,
+    recordIdGrant: null,
   };
 }
 
-type NoteEditTransactionOutcome = {
+export type NoteEditTransactionOutcome = {
   readonly txOutcome: Awaited<
     ReturnType<NoteEditApplyOptions["state"]["transaction"]>
   >;
   readonly step: NoteEditStepState;
 };
 
+async function recordIdStepBeforeWrite(input: {
+  readonly prepared: Extract<NoteEditReadyPlan, { readonly kind: "ready" }>;
+  readonly options: NoteEditApplyOptions;
+  readonly signal?: AbortSignal;
+}): Promise<NoteEditStepState | null> {
+  if (input.prepared.recordIdGrant === null) return null;
+  const rechecked = await checkRecordIdGrantInTransaction({
+    wikiRoot: input.prepared.wikiRoot,
+    notePath: input.prepared.notePath,
+    baseBytes: input.prepared.baseBytes,
+    recordIdGrant: input.prepared.recordIdGrant,
+    noteSurface: input.options.noteSurface,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
+  if (rechecked.kind === "surface-fault") {
+    return { kind: "surface-fault", fault: rechecked.fault };
+  }
+  if (rechecked.kind === "refused") {
+    return {
+      kind: "record-id-refused",
+      code: rechecked.code,
+      message: rechecked.message,
+    };
+  }
+  return null;
+}
+
 export async function runNoteEditTransaction(input: {
   readonly identity: string;
   readonly stateContext: StateCapability<typeof writeEffect>;
   readonly prepared: NoteEditReadyPlan;
   readonly options: NoteEditApplyOptions;
+  readonly signal?: AbortSignal;
 }): Promise<NoteEditTransactionOutcome> {
   const { prepared, options } = input;
   let step: NoteEditStepState = { kind: "idle" };
@@ -340,6 +329,15 @@ export async function runNoteEditTransaction(input: {
         };
         return;
       }
+      const recordIdStop = await recordIdStepBeforeWrite({
+        prepared,
+        options,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      if (recordIdStop !== null) {
+        step = recordIdStop;
+        return;
+      }
       const tempRelativePath = savedNameFor(
         prepared.notePath,
         published.operationId,
@@ -376,120 +374,4 @@ export async function runNoteEditTransaction(input: {
     },
   );
   return { txOutcome, step };
-}
-
-type RawTransactionOutcome = Awaited<
-  ReturnType<NoteEditApplyOptions["state"]["transaction"]>
->;
-type TransactionProof = Extract<
-  RawTransactionOutcome,
-  { readonly kind: "ran" }
->["proof"];
-
-type ApplyReplyDraft =
-  | { readonly kind: "precondition"; readonly message: string }
-  | {
-      readonly kind: "blocked";
-      readonly causeCode:
-        | "DOMAIN_NOTE_EDIT_HELD"
-        | "DOMAIN_NOTE_EDIT_UNRESOLVED"
-        | "DOMAIN_NOTE_EDIT_UNAVAILABLE";
-      readonly message: string;
-    }
-  | {
-      readonly kind: "unconfirmed";
-      readonly message: string;
-      readonly transaction: TransactionProof;
-    }
-  | {
-      readonly kind: "completed";
-      readonly message: string;
-      readonly data: ReturnType<typeof jsonData>;
-      readonly transaction: TransactionProof;
-    };
-
-export function noteEditTransactionAnswer(input: {
-  readonly diag: ReturnType<typeof noteEditDiagnosticsFor>;
-  readonly prepared: NoteEditReadyPlan;
-  readonly ran: NoteEditTransactionOutcome;
-}): ApplyReplyDraft {
-  const { diag, prepared, ran } = input;
-  const { txOutcome, step } = ran;
-  const preconditionCode =
-    "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
-  const completedCode = "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses;
-
-  if (txOutcome.kind !== "ran") {
-    const refusalKind = noteEditRefusalKind(txOutcome.kind);
-    const causeCode = refusalCauseCodes[refusalKind];
-    diag.refused(causeCode, refusalKind);
-    return {
-      kind: "blocked",
-      causeCode,
-      message: noteEditRefusalText({
-        kind: refusalKind,
-        reason: txOutcome.kind,
-        notePath: prepared.notePath,
-      }),
-    };
-  }
-  if (txOutcome.proof.transactionState === "unchanged") {
-    if (step.kind === "preflight-refused") {
-      diag.refused(preconditionCode, "transaction-precondition");
-      return { kind: "precondition", message: step.message };
-    }
-    diag.refused("DOMAIN_NOTE_EDIT_UNAVAILABLE", "stopped-before-write");
-    return {
-      kind: "blocked",
-      causeCode: "DOMAIN_NOTE_EDIT_UNAVAILABLE",
-      message: refusalLine({
-        problem: "Note edit apply stopped before writing the file.",
-        repair: "check the state folder and run note edit apply again.",
-      }),
-    };
-  }
-  if (
-    txOutcome.proof.transactionState !== "completed" ||
-    (step.kind !== "written" && step.kind !== "already-landed")
-  ) {
-    diag.unconfirmed(
-      "DOMAIN_NOTE_EDIT_UNCONFIRMED",
-      txOutcome.proof.transactionState,
-    );
-    return {
-      kind: "unconfirmed",
-      message: refusalLine({
-        problem: `Note edit apply started for ${prepared.notePath} and did not confirm.`,
-        repair:
-          "run state report to see the note path and operation id, then run note edit apply again with the same --edit-file and fingerprints, or restore the note from git, then run state report.",
-      }),
-      transaction: txOutcome.proof,
-    };
-  }
-  const status = step.kind === "already-landed" ? "unchanged" : "updated";
-  const headerChanges = prepared.kind === "ready" ? prepared.headerChanges : [];
-  const sectionChanges =
-    prepared.kind === "ready" ? prepared.sectionChanges : [];
-  diag.completed({
-    causeCode: completedCode,
-    status,
-    headerChangeCount: headerChanges.length,
-    sectionChangeCount: sectionChanges.length,
-  });
-  return {
-    kind: "completed",
-    message:
-      status === "unchanged"
-        ? `Note edit already landed on ${prepared.notePath}.`
-        : `Applied note edit to ${prepared.notePath}.`,
-    data: jsonData({
-      notePath: prepared.notePath,
-      status,
-      baseFingerprint: prepared.baseFingerprint,
-      afterFingerprint: prepared.afterFingerprint,
-      headerChanges,
-      sectionChanges,
-    }),
-    transaction: txOutcome.proof,
-  };
 }

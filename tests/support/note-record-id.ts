@@ -1,0 +1,161 @@
+import { createHash } from "node:crypto";
+import { fixtureWiki } from "../fixtures/consumer.ts";
+import { familyWikiFixture } from "./family-wiki.ts";
+import { newStateHome } from "./ingestion-wiki.ts";
+import { readRecord, readString } from "./json.ts";
+import type { NoteSurfaceFactory } from "../../src/note-surface/rules.ts";
+import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
+
+export const recordIdTestTable = {
+  baseTag: "example-wiki",
+  discoveryTags: ["operations"],
+  tagLimit: 4,
+  summaryRequired: true,
+  summaryMaxLength: 200,
+  createdRequired: true,
+  noteNames: "title",
+  uniqueNoteNames: true,
+  unfiledFolder: "wiki/inbox/",
+  familyFreeFolders: ["wiki/free/"],
+  families: [
+    {
+      family: "area",
+      folder: "wiki/areas/",
+      familyFields: [
+        { name: "status", value: "active", valueType: "text", required: true },
+      ],
+      headings: [
+        { name: "Overview", optional: false },
+        { name: "Notes", optional: true },
+      ],
+    },
+    {
+      family: "project",
+      folder: "wiki/projects/",
+      familyFields: [
+        { name: "status", value: "seed", valueType: "text", required: true },
+      ],
+      headings: [
+        { name: "Overview", optional: false },
+        { name: "Notes", optional: true },
+      ],
+    },
+  ],
+};
+
+export const exampleAreaNote = [
+  "---",
+  "family: area",
+  'title: "Example"',
+  'summary: "Example area record."',
+  'created: "2026-10-01"',
+  "tags: [example-wiki]",
+  "status: active",
+  "---",
+  "",
+  "## Overview",
+  "",
+  "- Tracks example operations.",
+  "",
+].join("\n");
+
+export const exampleAreaNoteWithRecordId = [
+  "---",
+  "family: area",
+  'title: "Example"',
+  'summary: "Example area record."',
+  'created: "2026-10-01"',
+  "tags: [example-wiki]",
+  "record_id: area_example",
+  "status: active",
+  "---",
+  "",
+  "## Overview",
+  "",
+  "- Tracks example operations.",
+  "",
+].join("\n");
+
+export function sha256Of(content: string | Uint8Array): string {
+  const bytes =
+    typeof content === "string" ? new TextEncoder().encode(content) : content;
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function makeRecordIdWiki(
+  notes: Readonly<Record<string, string>> = {
+    "wiki/areas/example.md": exampleAreaNote,
+  },
+): string {
+  return familyWikiFixture({
+    table: recordIdTestTable,
+    notes,
+  });
+}
+
+export function makeRecordIdCli(input?: {
+  readonly stateHome?: string;
+  readonly fileSeam?: WikiWriteSeam;
+  readonly noteSurface?: NoteSurfaceFactory;
+  readonly extraEnv?: Readonly<Record<string, string | undefined>>;
+}) {
+  const stateHome = input?.stateHome ?? newStateHome();
+  const env: Readonly<Record<string, string | undefined>> = {
+    ...process.env,
+    XDG_STATE_HOME: stateHome,
+    ...input?.extraEnv,
+  };
+  return fixtureWiki({
+    environment: env,
+    stateOnly: true,
+    ...(input?.fileSeam === undefined
+      ? {}
+      : { noteEditFileSeam: input.fileSeam }),
+    ...(input?.noteSurface === undefined
+      ? {}
+      : { noteSurface: input.noteSurface }),
+  });
+}
+
+export function readPlanFingerprint(data: unknown): string {
+  const record = readRecord(data, "record-id plan data");
+  return readString(record["planFingerprint"], "planFingerprint");
+}
+
+export function readSinglePlanEntry(data: unknown): {
+  readonly planFingerprint: string;
+  readonly note: string;
+  readonly family: string;
+  readonly recordId: string;
+  readonly baseFingerprint: string;
+  readonly afterFingerprint: string;
+} {
+  const record = readRecord(data, "record-id plan data");
+  const planFingerprint = readString(
+    record["planFingerprint"],
+    "planFingerprint",
+  );
+  const entries = record["entries"];
+  if (!Array.isArray(entries) || entries.length !== 1) {
+    throw new Error(`Expected one planned entry, got ${JSON.stringify(data)}`);
+  }
+  const entry = readRecord(entries[0], "entries[0]");
+  return {
+    planFingerprint,
+    note: readString(entry["note"], "entries[0].note"),
+    family: readString(entry["family"], "entries[0].family"),
+    recordId: readString(entry["recordId"], "entries[0].recordId"),
+    baseFingerprint: readString(
+      entry["baseFingerprint"],
+      "entries[0].baseFingerprint",
+    ),
+    afterFingerprint: readString(
+      entry["afterFingerprint"],
+      "entries[0].afterFingerprint",
+    ),
+  };
+}
+
+export function readDataStatus(data: unknown): string {
+  return readString(readRecord(data, "result.data")["status"], "status");
+}

@@ -47,7 +47,7 @@ function refused(
   return { ok: false, message: refusalLine({ problem, repair }) };
 }
 
-const noteEditTargetLimitBytes = 4 * 1024 * 1024;
+export const noteEditNoteLimitBytes = 4 * 1024 * 1024;
 
 type NoteEditRoute = "note edit plan" | "note edit apply";
 
@@ -252,7 +252,7 @@ function readFreshNoteBytes(input: {
     read = readRootedFile(
       input.wikiRoot,
       input.notePath,
-      noteEditTargetLimitBytes,
+      noteEditNoteLimitBytes,
     );
   } catch (error) {
     const code = errorCode(error);
