@@ -101,6 +101,14 @@ describe(`Pinned Bun ${pinnedBunVersion} YAML semantics (AC-14, C4, C19)`, () =>
 
     const commented = Bun.YAML.parse("record_id: area_example # trailing note");
     expect(commented).toEqual({ record_id: "area_example" });
+
+    const flowSequence = Bun.YAML.parse(
+      "[record_id: area_first, record_id: area_second]",
+    );
+    expect(flowSequence).toEqual([
+      { record_id: "area_first" },
+      { record_id: "area_second" },
+    ]);
   });
 
   test(`C4 (Bun ${pinnedBunVersion}): Bun.YAML.parse resolves merge keys into own record_id, own key wins, and parseNote plus checkRecordId hold the resolved ID`, async () => {

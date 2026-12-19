@@ -165,10 +165,96 @@ function resolveSpanInBlock(
   return { ok: true, value: parsed.fields[field] };
 }
 
+const leadingFlowOpenPattern = /^(?:(?:&[^\s,[\]{}]+|![^\s,[\]{}]+)\s+)*\{/;
+
+function flowOpenIndex(block: string): number {
+  let offset = 0;
+  for (const line of block.split("\n")) {
+    const leadingSpaces = line.length - line.trimStart().length;
+    const trimmed = line.slice(leadingSpaces);
+    if (trimmed !== "" && !trimmed.startsWith("#")) {
+      const matched = leadingFlowOpenPattern.exec(trimmed);
+      return matched === null
+        ? -1
+        : offset + leadingSpaces + matched[0].length - 1;
+    }
+    offset += line.length + 1;
+  }
+  return -1;
+}
+
+function flowSequenceFieldSpans(
+  entries: readonly unknown[],
+  field: string,
+): readonly HeaderFieldSpan[] {
+  const spans: HeaderFieldSpan[] = [];
+  for (const entry of entries) {
+    if (entry === field) {
+      spans.push({ ok: true, value: null });
+      continue;
+    }
+    if (
+      entry !== null &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      Object.hasOwn(entry, field)
+    ) {
+      const value: unknown = Reflect.get(entry, field);
+      spans.push(
+        headerAliasLoopRefusal(value) === null
+          ? { ok: true, value }
+          : { ok: false },
+      );
+    }
+  }
+  return spans;
+}
+
+type ParsedFlowSequence =
+  | { readonly ok: true; readonly entries: readonly unknown[] }
+  | { readonly ok: false; readonly detail: string };
+
+function parsedFlowSequence(text: string): ParsedFlowSequence {
+  try {
+    const parsed: unknown = Bun.YAML.parse(text);
+    if (!Array.isArray(parsed)) {
+      return { ok: false, detail: "not a YAML sequence" };
+    }
+    return { ok: true, entries: parsed };
+  } catch (error) {
+    return {
+      ok: false,
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function readFlowHeaderFieldSpans(
+  block: string,
+  field: string,
+): readonly HeaderFieldSpan[] | null {
+  const openIndex = flowOpenIndex(block);
+  if (openIndex === -1) return null;
+  let searchEnd = block.length;
+  while (searchEnd > openIndex) {
+    const closeIndex = block.lastIndexOf("}", searchEnd - 1);
+    if (closeIndex <= openIndex) return null;
+    const candidate = `${block.slice(0, openIndex)}[${block.slice(openIndex + 1, closeIndex)}]${block.slice(closeIndex + 1)}`;
+    const parsed = parsedFlowSequence(candidate);
+    if (parsed.ok) {
+      return flowSequenceFieldSpans(parsed.entries, field);
+    }
+    searchEnd = closeIndex;
+  }
+  return null;
+}
+
 export function readHeaderFieldSpans(
   block: string,
   field: string,
 ): readonly HeaderFieldSpan[] {
+  const flowSpans = readFlowHeaderFieldSpans(block, field);
+  if (flowSpans !== null) return flowSpans;
   const lines = block.split("\n");
   const matched: IndexedHeaderFieldSpan[] = [];
   for (let index = 0; index < lines.length; index += 1) {
