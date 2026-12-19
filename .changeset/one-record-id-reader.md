@@ -1,5 +1,5 @@
 ---
-"agent-wiki-core": major
+"agent-wiki-core": minor
 ---
 
 Remove the `asWritten` export from `agent-wiki-core/notes` and add `Note.recordIdReading` so every `record_id` reader uses one YAML-backed reading (`absent`, `blank`, `id`, or `unclear` with candidates) instead of a line pattern (#497).
