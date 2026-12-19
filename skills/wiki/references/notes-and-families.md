@@ -67,8 +67,8 @@ Worked `--edit-file` JSON example (showing `headerWrites` plus `append` omitting
 
 Use the two-step plan and apply flow to give one family-folder note its `record_id`, once. The core derives the ID from the note's title (header `title` or level-one heading), lists current holders, and writes the `record_id` line; the caller supplies no ID value (`note edit plan` and `note edit apply` continue to refuse `record_id` writes).
 
-1. Run `note record-id plan --wiki <root> --note <path>` (for example, `--note wiki/projects/garden-shed.md`). It writes nothing and returns `status: "planned"` with `planFingerprint` and the derived `record_id`, or `status: "complete"` when the note already holds a `record_id`.
-2. Confirm the planned write with the wiki owner, then run `note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256>`. Passing `--plan-fingerprint` from the plan prevents concurrent or drifted writes. `note record-id apply` refuses unattended runs, and returns `status: "complete"` without writing if the note already holds its `record_id`. Run `family check` and `note check` afterward to confirm the note meets the note contract.
+1. Run `note record-id plan --wiki <root> --note <path>`, where `--note` is the wiki-relative path of the family-folder note to plan or assign a record ID for (for example, `--note wiki/projects/garden-shed.md`). It writes nothing and returns `status: "planned"` with `planFingerprint` and the derived `record_id`, or `status: "complete"` when the note already holds a `record_id`.
+2. Confirm the planned write with the wiki owner, then run `note record-id apply --wiki <root> --note <path> --plan-fingerprint <sha256>`. `--plan-fingerprint` is the expected SHA-256 hex fingerprint from `note record-id plan`; apply re-plans and refuses when it differs, so concurrent or drifted writes are not applied. `note record-id apply` refuses unattended runs, and returns `status: "complete"` without writing if the note already holds its `record_id`. Run `family check` and `note check` afterward to confirm the note meets the note contract.
 
 Refusal codes and repairs:
 
