@@ -5,10 +5,10 @@ import {
   relationshipPersonTable,
 } from "./support/relationship.ts";
 import {
-  makeRow,
   runRelationshipFamilyCheck,
   twoPersonWiki,
   validHeader,
+  weeklyLogRow,
   writeLogFile,
 } from "./support/weekly-log-family-check.ts";
 
@@ -25,7 +25,7 @@ describe("weekly-log family check: record ID and contact checks", () => {
     writeLogFile(
       hyphenatedWiki,
       "2026.tsv",
-      `${validHeader}\n${makeRow({ record: "person-ada" })}\n`,
+      `${validHeader}\n${weeklyLogRow({ record: "person-ada" })}\n`,
     );
     expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([
       {
@@ -42,7 +42,7 @@ describe("weekly-log family check: record ID and contact checks", () => {
     writeLogFile(
       hyphenCellWiki,
       "2026.tsv",
-      `${validHeader}\n${makeRow({ record: "-" })}\n`,
+      `${validHeader}\n${weeklyLogRow({ record: "-" })}\n`,
     );
     const hyphenFindings = await runRelationshipFamilyCheck(hyphenCellWiki);
     expect(hyphenFindings).toEqual([
@@ -66,7 +66,7 @@ describe("weekly-log family check: record ID and contact checks", () => {
       writeLogFile(
         wiki,
         "2026.tsv",
-        `${validHeader}\n${makeRow({ record })}\n`,
+        `${validHeader}\n${weeklyLogRow({ record })}\n`,
       );
       const findings = await runRelationshipFamilyCheck(wiki);
       expect(findings).toEqual([
@@ -84,8 +84,8 @@ describe("weekly-log family check: record ID and contact checks", () => {
 
   test("carriage return on line 2 does not hide valid line 3 from record and contact audits", async () => {
     const wiki = twoPersonWiki();
-    const line2 = `${makeRow({ id: "L1" })}\r`;
-    const line3 = makeRow({
+    const line2 = `${weeklyLogRow({ id: "L1" })}\r`;
+    const line3 = weeklyLogRow({
       id: "L2",
       record: "person_unfiled_guest",
       what: "Left number 0412 345 678 at the gate.",

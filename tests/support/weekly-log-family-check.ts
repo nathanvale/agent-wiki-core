@@ -14,7 +14,7 @@ import { readFamilyCheckFindings } from "./seal-check.ts";
 export const validHeader =
   "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
 
-export function makeRow(
+export function weeklyLogRow(
   overrides: Readonly<Record<string, string>> = {},
 ): string {
   return makeCaptureRow({
