@@ -257,7 +257,7 @@ export function checkFixtureGitDrift(porcelainZeroStdout: string):
     changedFiles: sortedFiles,
     message: `Fixture git status is not empty; changed files: ${sortedFiles.join(", ")}.`,
     repair:
-      "Follow the Obsidian release refresh steps in .agents/skills/maintain-agent-wiki-core/SKILL.md to copy Obsidian's written bytes into examples/ and its test oracle with a changeset.",
+      'Follow "Obsidian version refresh" in .agents/skills/maintain-agent-wiki-core/SKILL.md: copy a pinned file\'s written bytes, report any other changed file.',
   };
 }
 

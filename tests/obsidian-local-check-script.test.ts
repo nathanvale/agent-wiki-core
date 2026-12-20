@@ -10,6 +10,7 @@ import {
   obsidianLocalCheckFixture,
 } from "./support/obsidian-cli-fixture.ts";
 import {
+  checkFixtureGitDrift,
   formatLocalIsoDate,
   obsidianFixtureFolderEnv,
   obsidianVaultIdEnv,
@@ -17,8 +18,18 @@ import {
 import { buildObsidianWiki } from "./support/obsidian-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { root, runBunScript, testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  numberedSteps,
+  readSkill,
+  sectionLinesUnderHeading,
+} from "./support/wiki-skill.ts";
 
 const localCheckScriptPath = join(root, "tests/obsidian-local-check.ts");
+const maintainerSkillPath = join(
+  root,
+  ".agents/skills/maintain-agent-wiki-core/SKILL.md",
+);
+const expectedRefreshHeading = "Obsidian version refresh";
 const scriptTestTimeout = testTimeoutForCommands(14);
 
 function buildCommittedFixture(prefix: string): string {
@@ -110,6 +121,7 @@ describe("obsidian local check script", () => {
       ).toBe(1);
       expect(driftRun.stderr).toContain("[FAIL] git-status");
       expect(driftRun.stderr).toContain(".obsidian/core-plugins.json");
+      expect(driftRun.stderr).toContain(`"${expectedRefreshHeading}"`);
     },
     scriptTestTimeout,
   );
@@ -229,4 +241,101 @@ describe("obsidian local check script", () => {
     },
     testTimeoutForCommands(2),
   );
+
+  test("git status repair text points pinned and non-pinned paths at the Obsidian version refresh heading without an unconditional copy instruction", () => {
+    const changedPathPartitions = [
+      ".obsidian/core-plugins.json",
+      "saved-views/research.base",
+    ];
+    for (const changedPath of changedPathPartitions) {
+      const outcome = checkFixtureGitDrift(` M ${changedPath}\0`);
+      expect(outcome.ok, changedPath).toBe(false);
+      if (!outcome.ok) {
+        expect(outcome.repair, changedPath).toContain(
+          ".agents/skills/maintain-agent-wiki-core/SKILL.md",
+        );
+        expect(outcome.repair, changedPath).toContain(
+          `"${expectedRefreshHeading}"`,
+        );
+        expect(outcome.repair, changedPath).toMatch(
+          /copy\s+a\s+pinned\s+file/i,
+        );
+        expect(outcome.repair, changedPath).toContain("report");
+        expect(outcome.repair, changedPath).not.toContain(
+          "copy Obsidian's written bytes into examples/",
+        );
+      }
+    }
+  });
+
+  test("Obsidian version refresh section in the maintainer skill covers pinned oracles, non-pinned reporting, and the full click-through with fixture restore", () => {
+    const skill = readSkill(maintainerSkillPath);
+    const sectionLines = sectionLinesUnderHeading(
+      skill.body,
+      `## ${expectedRefreshHeading}`,
+    );
+    const sectionText = sectionLines.join("\n");
+    const steps = numberedSteps(sectionText);
+
+    expect(steps).toHaveLength(4);
+    expect(sectionText).toContain("check:obsidian");
+    expect(sectionText).toContain("click-through");
+    expect(sectionText.toLowerCase()).not.toContain("drift");
+
+    const step3Index = sectionLines.findIndex((line) => /^3\.\s+/.test(line));
+    const step4Index = sectionLines.findIndex((line) => /^4\.\s+/.test(line));
+    expect(step3Index).toBeGreaterThanOrEqual(0);
+    expect(step4Index).toBeGreaterThan(step3Index);
+
+    const step3Block = sectionLines.slice(step3Index, step4Index).join("\n");
+    expect(step3Block).toMatch(
+      /core-plugins\.json.*expectedCorePluginsOracle.*tests\/support\/example-oracles\.ts/,
+    );
+    expect(step3Block).toMatch(
+      /appearance\.json.*expectedAppearanceSettingsOracle.*tests\/support\/obsidian-snippets\.ts/,
+    );
+    expect(step3Block).toContain("report");
+    expect(step3Block).toContain("do not copy");
+
+    const step4Lines = sectionLines.slice(step4Index);
+    const step4Block = step4Lines.join("\n");
+    const requiredStep4Terms = [
+      "Projects board",
+      "status",
+      "By variant",
+      "New",
+      "plus button",
+      "skills/wiki/references/obsidian-and-views.md",
+      "Saved views",
+      "Restore the fixture",
+      "checkout -- .",
+      "clean -n",
+      "Untitled.md",
+      "src/",
+      "wiki/",
+      "snippet:disable",
+      "snippet:enable",
+    ];
+    for (const term of requiredStep4Terms) {
+      expect(step4Block, term).toContain(term);
+    }
+    expect(step4Block).toMatch(/snippets:enabled[^\n]*reads/);
+    expect(step4Block).not.toMatch(/clean\s+-[^\s]*f/);
+
+    const plusButtonLineIndex = step4Lines.findIndex((line) =>
+      line.includes("plus button"),
+    );
+    const restoreLineIndex = step4Lines.findIndex((line) =>
+      line.includes("Restore the fixture"),
+    );
+    const fileListLineIndex = step4Lines.findIndex((line) =>
+      line.includes("src/"),
+    );
+    const snippetLineIndex = step4Lines.findIndex((line) =>
+      line.includes("snippet:disable"),
+    );
+    expect(restoreLineIndex).toBeGreaterThan(plusButtonLineIndex);
+    expect(fileListLineIndex).toBeGreaterThan(restoreLineIndex);
+    expect(snippetLineIndex).toBeGreaterThan(restoreLineIndex);
+  });
 });
