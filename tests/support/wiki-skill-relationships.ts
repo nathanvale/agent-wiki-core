@@ -116,25 +116,6 @@ export function readRelationshipsReference(): string {
   return readFileSync(relationshipsReferencePath, "utf8");
 }
 
-export function sectionLinesUnderHeading(
-  markdown: string,
-  headingLine: string,
-): string[] {
-  const lines = markdown.split("\n");
-  const startIndex = lines.findIndex((line) => line.trim() === headingLine);
-  if (startIndex === -1) {
-    throw new Error(`Missing heading ${headingLine}`);
-  }
-  const levelMatch = /^(#+)\s/.exec(headingLine);
-  const headingLevel = levelMatch?.[1]?.length ?? 2;
-  const rest = lines.slice(startIndex + 1);
-  const nextHeadingIndex = rest.findIndex((line) => {
-    const match = /^(#+)\s/.exec(line);
-    return match !== null && (match[1]?.length ?? 0) <= headingLevel;
-  });
-  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
-}
-
 export function sectionLinesUnder(markdown: string, heading: string): string[] {
   const lines = markdown.split("\n");
   const startIndex = lines.findIndex((line) => line.trim() === `## ${heading}`);

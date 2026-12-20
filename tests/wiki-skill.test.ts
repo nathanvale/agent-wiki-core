@@ -7,13 +7,20 @@ import {
   expectedObsidianFilesOracle,
   expectedObsidianIgnoredFilesOracle,
   expectedResearchVariantsOracle,
+  expectedSavedViewNewNoteFindingsOracle,
   minimumObsidianVersionOracle,
 } from "./support/example-oracles.ts";
 import {
   markdownTableUnder,
   sectionLinesUnder,
-  sectionLinesUnderHeading,
 } from "./support/wiki-skill-relationships.ts";
+import {
+  namedRoutes,
+  numberedSteps,
+  readSkill,
+  referencedFiles,
+  sectionLinesUnderHeading,
+} from "./support/wiki-skill.ts";
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
@@ -48,31 +55,6 @@ const independentOracleTableSettingDefaults: Readonly<
   uniqueNoteNames: true,
 };
 
-type SkillDocument = {
-  readonly name: string;
-  readonly description: string;
-  readonly body: string;
-  readonly raw: string;
-};
-
-function readSkill(filePath: string): SkillDocument {
-  const raw = readFileSync(filePath, "utf8");
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw);
-  if (match === null) {
-    throw new Error(`Missing front matter in ${filePath}`);
-  }
-  const frontMatter = match[1] ?? "";
-  const body = match[2] ?? "";
-  const name = /^name:\s*(.+)$/m.exec(frontMatter)?.[1]?.trim() ?? "";
-  const description =
-    /^description:\s*(.+)$/m.exec(frontMatter)?.[1]?.trim() ?? "";
-  return { name, description, body, raw };
-}
-
-function numberedSteps(body: string): string[] {
-  return body.split("\n").filter((line) => /^\d+\.\s+/.test(line));
-}
-
 const expectedNamedRoutes = [
   "family check",
   "family list --wiki",
@@ -81,28 +63,6 @@ const expectedNamedRoutes = [
   "note file",
   "state report",
 ];
-
-function namedRoutes(body: string): string[] {
-  const found = new Set<string>();
-  for (const match of body.matchAll(/`([^`\n]+)`/g)) {
-    const token = match[1] ?? "";
-    if (token !== "" && !token.startsWith("-")) {
-      found.add(token);
-    }
-  }
-  return [...found];
-}
-
-function referencedFiles(body: string): string[] {
-  const found = new Set<string>();
-  for (const match of body.matchAll(/\[[^\]]+\]\((references\/[^)\s]+)\)/g)) {
-    const target = match[1] ?? "";
-    if (target !== "") {
-      found.add(target);
-    }
-  }
-  return [...found];
-}
 
 test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only family check, note check, note create, note file, family list --wiki and state report", () => {
   const fullSkill = readSkill(fullSkillPath);
@@ -409,28 +369,81 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
   expect(setupBullets[0]).toMatch(/double-quoted filters/i);
   expect(setupBullets[0]).toMatch(/kanban.*1\.14/i);
 
-  const savedViewsSection = sectionLinesUnder(reference, "Saved views").join(
-    "\n",
+  const savedViewsBullets = sectionLinesUnder(reference, "Saved views").filter(
+    (line) => line.trim().startsWith("- "),
   );
-  const savedViewsPatterns = [
-    /create records through family templates, not through a saved view's \*\*New\*\* button or a kanban column's plus button/i,
-    /folder filter.*new-note folder/i,
+  const savedViewsSection = savedViewsBullets.join("\n");
+  const newButtonBullet = savedViewsBullets.find((line) =>
+    line.includes("**New** button writes `Untitled.md`"),
+  );
+  const plusButtonBullet = savedViewsBullets.find((line) =>
+    line.startsWith("- A kanban column's plus button"),
+  );
+  const repairBullet = savedViewsBullets.find((line) =>
+    line.startsWith("- To repair a note"),
+  );
+  const dragBullet = savedViewsBullets.find((line) =>
+    line.startsWith("- Dragging a card"),
+  );
+  expect(newButtonBullet).toBeDefined();
+  expect(plusButtonBullet).toBeDefined();
+  expect(repairBullet).toBeDefined();
+  expect(dragBullet).toBeDefined();
+  const newButtonPatterns = [
+    /no equality filter.*Recorded this week.*1\.15\.1/i,
+    /folder filter rather than the new-note folder/i,
     /empty key per note column/i,
-    /`family check`/,
-    /fill the family's base fields and required sections.*remove the note/i,
-    /kanban column's plus button.*not a way to create records/i,
+    /a `created` value/,
+    /sets a field to one value.*`base:create`/i,
+  ];
+  for (const pattern of newButtonPatterns) {
+    expect(newButtonBullet).toMatch(pattern);
+  }
+  expect(newButtonBullet).not.toMatch(/created date/i);
+  expect(newButtonBullet).not.toMatch(/on the shipped research view/i);
+  const plusButtonPatterns = [
+    /not a way to create records/i,
     /empty key per card field.*grouped field set to the column's value/i,
+    /a `created` value/,
+  ];
+  for (const pattern of plusButtonPatterns) {
+    expect(plusButtonBullet).toMatch(pattern);
+  }
+  expect(plusButtonBullet).not.toMatch(/created date/i);
+  const repairPatterns = [
+    /\*\*New\*\* button or a kanban column's plus button/i,
+    /`family check`/,
+    /reports the note to the wiki's owner.*cannot repair.*does not edit or remove it/i,
+    /fills the family's base fields and required sections by hand in Obsidian.*renaming the file to its note name/i,
+    /deletes.*records it again with `note create`/i,
+  ];
+  for (const pattern of repairPatterns) {
+    expect(repairBullet).toMatch(pattern);
+  }
+  const uniqueKinds = [
+    ...new Set(expectedSavedViewNewNoteFindingsOracle.map((f) => f.kind)),
+  ];
+  for (const kind of uniqueKinds) {
+    expect(repairBullet).toContain(`\`${kind}\``);
+  }
+  const dragPatterns = [
     /drag changes the grouped header value only/i,
     /Obsidian may rewrite the header's quoting/i,
     /`updated` does not change/i,
     /`family check` stays clean/i,
-    /never group a kanban view by `file\.folder`/i,
-    /run `family check` and `note check` after creating or moving notes in Obsidian/i,
   ];
-  expect(savedViewsSection).toContain("Untitled.md");
-  for (const pattern of savedViewsPatterns) {
-    expect(savedViewsSection).toMatch(pattern);
+  for (const pattern of dragPatterns) {
+    expect(dragBullet).toMatch(pattern);
   }
+  expect(savedViewsSection).toMatch(
+    /create records through family templates, not through a saved view's \*\*New\*\* button or a kanban column's plus button/i,
+  );
+  expect(savedViewsSection).toMatch(
+    /never group a kanban view by `file\.folder`/i,
+  );
+  expect(savedViewsSection).toMatch(
+    /run `family check` and `note check` after creating or moving notes in Obsidian/i,
+  );
   expect(savedViewsSection).not.toMatch(/exactly one line/i);
   expect(savedViewsSection).not.toMatch(/rewrites only the grouped field/i);
   expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\](?!\()/);
