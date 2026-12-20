@@ -10,6 +10,7 @@ import {
   obsidianLocalCheckFixture,
 } from "./support/obsidian-cli-fixture.ts";
 import {
+  checkFixtureGitDrift,
   formatLocalIsoDate,
   obsidianFixtureFolderEnv,
   obsidianVaultIdEnv,
@@ -17,8 +18,18 @@ import {
 import { buildObsidianWiki } from "./support/obsidian-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { root, runBunScript, testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  numberedSteps,
+  readSkill,
+  sectionLinesUnderHeading,
+} from "./support/wiki-skill.ts";
 
 const localCheckScriptPath = join(root, "tests/obsidian-local-check.ts");
+const maintainerSkillPath = join(
+  root,
+  ".agents/skills/maintain-agent-wiki-core/SKILL.md",
+);
+const expectedRefreshHeading = "Obsidian version refresh";
 const scriptTestTimeout = testTimeoutForCommands(14);
 
 function buildCommittedFixture(prefix: string): string {
@@ -110,6 +121,7 @@ describe("obsidian local check script", () => {
       ).toBe(1);
       expect(driftRun.stderr).toContain("[FAIL] git-status");
       expect(driftRun.stderr).toContain(".obsidian/core-plugins.json");
+      expect(driftRun.stderr).toContain(`"${expectedRefreshHeading}"`);
     },
     scriptTestTimeout,
   );
@@ -229,4 +241,37 @@ describe("obsidian local check script", () => {
     },
     testTimeoutForCommands(2),
   );
+
+  test("drift repair text names the Obsidian version refresh heading in the maintainer skill and its steps cover both pinned files, check:obsidian, and the click-through", () => {
+    const driftedPaths = [
+      ".obsidian/core-plugins.json",
+      ".obsidian/appearance.json",
+      ".obsidian/snippets/hide-non-wiki-folders.css",
+      "saved-views/research.base",
+    ];
+    for (const driftedPath of driftedPaths) {
+      const drift = checkFixtureGitDrift(` M ${driftedPath}\0`);
+      expect(drift.ok).toBe(false);
+      if (!drift.ok) {
+        expect(drift.repair).toContain(
+          ".agents/skills/maintain-agent-wiki-core/SKILL.md",
+        );
+        expect(drift.repair).toContain(`"${expectedRefreshHeading}"`);
+      }
+    }
+
+    const skill = readSkill(maintainerSkillPath);
+    const sectionLines = sectionLinesUnderHeading(
+      skill.body,
+      `## ${expectedRefreshHeading}`,
+    );
+    const sectionText = sectionLines.join("\n");
+    const steps = numberedSteps(sectionText);
+
+    expect(steps).toHaveLength(4);
+    expect(steps[2]).toContain("core-plugins.json");
+    expect(steps[2]).toContain("appearance.json");
+    expect(sectionText).toContain("check:obsidian");
+    expect(sectionText).toContain("click-through");
+  });
 });

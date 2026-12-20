@@ -1,6 +1,6 @@
 ---
 name: maintain-agent-wiki-core
-description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when exposing a subpath to consumer wikis, moving the kernel Pin, changing the shipped pointer or anything under skills/, or when the File size gate refuses GLOSSARY.md.
+description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when exposing a subpath to consumer wikis, moving the kernel Pin, changing the shipped pointer or anything under skills/, when the File size gate refuses GLOSSARY.md, or after a new Obsidian version.
 ---
 
 # Maintaining the wiki core
@@ -30,3 +30,12 @@ Move `package.json`'s `agent-cli-kernel` Pin only to the Pin consumer wikis use.
 ## Glossary over the File size gate
 
 The File size gate holds the glossary token count. When it refuses `GLOSSARY.md`, move entries word for word into a context glossary that `GLOSSARY-MAP.md` links. Keep every definition whole.
+
+## Obsidian version refresh
+
+Run after each new Obsidian version to keep `examples/obsidian/` in Obsidian's written bytes:
+
+1. Build the fixture wiki (`bun tests/support/obsidian-wiki.ts <folder>`) and open `<folder>` as a vault in Obsidian.
+2. Run the local Obsidian test (`OBSIDIAN_VAULT_ID=<vault> OBSIDIAN_FIXTURE_FOLDER=<folder> bun run check:obsidian`).
+3. On drift, copy Obsidian's written bytes of `core-plugins.json` or `appearance.json` into `examples/obsidian/` and its test oracle (`tests/support/example-oracles.ts`), with a changeset.
+4. Run the click-through check once per Obsidian version: confirm the file list hides root `src/` and shows `wiki/`, appearance settings list `hide-non-wiki-folders` as on, and toggling it off and on leaves `git status` empty (`obsidian vault=<vault> snippet:disable name=hide-non-wiki-folders`, `snippet:enable` and `snippets:enabled` toggle without the settings screen).
