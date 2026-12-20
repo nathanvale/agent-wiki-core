@@ -43,7 +43,7 @@
     {
       "word": "hide",
       "reason": "fixed by the snippet id hide-non-wiki-folders stored in appearance.json",
-      "approved": "#95: owner 20 Dec 2026 13:44: \"Yes, add both\""
+      "approved": "#95: owner 20 Dec 2026 15:34 AEDT: \"Yes, add both\""
     },
     {
       "word": "license",
@@ -58,7 +58,7 @@
     {
       "word": "snippets",
       "reason": "fixed by Obsidian (the .obsidian/snippets/ folder)",
-      "approved": "#95: owner 20 Dec 2026 13:44: \"Yes, add both\""
+      "approved": "#95: owner 20 Dec 2026 15:34 AEDT: \"Yes, add both\""
     },
     {
       "word": "tracker",
