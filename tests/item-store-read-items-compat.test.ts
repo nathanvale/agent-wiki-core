@@ -110,6 +110,19 @@ function checkFormatCompatVersion(
   if (JSON.stringify(arrivals) !== "[1,2]") {
     failures.push(`${label}: expected [1,2], got ${JSON.stringify(arrivals)}`);
   }
+  const fingerprints = outcome.items[0]?.revisions.map(
+    (rev) => rev.fingerprint,
+  );
+  if (JSON.stringify(fingerprints) !== '["fp-1","fp-2"]') {
+    failures.push(
+      `${label}: expected fingerprints ["fp-1","fp-2"], got ${JSON.stringify(fingerprints)}`,
+    );
+  }
+  if (outcome.items[0]?.fingerprint !== "fp-2") {
+    failures.push(
+      `${label}: expected top-level fingerprint "fp-2", got ${String(outcome.items[0]?.fingerprint)}`,
+    );
+  }
   if (outcome.coverage.length !== 1) {
     failures.push(
       `${label}: expected 1 coverage row, got ${String(outcome.coverage.length)}`,
@@ -245,6 +258,8 @@ describe("S4: Format 1..8 read-only compatibility and index-backed structural sc
     if (read.kind !== "items") return;
     expect(read.readThrough).toBe(1);
     expect(read.items.map((item) => item.id)).toEqual(["f4-item-1"]);
+    expect(read.items[0]?.fingerprint).toBe("fp-1");
+    expect(read.items[0]?.revisions[0]?.fingerprint).toBe("fp-1");
     expect(read.items[0]?.refersTo).toEqual({
       from: "2026-11-01",
       through: "2026-11-02",
