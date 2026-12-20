@@ -37,5 +37,12 @@ Run after each new Obsidian version to keep `examples/obsidian/` in Obsidian's w
 
 1. Build the fixture wiki (`bun tests/support/obsidian-wiki.ts <folder>`) and open `<folder>` as a vault in Obsidian.
 2. Run the local Obsidian test (`OBSIDIAN_VAULT_ID=<vault> OBSIDIAN_FIXTURE_FOLDER=<folder> bun run check:obsidian`).
-3. On drift, copy Obsidian's written bytes of `core-plugins.json` or `appearance.json` into `examples/obsidian/` and its test oracle (`tests/support/example-oracles.ts` or `tests/support/obsidian-snippets.ts`), with a changeset.
-4. Run the click-through check once per Obsidian version: confirm the file list hides root `src/` and shows `wiki/`, appearance settings list `hide-non-wiki-folders` as on, and toggling it off and on leaves `git status` empty (`obsidian vault=<vault> snippet:disable name=hide-non-wiki-folders`, `snippet:enable` and `snippets:enabled` toggle without the settings screen).
+3. When `git status` lists `core-plugins.json` or `appearance.json`, copy Obsidian's written bytes into `examples/obsidian/` and update its test oracle (`core-plugins.json`: `expectedCorePluginsOracle` in `tests/support/example-oracles.ts`; `appearance.json`: `expectedAppearanceSettingsOracle` in `tests/support/obsidian-snippets.ts`), with a changeset.
+   - For any other file `git status` lists, report it to the owner; do not copy it.
+4. Run the click-through check once per Obsidian version:
+   - **Projects board** shows seed, active and archived columns.
+   - Dragging a card to another column changes the grouped `status` value only (Obsidian may rewrite the header's quoting); `updated` does not change, `family check` reports 0 findings, and `projects.base` is unchanged.
+   - **By variant** shows groups in `groupOrder` order and collapses without a file change.
+   - Notes made by a saved view's **New** button and a column's plus button match the "Saved views" section in `skills/wiki/references/obsidian-and-views.md`.
+   - The file list hides the root `src/` folder and shows `wiki/`.
+   - Appearance settings list `hide-non-wiki-folders` as on, and turning it off and on again leaves `git status` empty (`obsidian vault=<vault> snippets:enabled` reads the state; `snippet:disable name=hide-non-wiki-folders` and `snippet:enable name=hide-non-wiki-folders` toggle it).

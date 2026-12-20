@@ -242,24 +242,28 @@ describe("obsidian local check script", () => {
     testTimeoutForCommands(2),
   );
 
-  test("drift repair text names the Obsidian version refresh heading in the maintainer skill and its steps cover both pinned files, check:obsidian, and the click-through", () => {
-    const driftedPaths = [
+  test("git status repair text points pinned and non-pinned paths at the Obsidian version refresh heading with examples/", () => {
+    const changedPathPartitions = [
       ".obsidian/core-plugins.json",
-      ".obsidian/appearance.json",
-      ".obsidian/snippets/hide-non-wiki-folders.css",
       "saved-views/research.base",
     ];
-    for (const driftedPath of driftedPaths) {
-      const drift = checkFixtureGitDrift(` M ${driftedPath}\0`);
-      expect(drift.ok).toBe(false);
-      if (!drift.ok) {
-        expect(drift.repair).toContain(
+    for (const changedPath of changedPathPartitions) {
+      const outcome = checkFixtureGitDrift(` M ${changedPath}\0`);
+      expect(outcome.ok, changedPath).toBe(false);
+      if (!outcome.ok) {
+        expect(outcome.repair, changedPath).toContain(
           ".agents/skills/maintain-agent-wiki-core/SKILL.md",
         );
-        expect(drift.repair).toContain(`"${expectedRefreshHeading}"`);
+        expect(outcome.repair, changedPath).toContain(
+          `"${expectedRefreshHeading}"`,
+        );
+        expect(outcome.repair, changedPath).toContain("examples/");
+        expect(outcome.repair, changedPath).not.toContain("examples/obsidian/");
       }
     }
+  });
 
+  test("Obsidian version refresh section in the maintainer skill covers pinned oracles, non-pinned reporting, and the full click-through", () => {
     const skill = readSkill(maintainerSkillPath);
     const sectionLines = sectionLinesUnderHeading(
       skill.body,
@@ -269,9 +273,42 @@ describe("obsidian local check script", () => {
     const steps = numberedSteps(sectionText);
 
     expect(steps).toHaveLength(4);
-    expect(steps[2]).toContain("core-plugins.json");
-    expect(steps[2]).toContain("appearance.json");
     expect(sectionText).toContain("check:obsidian");
     expect(sectionText).toContain("click-through");
+    expect(sectionText.toLowerCase()).not.toContain("drift");
+
+    const step3Index = sectionLines.findIndex((line) => /^3\.\s+/.test(line));
+    const step4Index = sectionLines.findIndex((line) => /^4\.\s+/.test(line));
+    expect(step3Index).toBeGreaterThanOrEqual(0);
+    expect(step4Index).toBeGreaterThan(step3Index);
+
+    const step3Block = sectionLines.slice(step3Index, step4Index).join("\n");
+    expect(step3Block).toMatch(
+      /core-plugins\.json.*expectedCorePluginsOracle.*tests\/support\/example-oracles\.ts/,
+    );
+    expect(step3Block).toMatch(
+      /appearance\.json.*expectedAppearanceSettingsOracle.*tests\/support\/obsidian-snippets\.ts/,
+    );
+    expect(step3Block).toContain("report");
+    expect(step3Block).toContain("do not copy");
+
+    const step4Block = sectionLines.slice(step4Index).join("\n");
+    const requiredStep4Terms = [
+      "Projects board",
+      "status",
+      "By variant",
+      "New",
+      "plus button",
+      "skills/wiki/references/obsidian-and-views.md",
+      "Saved views",
+      "src/",
+      "wiki/",
+      "snippet:disable",
+      "snippet:enable",
+    ];
+    for (const term of requiredStep4Terms) {
+      expect(step4Block, term).toContain(term);
+    }
+    expect(step4Block).toMatch(/snippets:enabled[^\n]*reads/);
   });
 });
