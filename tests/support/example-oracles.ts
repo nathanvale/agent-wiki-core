@@ -36,6 +36,7 @@ export const expectedObsidianIgnoredFilesOracle: readonly string[] = [
 ];
 
 export const expectedSavedViewFilesOracle: readonly string[] = [
+  "projects.base",
   "research-about-this.base",
   "research.base",
 ];

@@ -107,7 +107,7 @@ views:
       - holiday
       - product
       - personal
-      - null
+      - 
     order:
       - formula.Note
       - summary
