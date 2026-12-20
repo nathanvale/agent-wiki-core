@@ -9,19 +9,25 @@ import {
 import { readCoreExamples } from "./support/examples.ts";
 import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
 import { parseJsonRecord, readStringArray } from "./support/json.ts";
+import {
+  allowedSavedViewTopLevelKeysOracle,
+  asRecord,
+  extractNoteFieldReferences,
+  extractReferencedFormulaNames,
+  invalidLayoutFindingsFor,
+  parseSavedView,
+  parseSavedViewText,
+  readGlossaryStatusValues,
+  readRawGroupOrderLines,
+  removedFieldFindingsFor,
+  savedViewsDir,
+  undeclaredFieldFindingsFor,
+  viewNamesOf,
+} from "./support/obsidian-saved-views.ts";
 import { root } from "./support/wiki.ts";
 
 const examplesDir = join(root, "examples");
 const obsidianDir = join(examplesDir, "obsidian");
-const savedViewsDir = join(examplesDir, "saved-views");
-
-const allowedSavedViewTopLevelKeysOracle = new Set<string>([
-  "filters",
-  "formulas",
-  "properties",
-  "summaries",
-  "views",
-]);
 
 const expectedAppSettingsOracle = {
   useMarkdownLinks: true,
@@ -100,9 +106,7 @@ const expectedAboutThisViewNamesOracle: readonly string[] = [
   "Research about this note",
 ];
 
-function sortedNamesIn(folder: string): string[] {
-  return readdirSync(folder).sort(compareCodeUnits);
-}
+const expectedProjectsViewNamesOracle: readonly string[] = ["Projects board"];
 
 function readObsidianJson(fileName: string): Record<string, unknown> {
   const fullPath = join(obsidianDir, fileName);
@@ -112,167 +116,26 @@ function readObsidianJson(fileName: string): Record<string, unknown> {
   );
 }
 
-function obsidianTypeForBaseField(field: string): string {
-  if (field === "tags") return "tags";
-  if (field === "aliases") return "aliases";
-  if (field === "created") return "date";
-  return "text";
-}
-
 function expectedPropertyTypes(): Record<string, string> {
   const types: Record<string, string> = {};
   for (const field of Object.keys(baseFields)) {
-    types[field] = obsidianTypeForBaseField(field);
+    types[field] =
+      field === "tags" || field === "aliases"
+        ? field
+        : field === "created"
+          ? "date"
+          : "text";
   }
   types["status"] = "text";
   types["updated"] = "date";
   return types;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
-  return Object.fromEntries(Object.entries(value));
-}
-
-function parseSavedView(fileName: string): Record<string, unknown> {
-  const fullPath = join(savedViewsDir, fileName);
-  const parsed: unknown = Bun.YAML.parse(readFileSync(fullPath, "utf8"));
-  const record = asRecord(parsed);
-  if (record === null) {
-    throw new Error(
-      `Expected YAML mapping in examples/saved-views/${fileName}`,
-    );
-  }
-  return record;
-}
-
-function collectStringsAndKeys(value: unknown, bucket: string[]): void {
-  if (typeof value === "string") {
-    bucket.push(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      collectStringsAndKeys(item, bucket);
-    }
-    return;
-  }
-  const record = asRecord(value);
-  if (record !== null) {
-    for (const [key, nested] of Object.entries(record)) {
-      bucket.push(key);
-      collectStringsAndKeys(nested, bucket);
-    }
-  }
-}
-
-function extractNoteFieldReferences(view: Record<string, unknown>): string[] {
-  const tokens: string[] = [];
-  collectStringsAndKeys(view, tokens);
-  const referenced = new Set<string>();
-  for (const token of tokens) {
-    for (const match of token.matchAll(/\bnote\.([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
-      const field = match[1];
-      if (field !== undefined) referenced.add(field);
-    }
-    for (const match of token.matchAll(
-      /\bfile\.hasProperty\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)/g,
-    )) {
-      const field = match[1];
-      if (field !== undefined) referenced.add(field);
-    }
-  }
-  return [...referenced].sort(compareCodeUnits);
-}
-
-function extractReferencedFormulaNames(
-  view: Record<string, unknown>,
-): Set<string> {
-  const tokens: string[] = [];
-  collectStringsAndKeys(view["properties"], tokens);
-  collectStringsAndKeys(view["views"], tokens);
-  collectStringsAndKeys(view["summaries"], tokens);
-  collectStringsAndKeys(view["filters"], tokens);
-  const referenced = new Set<string>();
-  for (const token of tokens) {
-    for (const match of token.matchAll(
-      /\bformula\.([A-Za-z_][A-Za-z0-9_]*)\b/g,
-    )) {
-      const name = match[1];
-      if (name !== undefined) referenced.add(name);
-    }
-  }
-  return referenced;
-}
-
-function viewNamesOf(
-  view: Record<string, unknown>,
-  fileName: string,
-): string[] {
-  const rawViews = view["views"];
-  if (!Array.isArray(rawViews)) {
-    throw new Error(`Expected views array in examples/saved-views/${fileName}`);
-  }
-  const names: string[] = [];
-  for (const entry of rawViews) {
-    const record = asRecord(entry);
-    if (record === null || typeof record["name"] !== "string") {
-      throw new Error(
-        `Expected view with string name in examples/saved-views/${fileName}`,
-      );
-    }
-    names.push(record["name"]);
-  }
-  return names;
-}
-
-const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
-  "agent-guard/claude-settings.json",
-  "archetypes/archetype-table.schema.json",
-  "note-edit/edit-file.schema.json",
-]);
-
-const typeKeyAllowedExampleFolders: readonly string[] = ["ingestion/"];
-
-function allowsTypeKey(relativeFile: string): boolean {
-  return (
-    typeKeyAllowedExampleFiles.has(relativeFile) ||
-    typeKeyAllowedExampleFolders.some((folder) =>
-      relativeFile.startsWith(folder),
-    )
-  );
-}
-
-function removedFieldFindingsFor(relativeFile: string, text: string): string[] {
-  const findings: string[] = [];
-  if (text.includes("research_type")) {
-    findings.push(`${relativeFile}: contains research_type`);
-  }
-  if (text.includes("contact_sources")) {
-    findings.push(`${relativeFile}: contains contact_sources`);
-  }
-  if (
-    (!allowsTypeKey(relativeFile) && text.includes('"type":')) ||
-    text.includes("note.type")
-  ) {
-    findings.push(`${relativeFile}: contains removed type field`);
-  }
-  const isSavedView = relativeFile.endsWith(".base");
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    if (!/\btype:/.test(line)) continue;
-    if (isSavedView && /^\s*-\s+type:\s+table\s*$/.test(line)) continue;
-    findings.push(`${relativeFile}:${index + 1}: unexpected type: declaration`);
-  }
-  return findings;
-}
-
 describe("shipped Obsidian settings", () => {
   test("ships the four Obsidian settings files with the expected keys and values", () => {
-    expect<readonly string[]>(sortedNamesIn(obsidianDir)).toEqual(
-      expectedObsidianFilesOracle,
-    );
+    expect<readonly string[]>(
+      readdirSync(obsidianDir).sort(compareCodeUnits),
+    ).toEqual(expectedObsidianFilesOracle);
     expect(readObsidianJson("app.json")).toEqual(expectedAppSettingsOracle);
     expect(readObsidianJson("core-plugins.json")).toEqual(
       expectedCorePluginsOracle,
@@ -386,11 +249,12 @@ describe("shipped Obsidian settings", () => {
 });
 
 describe("shipped saved views", () => {
-  test("each saved view parses as YAML with known top-level keys, base fields only, used formulas and markdown filter", () => {
-    expect<readonly string[]>(sortedNamesIn(savedViewsDir)).toEqual(
-      expectedSavedViewFilesOracle,
-    );
+  test("each saved view parses as YAML with known top-level keys, allowed layouts, declared fields, used formulas and markdown filter", () => {
+    expect<readonly string[]>(
+      readdirSync(savedViewsDir).sort(compareCodeUnits),
+    ).toEqual(expectedSavedViewFilesOracle);
     const knownBaseFields = new Set<string>(Object.keys(baseFields));
+    const exampleFamilies = readCoreExamples();
 
     for (const fileName of expectedSavedViewFilesOracle) {
       const view = parseSavedView(fileName);
@@ -400,11 +264,18 @@ describe("shipped saved views", () => {
         expect(allowedSavedViewTopLevelKeysOracle.has(key)).toBe(true);
       }
 
+      expect(invalidLayoutFindingsFor(view, fileName)).toEqual([]);
+
       const referencedFields = extractNoteFieldReferences(view);
       expect(referencedFields.length).toBeGreaterThan(0);
-      for (const field of referencedFields) {
-        expect(knownBaseFields.has(field)).toBe(true);
-      }
+      expect(
+        undeclaredFieldFindingsFor(
+          view,
+          fileName,
+          knownBaseFields,
+          exampleFamilies,
+        ),
+      ).toEqual([]);
 
       const rawFormulas = asRecord(view["formulas"]);
       expect(rawFormulas).not.toBeNull();
@@ -429,7 +300,104 @@ describe("shipped saved views", () => {
     }
   });
 
-  test("saved views declare the expected table views and subject-note link filter", () => {
+  test("saved-view layout rule accepts table and kanban and refuses every other layout", () => {
+    for (const layout of ["table", "kanban"]) {
+      const yaml = `views:\n  - type: ${layout}\n    name: Allowed\n`;
+      expect(removedFieldFindingsFor("saved-views/probe.base", yaml)).toEqual(
+        [],
+      );
+      expect(
+        invalidLayoutFindingsFor(
+          parseSavedViewText(yaml, "probe.base"),
+          "probe.base",
+        ),
+      ).toEqual([]);
+    }
+
+    for (const layout of ["list", "cards", "board", "calendar", "grid"]) {
+      const yaml = `views:\n  - type: ${layout}\n    name: Disallowed\n`;
+      expect(
+        removedFieldFindingsFor("saved-views/probe.base", yaml).length,
+      ).toBeGreaterThan(0);
+      expect(
+        invalidLayoutFindingsFor(
+          parseSavedViewText(yaml, "probe.base"),
+          "probe.base",
+        ),
+      ).toEqual([`probe.base: view 1 has disallowed layout ${layout}`]);
+    }
+  });
+
+  test("saved-view field rule accepts each example family's declared fields and refuses undeclared or other-family fields", () => {
+    const knownBaseFields = new Set<string>(Object.keys(baseFields));
+    const exampleFamilies = readCoreExamples();
+    expect(exampleFamilies.length).toBeGreaterThan(0);
+
+    for (const family of exampleFamilies) {
+      const folderWithoutSlash = family.folder.replace(/\/$/, "");
+      const ownFieldLines = family.familyFields.map(
+        (field) => `  note.${field.name}:\n    displayName: ${field.name}`,
+      );
+      const validYaml = [
+        "filters:",
+        "  and:",
+        `    - file.inFolder("${folderWithoutSlash}")`,
+        '    - file.ext == "md"',
+        "properties:",
+        "  note.summary:",
+        "    displayName: Summary",
+        ...ownFieldLines,
+        "views:",
+        "  - type: table",
+        "    name: Probe",
+      ].join("\n");
+      expect(
+        undeclaredFieldFindingsFor(
+          parseSavedViewText(validYaml, `${family.family}.base`),
+          `${family.family}.base`,
+          knownBaseFields,
+          exampleFamilies,
+        ),
+      ).toEqual([]);
+
+      const undeclaredYaml = [
+        validYaml.replace(
+          "properties:",
+          "properties:\n  note.undeclared_field:\n    displayName: Undeclared",
+        ),
+      ].join("\n");
+      expect(
+        undeclaredFieldFindingsFor(
+          parseSavedViewText(undeclaredYaml, `${family.family}.base`),
+          `${family.family}.base`,
+          knownBaseFields,
+          exampleFamilies,
+        ),
+      ).toEqual([
+        `${family.family}.base: reads undeclared field undeclared_field`,
+      ]);
+
+      const ownFieldNames = new Set(
+        family.familyFields.map((field) => field.name),
+      );
+      if (!ownFieldNames.has("status")) {
+        const crossFamilyYaml = validYaml.replace(
+          "properties:",
+          "properties:\n  note.status:\n    displayName: Status",
+        );
+        expect(
+          undeclaredFieldFindingsFor(
+            parseSavedViewText(crossFamilyYaml, `${family.family}.base`),
+            `${family.family}.base`,
+            knownBaseFields,
+            exampleFamilies,
+          ),
+        ).toEqual([`${family.family}.base: reads undeclared field status`]);
+      }
+    }
+  });
+
+  test("saved views declare the expected table views, kanban board and subject-note link filter", () => {
     const researchView = parseSavedView("research.base");
     expect<readonly string[]>(
       viewNamesOf(researchView, "research.base"),
@@ -459,9 +427,35 @@ describe("shipped saved views", () => {
       );
       expect(andFilters).toContain("file.hasLink(this.file)");
     }
+
+    const projectsView = parseSavedView("projects.base");
+    expect<readonly string[]>(
+      viewNamesOf(projectsView, "projects.base"),
+    ).toEqual(expectedProjectsViewNamesOracle);
+    const projectsFilters = asRecord(projectsView["filters"]);
+    expect(projectsFilters).not.toBeNull();
+    if (projectsFilters !== null) {
+      const andFilters = readStringArray(
+        projectsFilters["and"],
+        "examples/saved-views/projects.base.filters.and",
+      );
+      expect(andFilters).toContain('file.inFolder("wiki/projects")');
+    }
+    const projectsViews = projectsView["views"];
+    expect(Array.isArray(projectsViews)).toBe(true);
+    if (Array.isArray(projectsViews)) {
+      const board = asRecord(projectsViews[0]);
+      expect(board?.["type"]).toBe("kanban");
+      expect(board?.["groupBy"]).toEqual({
+        property: "status",
+        direction: "ASC",
+      });
+      expect(board?.["groupOrder"]).toEqual(readGlossaryStatusValues());
+      expect(board?.["order"]).toEqual(["formula.Note", "summary", "updated"]);
+    }
   });
 
-  test("By variant groups by variant, sorts by created descending, and matches the research example's variant order followed by null", () => {
+  test("By variant groups by variant, sorts by created descending, and matches the research example's variant order followed by Obsidian's empty item", () => {
     const researchExample = readCoreExamples().find(
       (entry) => entry.family === "research",
     );
@@ -493,5 +487,9 @@ describe("shipped saved views", () => {
       },
     ]);
     expect(byVariant?.["groupOrder"]).toEqual(expectedGroupOrder);
+    expect(readRawGroupOrderLines("research.base", "By variant")).toEqual([
+      ...expectedVariants.map((variant) => `      - ${variant.name}`),
+      "      - ",
+    ]);
   });
 });

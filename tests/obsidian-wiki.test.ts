@@ -32,7 +32,9 @@ const scriptAndCheckWikiTimeout = testTimeoutForCommands(
 );
 
 const expectedNotePathsOracle: readonly string[] = [
+  "wiki/projects/archived-project.md",
   "wiki/projects/sample-project.md",
+  "wiki/projects/seed-project.md",
   "wiki/research/r1.md",
   "wiki/research/r2.md",
   "wiki/research/r3.md",
@@ -104,7 +106,7 @@ describe("obsidian fixture wiki", () => {
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(familyCheck.notes).toBe(5);
+      expect(familyCheck.notes).toBe(7);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);
@@ -138,7 +140,7 @@ describe("obsidian fixture wiki", () => {
         runCoreCli(["family", "check", "--wiki", folder]),
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
-      expect(familyCheck.notes).toBe(5);
+      expect(familyCheck.notes).toBe(7);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);

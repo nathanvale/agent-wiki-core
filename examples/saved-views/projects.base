@@ -1,0 +1,29 @@
+filters:
+  and:
+    - file.inFolder("wiki/projects")
+    - file.ext == "md"
+formulas:
+  Note: file.asLink(if(note.title, note.title, file.basename))
+properties:
+  formula.Note:
+    displayName: Project
+  note.summary:
+    displayName: Summary
+  note.status:
+    displayName: Status
+  note.updated:
+    displayName: Updated
+views:
+  - type: kanban
+    name: Projects board
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - seed
+      - active
+      - archived
+    order:
+      - formula.Note
+      - summary
+      - updated

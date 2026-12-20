@@ -12,6 +12,7 @@ import {
 import {
   markdownTableUnder,
   sectionLinesUnder,
+  sectionLinesUnderHeading,
 } from "./support/wiki-skill-relationships.ts";
 
 const root = join(import.meta.dir, "..");
@@ -390,7 +391,7 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/GitHub.*first 1,000 files/i);
 });
 
-test("the wiki skill and obsidian-and-views name the minimum Obsidian version from the oracle, the New button rule, the file.folder rule and the run-checks rule", () => {
+test("the wiki skill and obsidian-and-views name the minimum Obsidian version from the oracle, the New button rule, the plus button rule, the drag rule, the file.folder rule and the run-checks rule", () => {
   const fullSkill = readSkill(fullSkillPath);
   const obsidianRouteLine = sectionLinesUnder(
     fullSkill.body,
@@ -412,11 +413,17 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
     "\n",
   );
   const savedViewsPatterns = [
-    /create records through family templates.*not.*saved view's \*\*New\*\* button/i,
+    /create records through family templates, not through a saved view's \*\*New\*\* button or a kanban column's plus button/i,
     /folder filter.*new-note folder/i,
     /empty key per note column/i,
     /`family check`/,
     /fill the family's base fields and required sections.*remove the note/i,
+    /kanban column's plus button.*not a way to create records/i,
+    /empty key per card field.*grouped field set to the column's value/i,
+    /drag changes the grouped header value only/i,
+    /Obsidian may rewrite the header's quoting/i,
+    /`updated` does not change/i,
+    /`family check` stays clean/i,
     /never group a kanban view by `file\.folder`/i,
     /run `family check` and `note check` after creating or moving notes in Obsidian/i,
   ];
@@ -424,27 +431,10 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
   for (const pattern of savedViewsPatterns) {
     expect(savedViewsSection).toMatch(pattern);
   }
+  expect(savedViewsSection).not.toMatch(/exactly one line/i);
+  expect(savedViewsSection).not.toMatch(/rewrites only the grouped field/i);
   expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\](?!\()/);
 });
-
-function sectionLinesUnderHeading(
-  markdown: string,
-  headingLine: string,
-): string[] {
-  const lines = markdown.split("\n");
-  const startIndex = lines.findIndex((line) => line.trim() === headingLine);
-  if (startIndex === -1) {
-    throw new Error(`Missing heading ${headingLine}`);
-  }
-  const levelMatch = /^(#+)\s/.exec(headingLine);
-  const headingLevel = levelMatch?.[1]?.length ?? 2;
-  const rest = lines.slice(startIndex + 1);
-  const nextHeadingIndex = rest.findIndex((line) => {
-    const match = /^(#+)\s/.exec(line);
-    return match !== null && (match[1]?.length ?? 0) <= headingLevel;
-  });
-  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
-}
 
 test("worked examples in notes-and-families declare and use no research tag", () => {
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
