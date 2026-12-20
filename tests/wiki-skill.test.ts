@@ -385,56 +385,53 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
   const dragBullet = savedViewsBullets.find((line) =>
     line.startsWith("- Dragging a card"),
   );
-  expect(newButtonBullet).toBeDefined();
-  expect(plusButtonBullet).toBeDefined();
-  expect(repairBullet).toBeDefined();
-  expect(dragBullet).toBeDefined();
-  const newButtonPatterns = [
+  const expectBullet = (
+    bullet: string | undefined,
+    patterns: readonly RegExp[],
+  ): void => {
+    expect(bullet).toBeDefined();
+    for (const pattern of patterns) {
+      expect(bullet).toMatch(pattern);
+    }
+  };
+  expectBullet(newButtonBullet, [
     /no equality filter.*Recorded this week.*1\.15\.1/i,
     /folder filter rather than the new-note folder/i,
     /empty key per note column/i,
-    /a `created` value/,
+    /nothing else: no `family`, `variant`, base tag, `title`, or body/,
+    /without a `created` value/,
     /sets a field to one value.*`base:create`/i,
-  ];
-  for (const pattern of newButtonPatterns) {
-    expect(newButtonBullet).toMatch(pattern);
-  }
+  ]);
   expect(newButtonBullet).not.toMatch(/created date/i);
   expect(newButtonBullet).not.toMatch(/on the shipped research view/i);
-  const plusButtonPatterns = [
+  expectBullet(plusButtonBullet, [
     /not a way to create records/i,
-    /empty key per card field.*grouped field set to the column's value/i,
-    /a `created` value/,
-  ];
-  for (const pattern of plusButtonPatterns) {
-    expect(plusButtonBullet).toMatch(pattern);
-  }
+    /one empty key per note field among the card fields, in order \(a formula field gets none\), then the grouped field set to the column's value/i,
+    /`summary:`, `updated:`, `status: archived`/,
+    /nothing else: no `family`, base tag, `title`, or body/,
+    /without a `created` value/,
+  ]);
   expect(plusButtonBullet).not.toMatch(/created date/i);
-  const repairPatterns = [
+  expectBullet(repairBullet, [
     /\*\*New\*\* button or a kanban column's plus button/i,
     /`family check`/,
     /reports the note to the wiki's owner.*cannot repair.*does not edit or remove it/i,
     /fills the family's base fields and required sections by hand in Obsidian.*renaming the file to its note name/i,
     /deletes.*records it again with `note create`/i,
-  ];
-  for (const pattern of repairPatterns) {
-    expect(repairBullet).toMatch(pattern);
-  }
+  ]);
   const uniqueKinds = [
     ...new Set(expectedSavedViewNewNoteFindingsOracle.map((f) => f.kind)),
   ];
   for (const kind of uniqueKinds) {
     expect(repairBullet).toContain(`\`${kind}\``);
   }
-  const dragPatterns = [
+  expectBullet(dragBullet, [
+    /is an allowed way to edit a record's grouped header value/i,
     /drag changes the grouped header value only/i,
     /Obsidian may rewrite the header's quoting/i,
     /`updated` does not change/i,
     /`family check` stays clean/i,
-  ];
-  for (const pattern of dragPatterns) {
-    expect(dragBullet).toMatch(pattern);
-  }
+  ]);
   expect(savedViewsSection).toMatch(
     /create records through family templates, not through a saved view's \*\*New\*\* button or a kanban column's plus button/i,
   );

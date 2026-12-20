@@ -439,7 +439,10 @@ describe("shipped saved views", () => {
         projectsFilters["and"],
         "examples/saved-views/projects.base.filters.and",
       );
-      expect(andFilters).toContain('file.inFolder("wiki/projects")');
+      expect(andFilters).toEqual([
+        'file.inFolder("wiki/projects")',
+        'file.ext == "md"',
+      ]);
     }
     const projectsViews = projectsView["views"];
     expect(Array.isArray(projectsViews)).toBe(true);
