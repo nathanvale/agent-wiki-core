@@ -1,6 +1,6 @@
 ---
 family: project
-title: "Archived Project"
+title: "Closed Project"
 summary: "Finished project used to show the archived column of the projects board."
 created: 2026-09-01
 tags:
@@ -9,7 +9,7 @@ status: archived
 updated: 2026-10-30
 ---
 
-# Archived Project
+# Closed Project
 
 ## Purpose
 

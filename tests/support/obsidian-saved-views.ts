@@ -15,7 +15,7 @@ export const allowedSavedViewTopLevelKeysOracle: ReadonlySet<string> = new Set([
   "views",
 ]);
 
-export const allowedSavedViewLayoutsOracle: ReadonlySet<string> = new Set([
+const allowedSavedViewLayoutsOracle: ReadonlySet<string> = new Set([
   "table",
   "kanban",
 ]);

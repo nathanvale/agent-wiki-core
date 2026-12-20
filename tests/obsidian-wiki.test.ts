@@ -32,7 +32,7 @@ const scriptAndCheckWikiTimeout = testTimeoutForCommands(
 );
 
 const expectedNotePathsOracle: readonly string[] = [
-  "wiki/projects/archived-project.md",
+  "wiki/projects/closed-project.md",
   "wiki/projects/sample-project.md",
   "wiki/projects/seed-project.md",
   "wiki/research/r1.md",
