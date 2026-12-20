@@ -1,0 +1,21 @@
+.nav-folder:has(> .nav-folder-title[data-path="node_modules"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="src"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="tests"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="scripts"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="config"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="coverage"]) {
+  display: none;
+}
+.nav-folder:has(> .nav-folder-title[data-path="dist"]) {
+  display: none;
+}

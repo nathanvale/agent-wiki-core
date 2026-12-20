@@ -1,5 +1,71 @@
 import { readFileSync } from "node:fs";
 
+export const structuralTableKeys: ReadonlySet<string> = new Set([
+  "unfiledFolder",
+  "familyFreeFolders",
+  "reservedFamilies",
+  "renames",
+  "families",
+]);
+
+export const independentOracleTableSettingDefaults: Readonly<
+  Record<string, string | number | boolean | null>
+> = {
+  familyHeader: "required",
+  undeclaredFolders: "finding",
+  baseTag: null,
+  discoveryTags: null,
+  tagLimit: 2,
+  summaryRequired: true,
+  summaryMaxLength: 200,
+  createdRequired: true,
+  noteNames: "title",
+  uniqueNoteNames: true,
+};
+
+export const hardRuleChecksOracle: readonly {
+  readonly rule: RegExp;
+  readonly command: RegExp;
+}[] = [
+  {
+    rule: /wiki\/.*templates\//i,
+    command: /note check.*family check.*family drift.*family render/i,
+  },
+  {
+    rule: /symbolic link.*pipe.*device/i,
+    command: /note check.*every shared command/i,
+  },
+  {
+    rule: /flat.*note-in-subfolder/i,
+    command:
+      /note create.*note file.*family check.*note-in-subfolder.*no route moves nested notes yet/i,
+  },
+  {
+    rule: /outside-family-folder/i,
+    command: /family check.*no route moves a filed note between folders yet/i,
+  },
+  {
+    rule: /family.*agrees with its family folder/i,
+    command: /family check.*required headings/i,
+  },
+  {
+    rule: /replaced_by.*unique file name/i,
+    command: /family check.*shared-note-name.*replaced-by-unresolved/i,
+  },
+  {
+    rule: /replaced_by.*not earlier.*created/i,
+    command: /family check/i,
+  },
+  {
+    rule: /consumer guard/i,
+    command: /installFindings.*consumer guard/i,
+  },
+  {
+    rule: /Markdown.*linter/i,
+    command: /note check/i,
+  },
+];
+
 type SkillFile = {
   readonly name: string;
   readonly description: string;

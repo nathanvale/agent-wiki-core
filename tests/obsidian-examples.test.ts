@@ -3,12 +3,19 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { baseFields } from "../src/shared/rules.ts";
 import {
+  expectedAboutThisViewNamesOracle,
+  expectedAppSettingsOracle,
+  expectedCorePluginsOracle,
   expectedObsidianFilesOracle,
+  expectedObsidianNoTrailingNewlineFilesOracle,
+  expectedProjectsViewNamesOracle,
+  expectedResearchViewNamesOracle,
   expectedSavedViewFilesOracle,
+  expectedTemplatesSettingsOracle,
 } from "./support/example-oracles.ts";
 import { readCoreExamples } from "./support/examples.ts";
 import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
-import { parseJsonRecord, readStringArray } from "./support/json.ts";
+import { readStringArray } from "./support/json.ts";
 import {
   allowedSavedViewTopLevelKeysOracle,
   asRecord,
@@ -24,153 +31,144 @@ import {
   undeclaredFieldFindingsFor,
   viewNamesOf,
 } from "./support/obsidian-saved-views.ts";
+import {
+  expectedAppearanceSettingsOracle,
+  expectedObsidianPropertyTypes,
+  expectedSnippetFoldersFrom,
+  hideNonWikiFoldersSnippetFindingsFor,
+  obsidianExamplesDir,
+  readObsidianExampleJson,
+  snippetRuleFor,
+} from "./support/obsidian-snippets.ts";
 import { root } from "./support/wiki.ts";
 
 const examplesDir = join(root, "examples");
-const obsidianDir = join(examplesDir, "obsidian");
-
-const expectedAppSettingsOracle = {
-  useMarkdownLinks: true,
-  newLinkFormat: "relative",
-  alwaysUpdateLinks: true,
-  attachmentFolderPath: "./attachments",
-  newFileLocation: "folder",
-  newFileFolderPath: "wiki/inbox",
-  userIgnoreFilters: [
-    "node_modules/",
-    "src/",
-    "tests/",
-    "scripts/",
-    "config/",
-    "coverage/",
-    "dist/",
-  ],
-  propertiesInDocument: "visible",
-};
-
-const expectedCorePluginsOracle = {
-  "file-explorer": true,
-  "global-search": true,
-  switcher: true,
-  backlink: true,
-  "outgoing-link": true,
-  "tag-pane": true,
-  properties: true,
-  "page-preview": true,
-  templates: true,
-  bases: true,
-  outline: true,
-  "command-palette": true,
-  bookmarks: true,
-  "file-recovery": true,
-  "daily-notes": false,
-  sync: false,
-  publish: false,
-  graph: true,
-  canvas: true,
-  footnotes: false,
-  "note-composer": true,
-  "slash-command": false,
-  "editor-status": true,
-  "zk-prefixer": false,
-  "random-note": false,
-  "word-count": true,
-  slides: false,
-  "audio-recorder": false,
-  workspaces: false,
-  webviewer: false,
-};
-
-const expectedObsidianNoTrailingNewlineFilesOracle: readonly string[] = [
-  "app.json",
-  "core-plugins.json",
-];
-
-const expectedTemplatesSettingsOracle = {
-  folder: "templates",
-  dateFormat: "YYYY-MM-DD",
-};
-
-const expectedResearchViewNamesOracle: readonly string[] = [
-  "Recorded this week",
-  "Current answers",
-  "Superseded",
-  "Holiday research older than 30 days",
-  "Product research older than a year",
-  "Personal content",
-  "By month",
-  "By variant",
-];
-
-const expectedAboutThisViewNamesOracle: readonly string[] = [
-  "Research about this note",
-];
-
-const expectedProjectsViewNamesOracle: readonly string[] = ["Projects board"];
-
-function readObsidianJson(fileName: string): Record<string, unknown> {
-  const fullPath = join(obsidianDir, fileName);
-  return parseJsonRecord(
-    readFileSync(fullPath, "utf8"),
-    `examples/obsidian/${fileName}`,
-  );
-}
-
-function expectedPropertyTypes(): Record<string, string> {
-  const types: Record<string, string> = {};
-  for (const field of Object.keys(baseFields)) {
-    types[field] =
-      field === "tags" || field === "aliases"
-        ? field
-        : field === "created"
-          ? "date"
-          : "text";
-  }
-  types["status"] = "text";
-  types["updated"] = "date";
-  return types;
-}
 
 describe("shipped Obsidian settings", () => {
-  test("ships the four Obsidian settings files with the expected keys and values", () => {
+  test("ships the Obsidian settings files and CSS snippet with the expected keys and values", () => {
     expect<readonly string[]>(
-      readdirSync(obsidianDir).sort(compareCodeUnits),
+      collectFilesRecursively(obsidianExamplesDir),
     ).toEqual(expectedObsidianFilesOracle);
-    expect(readObsidianJson("app.json")).toEqual(expectedAppSettingsOracle);
-    expect(readObsidianJson("core-plugins.json")).toEqual(
+    expect(readObsidianExampleJson("app.json")).toEqual(
+      expectedAppSettingsOracle,
+    );
+    expect(readObsidianExampleJson("appearance.json")).toEqual(
+      expectedAppearanceSettingsOracle,
+    );
+    expect(readObsidianExampleJson("core-plugins.json")).toEqual(
       expectedCorePluginsOracle,
     );
-    expect(readObsidianJson("templates.json")).toEqual(
+    expect(readObsidianExampleJson("templates.json")).toEqual(
       expectedTemplatesSettingsOracle,
     );
   });
 
-  test("app.json and core-plugins.json match Obsidian's written bytes and end without a trailing newline", () => {
-    const rawApp = readFileSync(join(obsidianDir, "app.json"), "utf8");
-    const rawCorePlugins = readFileSync(
-      join(obsidianDir, "core-plugins.json"),
-      "utf8",
-    );
-
-    expect(rawApp).toBe(JSON.stringify(expectedAppSettingsOracle, null, 2));
-    expect(rawCorePlugins).toBe(
-      JSON.stringify(expectedCorePluginsOracle, null, 2),
-    );
+  test("app.json, appearance.json and core-plugins.json match Obsidian's written bytes and end without a trailing newline", () => {
+    const pinnedFiles: readonly (readonly [string, unknown])[] = [
+      ["app.json", expectedAppSettingsOracle],
+      ["appearance.json", expectedAppearanceSettingsOracle],
+      ["core-plugins.json", expectedCorePluginsOracle],
+    ];
+    for (const [fileName, oracle] of pinnedFiles) {
+      const raw = readFileSync(join(obsidianExamplesDir, fileName), "utf8");
+      expect(raw).toBe(JSON.stringify(oracle, null, 2));
+    }
+    expect(
+      Buffer.byteLength(
+        readFileSync(join(obsidianExamplesDir, "appearance.json"), "utf8"),
+        "utf8",
+      ),
+    ).toBe(83);
     for (const fileName of expectedObsidianNoTrailingNewlineFilesOracle) {
-      const raw = readFileSync(join(obsidianDir, fileName), "utf8");
+      const raw = readFileSync(join(obsidianExamplesDir, fileName), "utf8");
       expect(raw.endsWith("\n")).toBe(false);
       expect(raw.endsWith("}")).toBe(true);
     }
   });
 
+  test("hide-non-wiki-folders.css matches app.json userIgnoreFilters with exact slash-free root data-path rules and refuses drift or non-exact selectors", () => {
+    const appSettings = readObsidianExampleJson("app.json");
+    const userIgnoreFilters = readStringArray(
+      appSettings["userIgnoreFilters"],
+      "examples/obsidian/app.json.userIgnoreFilters",
+    );
+    const rawSnippet = readFileSync(
+      join(obsidianExamplesDir, "snippets/hide-non-wiki-folders.css"),
+      "utf8",
+    );
+    expect(
+      hideNonWikiFoldersSnippetFindingsFor(rawSnippet, userIgnoreFilters),
+    ).toEqual([]);
+
+    const expectedFolders = expectedSnippetFoldersFrom(userIgnoreFilters);
+    expect(expectedFolders.length).toBeGreaterThan(1);
+
+    for (const omittedFolder of expectedFolders) {
+      const snippetMissingOne = expectedFolders
+        .filter((folder) => folder !== omittedFolder)
+        .map((folder) => snippetRuleFor(folder))
+        .join("\n");
+      expect(
+        hideNonWikiFoldersSnippetFindingsFor(
+          snippetMissingOne,
+          userIgnoreFilters,
+        ),
+      ).toEqual([`missing folder in snippet: ${omittedFolder}`]);
+    }
+
+    const swappedFolders = [
+      expectedFolders[1] ?? "",
+      expectedFolders[0] ?? "",
+      ...expectedFolders.slice(2),
+    ];
+    expect(
+      hideNonWikiFoldersSnippetFindingsFor(
+        swappedFolders.map((folder) => snippetRuleFor(folder)).join("\n"),
+        userIgnoreFilters,
+      ),
+    ).toEqual([
+      `folder order differs from userIgnoreFilters: expected [${expectedFolders.join(", ")}], got [${swappedFolders.join(", ")}]`,
+    ]);
+
+    for (const folder of expectedFolders) {
+      const withNestedFolder = [
+        ...expectedFolders.map((item) => snippetRuleFor(item)),
+        snippetRuleFor(`wiki/${folder}`),
+      ].join("\n");
+      expect(
+        hideNonWikiFoldersSnippetFindingsFor(
+          withNestedFolder,
+          userIgnoreFilters,
+        ),
+      ).toEqual([
+        `rule ${String(expectedFolders.length + 1)}: data-path "wiki/${folder}" must be a root folder with no "/"`,
+      ]);
+    }
+
+    for (const operator of ["^=", "*=", "$=", "~=", "|="]) {
+      const nonExactRule = `.nav-folder:has(> .nav-folder-title[data-path${operator}"src"]) { display: none; }`;
+      const brokenSnippet = expectedFolders
+        .map((folder) =>
+          folder === "src" ? nonExactRule : snippetRuleFor(folder),
+        )
+        .join("\n");
+      expect(
+        hideNonWikiFoldersSnippetFindingsFor(brokenSnippet, userIgnoreFilters),
+      ).toEqual([
+        'rule 2: expected exact root-folder rule .nav-folder:has(> .nav-folder-title[data-path="<folder>"]) { display: none; }',
+        "missing folder in snippet: src",
+      ]);
+    }
+  });
+
   test("types.json names exactly baseFields plus status and updated with Obsidian types", () => {
-    const parsed = readObsidianJson("types.json");
+    const parsed = readObsidianExampleJson("types.json");
     expect(Object.keys(parsed)).toEqual(["types"]);
     const rawTypes = asRecord(parsed["types"]);
     expect(rawTypes).not.toBeNull();
     if (rawTypes === null) return;
 
-    const expected = expectedPropertyTypes();
+    const expected = expectedObsidianPropertyTypes();
     expect(Object.keys(baseFields).length).toBeGreaterThan(0);
     expect(Object.keys(rawTypes).sort(compareCodeUnits)).toEqual(
       Object.keys(expected).sort(compareCodeUnits),

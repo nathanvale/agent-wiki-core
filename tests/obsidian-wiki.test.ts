@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   expectedObsidianFilesOracle,
+  expectedObsidianIgnoredFilesOracle,
   expectedResearchVariantsOracle,
   expectedSavedViewFilesOracle,
   expectedSavedViewNewNoteBaseFindingKindsOracle,
@@ -99,6 +100,14 @@ describe("obsidian fixture wiki", () => {
         expect(existsSync(join(folder, notePath))).toBe(true);
       }
 
+      expect(existsSync(join(folder, "src/README.txt"))).toBe(true);
+
+      const gitignoreText = readFileSync(join(folder, ".gitignore"), "utf8");
+      expect(gitignoreText).not.toContain("appearance.json");
+      for (const ignoredFile of expectedObsidianIgnoredFilesOracle) {
+        expect(gitignoreText).toContain(`.obsidian/${ignoredFile}`);
+      }
+
       const projectText = readFileSync(
         join(folder, "wiki/projects/sample-project.md"),
         "utf8",
@@ -144,6 +153,19 @@ describe("obsidian fixture wiki", () => {
       ).toBe(0);
       expect(git(folder, "rev-list", "--count", "HEAD")).toBe("1");
       expect(git(folder, "status", "--porcelain")).toBe("");
+      expect(
+        git(
+          folder,
+          "ls-files",
+          ".obsidian/appearance.json",
+          ".obsidian/snippets/hide-non-wiki-folders.css",
+          "src/README.txt",
+        ).split("\n"),
+      ).toEqual([
+        ".obsidian/appearance.json",
+        ".obsidian/snippets/hide-non-wiki-folders.css",
+        "src/README.txt",
+      ]);
 
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", folder]),

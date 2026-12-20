@@ -18,6 +18,7 @@
     "includes": [
       "**",
       "!examples/obsidian/app.json",
+      "!examples/obsidian/appearance.json",
       "!examples/obsidian/core-plugins.json"
     ]
   },
