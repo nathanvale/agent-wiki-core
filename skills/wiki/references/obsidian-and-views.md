@@ -11,10 +11,10 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 ## Obsidian setup
 
 - Use Obsidian 1.15.0 or later (1.15.0 fixes double-quoted filters saving broken, and kanban views need 1.14).
-- Copy the four settings files from `examples/obsidian/` into `.obsidian/` and commit them: `app.json`, `core-plugins.json`, `templates.json`, and `types.json`.
-- Ignore Obsidian's local workspace and appearance files in `.gitignore`: `workspace.json`, `workspaces.json`, `workspace-mobile.json`, `graph.json`, `bookmarks.json`, and `appearance.json`.
+- Copy the settings files and CSS snippet from `examples/obsidian/` into `.obsidian/` and commit them: `app.json`, `appearance.json`, `core-plugins.json`, `templates.json`, `types.json`, and `snippets/hide-non-wiki-folders.css`. Because `appearance.json` is tracked in git so the snippet is enabled at first open, a theme or font change made in Obsidian now shows as a change in the wiki (commit or revert it).
+- Ignore Obsidian's local workspace files in `.gitignore`: `workspace.json`, `workspaces.json`, `workspace-mobile.json`, `graph.json`, and `bookmarks.json`.
 - Open the wiki root as the vault.
-- Exclude code folders from Obsidian through `userIgnoreFilters` in `app.json` (`node_modules/`, `src/`, `tests/`, `scripts/`, `config/`, `coverage/`, `dist/`).
+- Exclude code folders at the wiki root from Obsidian through `userIgnoreFilters` in `app.json`; the CSS snippet `snippets/hide-non-wiki-folders.css` mirrors that list to hide those folders from Obsidian's file list while keeping nested note folders such as `wiki/src` visible.
 
 ## Header fields in Obsidian's Properties editor
 

@@ -77,6 +77,8 @@ function collectObsidianWikiFiles(): {
 
   const extraFiles: Record<string, string> = {
     ".gitignore": obsidianGitignore,
+    "src/README.txt":
+      "Root code folder fixture for Obsidian file-list hiding.\n",
     ...obsidianFiles,
     ...savedViewFiles,
   };

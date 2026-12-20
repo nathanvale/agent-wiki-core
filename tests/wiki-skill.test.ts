@@ -15,11 +15,14 @@ import {
   sectionLinesUnder,
 } from "./support/wiki-skill-relationships.ts";
 import {
+  hardRuleChecksOracle,
+  independentOracleTableSettingDefaults,
   namedRoutes,
   numberedSteps,
   readSkill,
   referencedFiles,
   sectionLinesUnderHeading,
+  structuralTableKeys,
 } from "./support/wiki-skill.ts";
 
 const root = join(import.meta.dir, "..");
@@ -32,28 +35,6 @@ const contributingPath = join(root, "docs", "contributing.md");
 const shippedPointerPath = join(root, "skills", "wiki", "pointer", "SKILL.md");
 const installedFullSkillPath =
   "node_modules/agent-wiki-core/skills/wiki/SKILL.md";
-const structuralTableKeys = new Set([
-  "unfiledFolder",
-  "familyFreeFolders",
-  "reservedFamilies",
-  "renames",
-  "families",
-]);
-
-const independentOracleTableSettingDefaults: Readonly<
-  Record<string, string | number | boolean | null>
-> = {
-  familyHeader: "required",
-  undeclaredFolders: "finding",
-  baseTag: null,
-  discoveryTags: null,
-  tagLimit: 2,
-  summaryRequired: true,
-  summaryMaxLength: 200,
-  createdRequired: true,
-  noteNames: "title",
-  uniqueNoteNames: true,
-};
 
 const expectedNamedRoutes = [
   "family check",
@@ -173,52 +154,10 @@ test("the table-settings reference names every family-table setting key with its
 test("the table-settings reference lists every hard rule and the command it protects", () => {
   const reference = readFileSync(tableSettingsPath, "utf8");
   const table = markdownTableUnder(reference, "Hard rules");
-  const hardRuleChecks: readonly {
-    readonly rule: RegExp;
-    readonly command: RegExp;
-  }[] = [
-    {
-      rule: /wiki\/.*templates\//i,
-      command: /note check.*family check.*family drift.*family render/i,
-    },
-    {
-      rule: /symbolic link.*pipe.*device/i,
-      command: /note check.*every shared command/i,
-    },
-    {
-      rule: /flat.*note-in-subfolder/i,
-      command:
-        /note create.*note file.*family check.*note-in-subfolder.*no route moves nested notes yet/i,
-    },
-    {
-      rule: /outside-family-folder/i,
-      command: /family check.*no route moves a filed note between folders yet/i,
-    },
-    {
-      rule: /family.*agrees with its family folder/i,
-      command: /family check.*required headings/i,
-    },
-    {
-      rule: /replaced_by.*unique file name/i,
-      command: /family check.*shared-note-name.*replaced-by-unresolved/i,
-    },
-    {
-      rule: /replaced_by.*not earlier.*created/i,
-      command: /family check/i,
-    },
-    {
-      rule: /consumer guard/i,
-      command: /installFindings.*consumer guard/i,
-    },
-    {
-      rule: /Markdown.*linter/i,
-      command: /note check/i,
-    },
-  ];
 
   expect(table.rows.length).toBe(9);
-  expect(hardRuleChecks.length).toBe(9);
-  for (const [index, check] of hardRuleChecks.entries()) {
+  expect(hardRuleChecksOracle.length).toBe(9);
+  for (const [index, check] of hardRuleChecksOracle.entries()) {
     const row = table.rows[index];
     expect(row).toBeDefined();
     expect(row?.[0]).toMatch(check.rule);
@@ -368,6 +307,22 @@ test("the wiki skill and obsidian-and-views name the minimum Obsidian version fr
   expect(setupBullets[0]).toContain(minimumObsidianVersionOracle);
   expect(setupBullets[0]).toMatch(/double-quoted filters/i);
   expect(setupBullets[0]).toMatch(/kanban.*1\.14/i);
+  const copyBullet = setupBullets.find((line) =>
+    line.includes("examples/obsidian/"),
+  );
+  const ignoreBullet = setupBullets.find((line) => line.includes(".gitignore"));
+  const excludeBullet = setupBullets.find((line) =>
+    line.includes("userIgnoreFilters"),
+  );
+  expect(copyBullet).toContain("appearance.json");
+  expect(copyBullet).toContain("snippets/hide-non-wiki-folders.css");
+  expect(ignoreBullet).not.toContain("appearance.json");
+  expect(setupBullets.join("\n")).toMatch(
+    /theme or font change.*Obsidian.*change in the wiki/i,
+  );
+  expect(excludeBullet).toContain("app.json");
+  expect(excludeBullet).toMatch(/snippet.*mirrors/i);
+  expect(excludeBullet).not.toContain("node_modules/");
 
   const savedViewsBullets = sectionLinesUnder(reference, "Saved views").filter(
     (line) => line.trim().startsWith("- "),

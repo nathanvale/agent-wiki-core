@@ -1,0 +1,6 @@
+{
+  "showRibbon": true,
+  "enabledCssSnippets": [
+    "hide-non-wiki-folders"
+  ]
+}
