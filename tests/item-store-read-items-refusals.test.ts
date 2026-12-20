@@ -354,6 +354,10 @@ describe("S5: readStoredItems filter guards, store-selection, no-store, and plai
         }
       | { readonly kind: "none" }
     >();
+    expectTypeOf<
+      StoredItemRevisionView["fingerprint"]
+    >().toEqualTypeOf<string>();
+    expectTypeOf<StoredItemView["fingerprint"]>().toEqualTypeOf<string>();
     expectTypeOf<StoredItemRevisionView["refersTo"]>().toEqualTypeOf<{
       readonly from: string;
       readonly through: string;

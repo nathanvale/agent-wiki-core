@@ -110,6 +110,7 @@ function toStoredItemRevisionView(
   revision: StoredItemRevision,
 ): StoredItemRevisionView {
   return {
+    fingerprint: revision.fingerprint,
     kind: revision.kind,
     subject: toStoredItemSubject(revision.subject),
     locator: revision.locator,

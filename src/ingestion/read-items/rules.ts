@@ -36,6 +36,7 @@ export type StoredInstantSpan =
   | { readonly through: string };
 
 export type StoredItemRevisionView = {
+  readonly fingerprint: string;
   readonly kind: string;
   readonly subject: StoredItemSubject;
   readonly locator: string;
