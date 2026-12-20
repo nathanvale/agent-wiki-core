@@ -1,4 +1,5 @@
 import {
+  formatLocalIsoDate,
   formatObsidianLocalCheckReport,
   obsidianLocalCheckUsage,
   readObsidianLocalCheckEnv,
@@ -22,6 +23,7 @@ function main(argv: readonly string[]): number {
   const report = runObsidianLocalCheck({
     vaultId: envRead.vaultId,
     fixtureFolder: envRead.fixtureFolder,
+    todayIsoDate: formatLocalIsoDate(new Date()),
     env: process.env,
   });
   const output = formatObsidianLocalCheckReport(report);

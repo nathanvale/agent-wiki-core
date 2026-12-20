@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { minimumObsidianVersionOracle } from "./example-oracles.ts";
 import { compareCodeUnits } from "./files.ts";
 import { runGitCommand } from "./git-command.ts";
@@ -7,6 +8,10 @@ import { expectedSavedViewsOracle } from "./obsidian-expected-paths.ts";
 
 export const obsidianVaultIdEnv = "OBSIDIAN_VAULT_ID";
 export const obsidianFixtureFolderEnv = "OBSIDIAN_FIXTURE_FOLDER";
+
+const savedViewRowSchema = z.object({
+  path: z.string().trim().min(1),
+});
 
 type ObsidianLocalCheckStep = {
   readonly step: "vault-guard" | "version" | "saved-views" | "git-status";
@@ -21,6 +26,13 @@ type ObsidianLocalCheckReport = {
 };
 
 type VersionParts = readonly [number, number, number];
+
+export function formatLocalIsoDate(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export function obsidianLocalCheckUsage(): string {
   return [
@@ -122,78 +134,10 @@ export function checkObsidianVersion(
   return { ok: true, version: normalized };
 }
 
-function asPlainObject(
-  value: unknown,
-): Readonly<Record<string, unknown>> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined;
-  }
-  return Object.fromEntries(Object.entries(value));
-}
-
-function extractLinkTargetPath(text: string): string | undefined {
-  const wikilink = /^\[\[([^|\]]+)(?:\|[^\]]*)?\]\]$/.exec(text.trim());
-  if (wikilink?.[1] !== undefined) return wikilink[1].trim();
-  const markdownLink = /^\[[^\]]+\]\(([^)]+)\)$/.exec(text.trim());
-  if (markdownLink?.[1] !== undefined) return markdownLink[1].trim();
-  return undefined;
-}
-
-function nonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed === "" ? undefined : trimmed;
-}
-
-function directPathFromRecord(
-  record: Readonly<Record<string, unknown>>,
-): string | undefined {
-  const fromPath =
-    nonEmptyString(record["file.path"]) ?? nonEmptyString(record["path"]);
-  if (fromPath !== undefined) return fromPath;
-  const fileValue = record["file"];
-  const directFile = nonEmptyString(fileValue);
-  if (directFile !== undefined) return directFile;
-  const fileRecord = asPlainObject(fileValue);
-  return fileRecord === undefined
-    ? undefined
-    : nonEmptyString(fileRecord["path"]);
-}
-
-function linkPathFromRecord(
-  record: Readonly<Record<string, unknown>>,
-): string | undefined {
-  for (const value of Object.values(record)) {
-    if (typeof value !== "string") continue;
-    const linkTarget = extractLinkTargetPath(value);
-    if (linkTarget !== undefined) return linkTarget;
-  }
-  return undefined;
-}
-
-function pathFromRow(row: unknown): string | undefined {
-  const asString = nonEmptyString(row);
-  if (asString !== undefined) return asString;
-  const record = asPlainObject(row);
-  if (record === undefined) return undefined;
-  return directPathFromRecord(record) ?? linkPathFromRecord(record);
-}
-
-function unknownArrayOf(value: unknown): readonly unknown[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return Array.from<unknown>(value);
-}
-
-function rowsArrayFromJson(parsed: unknown): readonly unknown[] | undefined {
-  const direct = unknownArrayOf(parsed);
-  if (direct !== undefined) return direct;
-  const record = asPlainObject(parsed);
-  if (record === undefined) return undefined;
-  for (const key of ["rows", "results", "items", "files"]) {
-    const candidate = unknownArrayOf(record[key]);
-    if (candidate !== undefined) return candidate;
-  }
-  return undefined;
+function jsonShapeName(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
 }
 
 export function parseSavedViewJsonPaths(
@@ -202,9 +146,17 @@ export function parseSavedViewJsonPaths(
 ):
   | { readonly ok: true; readonly paths: readonly string[] }
   | { readonly ok: false; readonly message: string } {
+  const trimmed = jsonText.trim();
+  if (trimmed.startsWith("Error:")) {
+    const firstLine = trimmed.split(/\r?\n/)[0] ?? trimmed;
+    return {
+      ok: false,
+      message: `${label}: Obsidian returned an error (${firstLine}). Repair: verify that the saved view file and view name exist in the fixture vault and match examples/saved-views/.`,
+    };
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(jsonText);
+    parsed = JSON.parse(trimmed);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return {
@@ -212,23 +164,22 @@ export function parseSavedViewJsonPaths(
       message: `${label}: invalid JSON from Obsidian (${detail}).`,
     };
   }
-  const rows = rowsArrayFromJson(parsed);
-  if (rows === undefined) {
+  if (!Array.isArray(parsed)) {
     return {
       ok: false,
-      message: `${label}: expected a JSON array of rows from Obsidian.`,
+      message: `${label}: expected a top-level JSON array of row objects from Obsidian, received ${jsonShapeName(parsed)}.`,
     };
   }
   const paths: string[] = [];
-  for (const [index, row] of rows.entries()) {
-    const extracted = pathFromRow(row);
-    if (extracted === undefined) {
+  for (const [index, row] of parsed.entries()) {
+    const validated = savedViewRowSchema.safeParse(row);
+    if (!validated.success) {
       return {
         ok: false,
-        message: `${label}: row ${String(index)} has no recognizable note path.`,
+        message: `${label}: row ${String(index)} must be a JSON object with a non-empty string "path" field (received ${jsonShapeName(row)}).`,
       };
     }
-    paths.push(extracted);
+    paths.push(validated.data.path);
   }
   return { ok: true, paths };
 }
@@ -269,7 +220,7 @@ export function compareSavedViewPaths(
   };
 }
 
-export function checkFixtureGitDrift(porcelainStdout: string):
+export function checkFixtureGitDrift(porcelainZeroStdout: string):
   | { readonly ok: true }
   | {
       readonly ok: false;
@@ -277,24 +228,34 @@ export function checkFixtureGitDrift(porcelainStdout: string):
       readonly message: string;
       readonly repair: string;
     } {
-  const changedFiles = porcelainStdout
-    .split(/\r?\n/)
-    .filter((line) => line.length >= 4)
-    .map((line) => {
-      const rest = line.slice(3).trim();
-      const arrowIndex = rest.indexOf(" -> ");
-      return arrowIndex === -1 ? rest : rest.slice(arrowIndex + 4).trim();
-    })
-    .filter((file) => file !== "")
-    .toSorted(compareCodeUnits);
+  const entries = porcelainZeroStdout.split("\0");
+  const changedFiles: string[] = [];
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (entry === undefined || entry.length < 4) continue;
+    const status = entry.slice(0, 2);
+    const filePath = entry.slice(3);
+    if (filePath !== "") {
+      changedFiles.push(filePath);
+    }
+    if (
+      status[0] === "R" ||
+      status[0] === "C" ||
+      status[1] === "R" ||
+      status[1] === "C"
+    ) {
+      index += 1;
+    }
+  }
+  const sortedFiles = changedFiles.toSorted(compareCodeUnits);
 
-  if (changedFiles.length === 0) {
+  if (sortedFiles.length === 0) {
     return { ok: true };
   }
   return {
     ok: false,
-    changedFiles,
-    message: `Fixture git status is not empty; changed files: ${changedFiles.join(", ")}.`,
+    changedFiles: sortedFiles,
+    message: `Fixture git status is not empty; changed files: ${sortedFiles.join(", ")}.`,
     repair:
       "Follow the Obsidian release refresh steps in .agents/skills/maintain-agent-wiki-core/SKILL.md to copy Obsidian's written bytes into examples/ and its test oracle with a changeset.",
   };
@@ -351,8 +312,8 @@ function checkAllSavedViews(
 export function runObsidianLocalCheck(input: {
   readonly vaultId: string;
   readonly fixtureFolder: string;
+  readonly todayIsoDate: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly todayIsoDate?: string;
   readonly timeoutMilliseconds?: number;
 }): ObsidianLocalCheckReport {
   const steps: ObsidianLocalCheckStep[] = [];
@@ -403,23 +364,35 @@ export function runObsidianLocalCheck(input: {
     detail: `Obsidian ${versionCheck.version} meets minimum ${minimumObsidianVersionOracle}.`,
   });
 
-  const todayIsoDate =
-    input.todayIsoDate ?? new Date().toISOString().slice(0, 10);
-  const viewsStep = checkAllSavedViews(opened.door, todayIsoDate);
+  const viewsStep = checkAllSavedViews(opened.door, input.todayIsoDate);
   steps.push(viewsStep);
   if (!viewsStep.ok) {
     return { ok: false, steps };
   }
 
-  const statusRun = runGitCommand(opened.door.fixtureFolder, [
-    "status",
-    "--porcelain",
-  ]);
+  let statusRun: ReturnType<typeof runGitCommand>;
+  try {
+    statusRun = runGitCommand(
+      opened.door.fixtureFolder,
+      ["status", "--porcelain", "-z", "--untracked-files=all"],
+      input.env === undefined ? {} : { env: input.env },
+    );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    steps.push({
+      step: "git-status",
+      ok: false,
+      detail,
+      repair:
+        "Ensure git is available on PATH and nothing holds a lock in the fixture repository, then rerun.",
+    });
+    return { ok: false, steps };
+  }
   if (statusRun.exitCode !== 0) {
     steps.push({
       step: "git-status",
       ok: false,
-      detail: `git status --porcelain exited ${String(statusRun.exitCode)}: ${statusRun.stderr.trim()}`,
+      detail: `git status --porcelain -z --untracked-files=all exited ${String(statusRun.exitCode)}: ${statusRun.stderr.trim()}`,
       repair:
         "Ensure the fixture folder was initialized as a git repository via `bun tests/support/obsidian-wiki.ts <folder>`.",
     });

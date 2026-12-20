@@ -13,13 +13,13 @@ type ResearchNoteOracle = {
   readonly replacedBy: string | null;
 };
 
-const fixtureProjectPathsOracle: readonly string[] = [
+export const fixtureProjectPathsOracle: readonly string[] = [
   "wiki/projects/closed-project.md",
   "wiki/projects/sample-project.md",
   "wiki/projects/seed-project.md",
 ];
 
-const fixtureResearchNotesOracle: readonly ResearchNoteOracle[] = [
+export const fixtureResearchNotesOracle: readonly ResearchNoteOracle[] = [
   {
     path: "wiki/research/r1.md",
     created: "2026-10-12",
@@ -86,6 +86,11 @@ export function expectedSavedViewsOracle(
       expectedPaths: [...fixtureProjectPathsOracle].toSorted(compareCodeUnits),
     },
     {
+      savedViewPath: "saved-views/research-about-this.base",
+      viewName: "Research about this note",
+      expectedPaths: [],
+    },
+    {
       savedViewPath: "saved-views/research.base",
       viewName: "Recorded this week",
       expectedPaths: researchPaths((note) => note.created >= sevenDaysAgo),
@@ -130,11 +135,6 @@ export function expectedSavedViewsOracle(
       savedViewPath: "saved-views/research.base",
       viewName: "By variant",
       expectedPaths: researchPaths(() => true),
-    },
-    {
-      savedViewPath: "saved-views/research-about-this.base",
-      viewName: "Research about this note",
-      expectedPaths: [],
     },
   ];
 }
