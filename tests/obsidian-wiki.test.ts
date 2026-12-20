@@ -3,8 +3,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   expectedObsidianFilesOracle,
+  expectedResearchVariantsOracle,
   expectedSavedViewFilesOracle,
+  expectedSavedViewNewNoteBaseFindingKindsOracle,
+  expectedSavedViewNewNoteFindingsOracle,
 } from "./support/example-oracles.ts";
+import type { ExpectedFindingOracle } from "./support/example-oracles.ts";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import { gitTimeoutMilliseconds } from "./support/git-command.ts";
@@ -44,18 +48,23 @@ const capturedNewButtonNotePath = join(
   "tests/fixtures/obsidian-saved-view-new-note.md",
 );
 
-const expectedNewButtonBaseFindingKindsOracle: readonly string[] = [
-  "base-tag-missing",
-  "created-missing",
-  "family-missing",
-  "summary-missing",
-];
+type VariantHeaderCase =
+  | { readonly kind: "absent" }
+  | { readonly kind: "present"; readonly variant: string };
 
-const expectedNewButtonFindingKindsOracle: readonly string[] = [
-  ...expectedNewButtonBaseFindingKindsOracle,
-  "required-section-empty",
-  "variant-missing",
-].toSorted();
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sortFindings(
+  findings: readonly ExpectedFindingOracle[],
+): ExpectedFindingOracle[] {
+  return [...findings].toSorted(
+    (left, right) =>
+      compareText(left.kind, right.kind) ||
+      compareText(left.check, right.check),
+  );
+}
 
 describe("obsidian fixture wiki", () => {
   test(
@@ -172,18 +181,23 @@ describe("obsidian fixture wiki", () => {
       );
       expect(familyCheck.findings.length).toBe(untitledFindings.length);
 
-      const observedKinds: readonly string[] = [
-        ...new Set(untitledFindings.map((finding) => finding.kind)),
-      ].toSorted();
-      expect(observedKinds).toEqual(expectedNewButtonFindingKindsOracle);
+      const observedFindings: readonly ExpectedFindingOracle[] = sortFindings(
+        untitledFindings.map((finding) => ({
+          kind: finding.kind,
+          check: finding.check,
+        })),
+      );
+      expect(observedFindings).toEqual(
+        sortFindings(expectedSavedViewNewNoteFindingsOracle),
+      );
     },
     buildAndCheckWikiTimeout,
   );
 
   test(
-    "family check reports missing base fields for generated New-button-shaped headers across column orders and equality filters",
+    "family check reports missing base fields for generated sparse headers across empty key orders and research variants",
     () => {
-      const folder = testFolder("obsidian-wiki-new-button-class-");
+      const folder = testFolder("obsidian-wiki-sparse-header-class-");
       buildObsidianWiki(folder);
 
       const columnPools: readonly (readonly string[])[] = [
@@ -191,15 +205,16 @@ describe("obsidian fixture wiki", () => {
         ["created", "summary", "replaced_by"],
         ["replaced_by", "created"],
       ];
-      const variantOptions: readonly (string | null)[] = [
-        null,
-        "holiday",
-        "engineering",
+      const variantCases: readonly VariantHeaderCase[] = [
+        { kind: "absent" },
+        ...expectedResearchVariantsOracle.map(
+          (variant): VariantHeaderCase => ({ kind: "present", variant }),
+        ),
       ];
       const generatedCases = columnPools.flatMap((emptyKeys, poolIndex) =>
-        variantOptions.map((equalityVariant, variantIndex) => ({
-          fileName: `Untitled-${String(poolIndex)}-${String(variantIndex)}.md`,
-          equalityVariant,
+        variantCases.map((variantCase, variantIndex) => ({
+          fileName: `Sparse-${String(poolIndex)}-${String(variantIndex)}.md`,
+          variantCase,
           emptyKeys,
         })),
       );
@@ -207,9 +222,9 @@ describe("obsidian fixture wiki", () => {
       for (const generated of generatedCases) {
         const lines = [
           "---",
-          ...(generated.equalityVariant === null
+          ...(generated.variantCase.kind === "absent"
             ? []
-            : [`variant: ${generated.equalityVariant}`]),
+            : [`variant: ${generated.variantCase.variant}`]),
           ...generated.emptyKeys.map((key) => `${key}:`),
           "---",
           "",
@@ -235,7 +250,7 @@ describe("obsidian fixture wiki", () => {
             .filter((finding) => finding.path === relativePath)
             .map((finding) => finding.kind),
         );
-        for (const requiredKind of expectedNewButtonBaseFindingKindsOracle) {
+        for (const requiredKind of expectedSavedViewNewNoteBaseFindingKindsOracle) {
           expect(
             observedKinds.has(requiredKind),
             `${relativePath} -> ${requiredKind}`,
@@ -244,7 +259,7 @@ describe("obsidian fixture wiki", () => {
         expect(
           observedKinds.has("variant-missing"),
           `${relativePath} variant-missing`,
-        ).toBe(generated.equalityVariant === null);
+        ).toBe(generated.variantCase.kind === "absent");
       }
     },
     buildAndCheckWikiTimeout,
