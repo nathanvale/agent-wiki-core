@@ -60,6 +60,7 @@
     "check:file-size": "bun --no-install scripts/check-file-size.ts",
     "check:toolchain": "bun --no-install scripts/check-toolchain.ts",
     "check:names": "bun run scripts/check-names.ts",
+    "check:obsidian": "bun --no-env-file run ./tests/obsidian-local-check.ts",
     "repo-settings": "bun scripts/repo-settings.ts",
     "prepare": "git config core.hooksPath .githooks || true",
     "quality:fallow:check": "bun --no-install scripts/check-fallow.ts",
