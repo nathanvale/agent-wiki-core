@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   expectedObsidianFilesOracle,
+  expectedResearchVariantsOracle,
   expectedSavedViewFilesOracle,
+  expectedSavedViewNewNoteBaseFindingKindsOracle,
+  expectedSavedViewNewNoteFindingsOracle,
 } from "./support/example-oracles.ts";
+import type { ExpectedFindingOracle } from "./support/example-oracles.ts";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import { gitTimeoutMilliseconds } from "./support/git-command.ts";
@@ -38,6 +42,29 @@ const expectedNotePathsOracle: readonly string[] = [
   "wiki/research/r3.md",
   "wiki/research/r4.md",
 ];
+
+const capturedNewButtonNotePath = join(
+  root,
+  "tests/fixtures/obsidian-saved-view-new-note.md",
+);
+
+type VariantHeaderCase =
+  | { readonly kind: "absent" }
+  | { readonly kind: "present"; readonly variant: string };
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sortFindings(
+  findings: readonly ExpectedFindingOracle[],
+): ExpectedFindingOracle[] {
+  return [...findings].toSorted(
+    (left, right) =>
+      compareText(left.kind, right.kind) ||
+      compareText(left.check, right.check),
+  );
+}
 
 describe("obsidian fixture wiki", () => {
   test(
@@ -128,5 +155,113 @@ describe("obsidian fixture wiki", () => {
       expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
     },
     scriptAndCheckWikiTimeout,
+  );
+
+  test(
+    "family check reports the expected findings for the captured New button note",
+    () => {
+      const folder = testFolder("obsidian-wiki-new-button-");
+      buildObsidianWiki(folder);
+
+      const capturedBytes = readFileSync(capturedNewButtonNotePath);
+      expect(capturedBytes.toString("utf8")).toBe(
+        "---\nsummary:\ncreated:\n---\n",
+      );
+      writeFileSync(join(folder, "wiki/research/Untitled.md"), capturedBytes);
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
+      expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(familyCheck.notes).toBe(expectedNotePathsOracle.length + 1);
+
+      const untitledFindings = familyCheck.findings.filter(
+        (finding) => finding.path === "wiki/research/Untitled.md",
+      );
+      expect(familyCheck.findings.length).toBe(untitledFindings.length);
+
+      const observedFindings: readonly ExpectedFindingOracle[] = sortFindings(
+        untitledFindings.map((finding) => ({
+          kind: finding.kind,
+          check: finding.check,
+        })),
+      );
+      expect(observedFindings).toEqual(
+        sortFindings(expectedSavedViewNewNoteFindingsOracle),
+      );
+    },
+    buildAndCheckWikiTimeout,
+  );
+
+  test(
+    "family check reports missing base fields for generated sparse headers across empty key orders and research variants",
+    () => {
+      const folder = testFolder("obsidian-wiki-sparse-header-class-");
+      buildObsidianWiki(folder);
+
+      const columnPools: readonly (readonly string[])[] = [
+        ["summary", "created"],
+        ["created", "summary", "replaced_by"],
+        ["replaced_by", "created"],
+      ];
+      const variantCases: readonly VariantHeaderCase[] = [
+        { kind: "absent" },
+        ...expectedResearchVariantsOracle.map(
+          (variant): VariantHeaderCase => ({ kind: "present", variant }),
+        ),
+      ];
+      const generatedCases = columnPools.flatMap((emptyKeys, poolIndex) =>
+        variantCases.map((variantCase, variantIndex) => ({
+          fileName: `Sparse-${String(poolIndex)}-${String(variantIndex)}.md`,
+          variantCase,
+          emptyKeys,
+        })),
+      );
+
+      for (const generated of generatedCases) {
+        const lines = [
+          "---",
+          ...(generated.variantCase.kind === "absent"
+            ? []
+            : [`variant: ${generated.variantCase.variant}`]),
+          ...generated.emptyKeys.map((key) => `${key}:`),
+          "---",
+          "",
+        ];
+        writeFileSync(
+          join(folder, "wiki/research", generated.fileName),
+          lines.join("\n"),
+        );
+      }
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
+      expect(familyCheck.notes).toBe(
+        expectedNotePathsOracle.length + generatedCases.length,
+      );
+
+      for (const generated of generatedCases) {
+        const relativePath = `wiki/research/${generated.fileName}`;
+        const observedKinds = new Set(
+          familyCheck.findings
+            .filter((finding) => finding.path === relativePath)
+            .map((finding) => finding.kind),
+        );
+        for (const requiredKind of expectedSavedViewNewNoteBaseFindingKindsOracle) {
+          expect(
+            observedKinds.has(requiredKind),
+            `${relativePath} -> ${requiredKind}`,
+          ).toBe(true);
+        }
+        expect(
+          observedKinds.has("variant-missing"),
+          `${relativePath} variant-missing`,
+        ).toBe(generated.variantCase.kind === "absent");
+      }
+    },
+    buildAndCheckWikiTimeout,
   );
 });

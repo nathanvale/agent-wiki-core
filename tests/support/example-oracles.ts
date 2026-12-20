@@ -17,6 +17,8 @@ export const expectedResearchVariantsOracle: readonly string[] = [
   "product",
   "personal",
 ];
+export const minimumObsidianVersionOracle = "1.15.0";
+
 export const expectedObsidianFilesOracle: readonly string[] = [
   "app.json",
   "core-plugins.json",
@@ -37,3 +39,24 @@ export const expectedSavedViewFilesOracle: readonly string[] = [
   "research-about-this.base",
   "research.base",
 ];
+
+export type ExpectedFindingOracle = {
+  readonly kind: string;
+  readonly check: string;
+};
+
+export const expectedSavedViewNewNoteBaseFindingKindsOracle: readonly string[] =
+  ["base-tag-missing", "created-missing", "family-missing", "summary-missing"];
+
+export const expectedSavedViewNewNoteFindingsOracle: readonly ExpectedFindingOracle[] =
+  [
+    { kind: "base-tag-missing", check: "base-fields" },
+    { kind: "created-missing", check: "base-fields" },
+    { kind: "family-missing", check: "base-fields" },
+    { kind: "required-section-empty", check: "heading-rule" },
+    { kind: "required-section-empty", check: "heading-rule" },
+    { kind: "required-section-empty", check: "heading-rule" },
+    { kind: "required-section-empty", check: "heading-rule" },
+    { kind: "summary-missing", check: "base-fields" },
+    { kind: "variant-missing", check: "variant" },
+  ];

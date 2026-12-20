@@ -10,6 +10,7 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 
 ## Obsidian setup
 
+- Use Obsidian 1.15.0 or later (1.15.0 fixes double-quoted filters saving broken, and kanban views need 1.14).
 - Copy the four settings files from `examples/obsidian/` into `.obsidian/` and commit them: `app.json`, `core-plugins.json`, `templates.json`, and `types.json`.
 - Ignore Obsidian's local workspace and appearance files in `.gitignore`: `workspace.json`, `workspaces.json`, `workspace-mobile.json`, `graph.json`, `bookmarks.json`, and `appearance.json`.
 - Open the wiki root as the vault.
@@ -39,6 +40,11 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 
 - Copy the shipped saved views from `examples/saved-views/` into `saved-views/` at the wiki root (outside `wiki/` so the wiki folder list stays unchanged) and edit their folder filter to match the wiki's copy.
 - Show a per-subject saved view inside a subject note with a fenced `base` code block rather than a wikilink embed.
+- Create records through family templates, not through a saved view's **New** button.
+- On a view with no equality filter (captured on `research.base`'s **Recorded this week**, Obsidian 1.15.1), a saved view's **New** button writes `Untitled.md` in the folder from the view's folder filter rather than the new-note folder setting (`newFileFolderPath`), with one empty key per note column of that view in column order (`summary:` and `created:` on **Recorded this week**) and nothing else: no `family`, `variant`, base tag, `title`, or body, and without a `created` value. A view whose filter sets a field to one value (such as `note.variant == "holiday"`) also writes that value first (seen through Obsidian's `base:create`).
+- To repair a note created from a saved view's **New** button, run `family check` to list the findings (`family-missing`, `base-tag-missing`, `created-missing`, `summary-missing`, `variant-missing` where the family declares variants, and `required-section-empty`). Because no route sets `family` or `variant` on a filed note or removes a note, an agent reports the note to the wiki's owner as a note it cannot repair and does not edit or remove it. The wiki's owner either fills the family's base fields and required sections by hand in Obsidian (renaming the file to its note name if they add a title) or deletes the note and records it again with `note create`.
+- Group a kanban view only by a header field whose change is a normal edit, and never group a kanban view by `file.folder`, so dragging a card never moves a file outside the note-name rules.
+- Run `family check` and `note check` after creating or moving notes in Obsidian.
 
 ## Large families
 

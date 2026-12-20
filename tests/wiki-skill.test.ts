@@ -7,7 +7,20 @@ import {
   expectedObsidianFilesOracle,
   expectedObsidianIgnoredFilesOracle,
   expectedResearchVariantsOracle,
+  expectedSavedViewNewNoteFindingsOracle,
+  minimumObsidianVersionOracle,
 } from "./support/example-oracles.ts";
+import {
+  markdownTableUnder,
+  sectionLinesUnder,
+} from "./support/wiki-skill-relationships.ts";
+import {
+  namedRoutes,
+  numberedSteps,
+  readSkill,
+  referencedFiles,
+  sectionLinesUnderHeading,
+} from "./support/wiki-skill.ts";
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
@@ -42,72 +55,6 @@ const independentOracleTableSettingDefaults: Readonly<
   uniqueNoteNames: true,
 };
 
-type MarkdownTable = {
-  readonly headers: readonly string[];
-  readonly rows: readonly (readonly string[])[];
-};
-
-function parseTableRow(line: string): readonly string[] {
-  return line
-    .trim()
-    .slice(1, -1)
-    .split("|")
-    .map((cell) => cell.trim());
-}
-
-function sectionLinesUnder(markdown: string, heading: string): string[] {
-  const lines = markdown.split("\n");
-  const startIndex = lines.findIndex((line) => line.trim() === `## ${heading}`);
-  if (startIndex === -1) {
-    throw new Error(`Missing heading ## ${heading}`);
-  }
-  const rest = lines.slice(startIndex + 1);
-  const nextHeadingIndex = rest.findIndex((line) => line.startsWith("## "));
-  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
-}
-
-function markdownTableUnder(markdown: string, heading: string): MarkdownTable {
-  const sectionLines = sectionLinesUnder(markdown, heading);
-  const headerIndex = sectionLines.findIndex((line) =>
-    line.trim().startsWith("|"),
-  );
-  if (headerIndex === -1) {
-    throw new Error(`Missing Markdown table under ## ${heading}`);
-  }
-  const headers = parseTableRow(sectionLines[headerIndex] ?? "");
-  const rows: (readonly string[])[] = [];
-  for (const line of sectionLines.slice(headerIndex + 2)) {
-    if (!line.trim().startsWith("|")) break;
-    rows.push(parseTableRow(line));
-  }
-  return { headers, rows };
-}
-
-type SkillDocument = {
-  readonly name: string;
-  readonly description: string;
-  readonly body: string;
-  readonly raw: string;
-};
-
-function readSkill(filePath: string): SkillDocument {
-  const raw = readFileSync(filePath, "utf8");
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw);
-  if (match === null) {
-    throw new Error(`Missing front matter in ${filePath}`);
-  }
-  const frontMatter = match[1] ?? "";
-  const body = match[2] ?? "";
-  const name = /^name:\s*(.+)$/m.exec(frontMatter)?.[1]?.trim() ?? "";
-  const description =
-    /^description:\s*(.+)$/m.exec(frontMatter)?.[1]?.trim() ?? "";
-  return { name, description, body, raw };
-}
-
-function numberedSteps(body: string): string[] {
-  return body.split("\n").filter((line) => /^\d+\.\s+/.test(line));
-}
-
 const expectedNamedRoutes = [
   "family check",
   "family list --wiki",
@@ -116,28 +63,6 @@ const expectedNamedRoutes = [
   "note file",
   "state report",
 ];
-
-function namedRoutes(body: string): string[] {
-  const found = new Set<string>();
-  for (const match of body.matchAll(/`([^`\n]+)`/g)) {
-    const token = match[1] ?? "";
-    if (token !== "" && !token.startsWith("-")) {
-      found.add(token);
-    }
-  }
-  return [...found];
-}
-
-function referencedFiles(body: string): string[] {
-  const found = new Set<string>();
-  for (const match of body.matchAll(/\[[^\]]+\]\((references\/[^)\s]+)\)/g)) {
-    const target = match[1] ?? "";
-    if (target !== "") {
-      found.add(target);
-    }
-  }
-  return [...found];
-}
 
 test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships, ingestion-and-connectors and privacy-and-repair, and names only family check, note check, note create, note file, family list --wiki and state report", () => {
   const fullSkill = readSkill(fullSkillPath);
@@ -426,24 +351,74 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/GitHub.*first 1,000 files/i);
 });
 
-function sectionLinesUnderHeading(
-  markdown: string,
-  headingLine: string,
-): string[] {
-  const lines = markdown.split("\n");
-  const startIndex = lines.findIndex((line) => line.trim() === headingLine);
-  if (startIndex === -1) {
-    throw new Error(`Missing heading ${headingLine}`);
+test("the wiki skill and obsidian-and-views name the minimum Obsidian version from the oracle, the New button rule, the file.folder rule and the run-checks rule", () => {
+  const fullSkill = readSkill(fullSkillPath);
+  const obsidianRouteLine = sectionLinesUnder(
+    fullSkill.body,
+    "References",
+  ).find((line) => line.includes("references/obsidian-and-views.md"));
+  expect(obsidianRouteLine).toBeDefined();
+  expect(obsidianRouteLine).toContain(minimumObsidianVersionOracle);
+
+  const reference = readFileSync(obsidianAndViewsPath, "utf8");
+  const setupBullets = sectionLinesUnder(reference, "Obsidian setup").filter(
+    (line) => line.trim().startsWith("- "),
+  );
+  expect(setupBullets.length).toBeGreaterThan(0);
+  expect(setupBullets[0]).toContain(minimumObsidianVersionOracle);
+  expect(setupBullets[0]).toMatch(/double-quoted filters/i);
+  expect(setupBullets[0]).toMatch(/kanban.*1\.14/i);
+
+  const savedViewsBullets = sectionLinesUnder(reference, "Saved views").filter(
+    (line) => line.trim().startsWith("- "),
+  );
+  const savedViewsSection = savedViewsBullets.join("\n");
+  const newButtonBullet = savedViewsBullets.find((line) =>
+    line.includes("Untitled.md"),
+  );
+  const repairBullet = savedViewsBullets.find((line) =>
+    line.startsWith("- To repair a note"),
+  );
+  expect(newButtonBullet).toBeDefined();
+  expect(repairBullet).toBeDefined();
+  const newButtonPatterns = [
+    /no equality filter.*Recorded this week.*1\.15\.1/i,
+    /folder filter rather than the new-note folder/i,
+    /empty key per note column/i,
+    /a `created` value/,
+    /sets a field to one value.*`base:create`/i,
+  ];
+  for (const pattern of newButtonPatterns) {
+    expect(newButtonBullet).toMatch(pattern);
   }
-  const levelMatch = /^(#+)\s/.exec(headingLine);
-  const headingLevel = levelMatch?.[1]?.length ?? 2;
-  const rest = lines.slice(startIndex + 1);
-  const nextHeadingIndex = rest.findIndex((line) => {
-    const match = /^(#+)\s/.exec(line);
-    return match !== null && (match[1]?.length ?? 0) <= headingLevel;
-  });
-  return nextHeadingIndex === -1 ? rest : rest.slice(0, nextHeadingIndex);
-}
+  expect(newButtonBullet).not.toMatch(/created date/i);
+  expect(newButtonBullet).not.toMatch(/on the shipped research view/i);
+  const repairPatterns = [
+    /`family check`/,
+    /reports the note to the wiki's owner.*cannot repair.*does not edit or remove it/i,
+    /fills the family's base fields and required sections by hand in Obsidian.*renaming the file to its note name/i,
+    /deletes.*records it again with `note create`/i,
+  ];
+  for (const pattern of repairPatterns) {
+    expect(repairBullet).toMatch(pattern);
+  }
+  const uniqueKinds = [
+    ...new Set(expectedSavedViewNewNoteFindingsOracle.map((f) => f.kind)),
+  ];
+  for (const kind of uniqueKinds) {
+    expect(repairBullet).toContain(`\`${kind}\``);
+  }
+  expect(savedViewsSection).toMatch(
+    /create records through family templates.*not.*saved view's \*\*New\*\* button/i,
+  );
+  expect(savedViewsSection).toMatch(
+    /never group a kanban view by `file\.folder`/i,
+  );
+  expect(savedViewsSection).toMatch(
+    /run `family check` and `note check` after creating or moving notes in Obsidian/i,
+  );
+  expect(savedViewsSection).not.toMatch(/\[[A-Z][^\]]*\](?!\()/);
+});
 
 test("worked examples in notes-and-families declare and use no research tag", () => {
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
