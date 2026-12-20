@@ -44,5 +44,6 @@ Run after each new Obsidian version to keep `examples/obsidian/` in Obsidian's w
    - Dragging a card to another column changes the grouped `status` value only (Obsidian may rewrite the header's quoting); `updated` does not change, `family check` reports 0 findings, and `projects.base` is unchanged.
    - **By variant** shows groups in `groupOrder` order and collapses without a file change.
    - Notes made by a saved view's **New** button and a column's plus button match the "Saved views" section in `skills/wiki/references/obsidian-and-views.md`.
+   - Restore the fixture before the next checks (`git -C <folder> checkout -- .` and `git -C <folder> clean -n`, then delete each listed `Untitled.md` by name), or rebuild it with step 1.
    - The file list hides the root `src/` folder and shows `wiki/`.
    - Appearance settings list `hide-non-wiki-folders` as on, and turning it off and on again leaves `git status` empty (`obsidian vault=<vault> snippets:enabled` reads the state; `snippet:disable name=hide-non-wiki-folders` and `snippet:enable name=hide-non-wiki-folders` toggle it).

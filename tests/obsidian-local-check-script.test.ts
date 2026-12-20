@@ -242,7 +242,7 @@ describe("obsidian local check script", () => {
     testTimeoutForCommands(2),
   );
 
-  test("git status repair text points pinned and non-pinned paths at the Obsidian version refresh heading with examples/", () => {
+  test("git status repair text points pinned and non-pinned paths at the Obsidian version refresh heading without an unconditional copy instruction", () => {
     const changedPathPartitions = [
       ".obsidian/core-plugins.json",
       "saved-views/research.base",
@@ -257,13 +257,18 @@ describe("obsidian local check script", () => {
         expect(outcome.repair, changedPath).toContain(
           `"${expectedRefreshHeading}"`,
         );
-        expect(outcome.repair, changedPath).toContain("examples/");
-        expect(outcome.repair, changedPath).not.toContain("examples/obsidian/");
+        expect(outcome.repair, changedPath).toMatch(
+          /copy\s+a\s+pinned\s+file/i,
+        );
+        expect(outcome.repair, changedPath).toContain("report");
+        expect(outcome.repair, changedPath).not.toContain(
+          "copy Obsidian's written bytes into examples/",
+        );
       }
     }
   });
 
-  test("Obsidian version refresh section in the maintainer skill covers pinned oracles, non-pinned reporting, and the full click-through", () => {
+  test("Obsidian version refresh section in the maintainer skill covers pinned oracles, non-pinned reporting, and the full click-through with fixture restore", () => {
     const skill = readSkill(maintainerSkillPath);
     const sectionLines = sectionLinesUnderHeading(
       skill.body,
@@ -292,7 +297,8 @@ describe("obsidian local check script", () => {
     expect(step3Block).toContain("report");
     expect(step3Block).toContain("do not copy");
 
-    const step4Block = sectionLines.slice(step4Index).join("\n");
+    const step4Lines = sectionLines.slice(step4Index);
+    const step4Block = step4Lines.join("\n");
     const requiredStep4Terms = [
       "Projects board",
       "status",
@@ -301,6 +307,10 @@ describe("obsidian local check script", () => {
       "plus button",
       "skills/wiki/references/obsidian-and-views.md",
       "Saved views",
+      "Restore the fixture",
+      "checkout -- .",
+      "clean -n",
+      "Untitled.md",
       "src/",
       "wiki/",
       "snippet:disable",
@@ -310,5 +320,22 @@ describe("obsidian local check script", () => {
       expect(step4Block, term).toContain(term);
     }
     expect(step4Block).toMatch(/snippets:enabled[^\n]*reads/);
+    expect(step4Block).not.toMatch(/clean\s+-[^\s]*f/);
+
+    const plusButtonLineIndex = step4Lines.findIndex((line) =>
+      line.includes("plus button"),
+    );
+    const restoreLineIndex = step4Lines.findIndex((line) =>
+      line.includes("Restore the fixture"),
+    );
+    const fileListLineIndex = step4Lines.findIndex((line) =>
+      line.includes("src/"),
+    );
+    const snippetLineIndex = step4Lines.findIndex((line) =>
+      line.includes("snippet:disable"),
+    );
+    expect(restoreLineIndex).toBeGreaterThan(plusButtonLineIndex);
+    expect(fileListLineIndex).toBeGreaterThan(restoreLineIndex);
+    expect(snippetLineIndex).toBeGreaterThan(restoreLineIndex);
   });
 });
