@@ -44,6 +44,18 @@ export const fixtureResearchNotesOracle: readonly ResearchNoteOracle[] = [
     variant: "product",
     replacedBy: null,
   },
+  {
+    path: "wiki/research/replaced-research-earlier.md",
+    created: "2025-08-15",
+    variant: "holiday",
+    replacedBy: "r2.md",
+  },
+  {
+    path: "wiki/research/replaced-research-stale.md",
+    created: "2024-06-15",
+    variant: "product",
+    replacedBy: "r4.md",
+  },
 ];
 
 function shiftIsoDays(isoDate: string, deltaDays: number): string {
@@ -109,14 +121,20 @@ export function expectedSavedViewsOracle(
       savedViewPath: "saved-views/research.base",
       viewName: "Holiday research older than 30 days",
       expectedPaths: researchPaths(
-        (note) => note.variant === "holiday" && note.created < thirtyDaysAgo,
+        (note) =>
+          note.variant === "holiday" &&
+          note.created < thirtyDaysAgo &&
+          note.replacedBy === null,
       ),
     },
     {
       savedViewPath: "saved-views/research.base",
       viewName: "Product research older than a year",
       expectedPaths: researchPaths(
-        (note) => note.variant === "product" && note.created < oneYearAgo,
+        (note) =>
+          note.variant === "product" &&
+          note.created < oneYearAgo &&
+          note.replacedBy === null,
       ),
     },
     {

@@ -60,6 +60,7 @@ views:
       and:
         - note.variant == "holiday"
         - date(note.created) < today() - "30d"
+        - '!file.hasProperty("replaced_by")'
     order:
       - formula.Note
       - summary
@@ -70,6 +71,7 @@ views:
       and:
         - note.variant == "product"
         - date(note.created) < today() - "1y"
+        - '!file.hasProperty("replaced_by")'
     order:
       - formula.Note
       - summary
