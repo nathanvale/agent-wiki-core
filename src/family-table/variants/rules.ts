@@ -1,7 +1,13 @@
 import { textRefusal } from "../../shared/text/rules.ts";
+import {
+  checkHeadingOptions,
+  checkUniqueHeadingOptions,
+  headingOptionKeys,
+} from "../headings/rules.ts";
+import type { HeadingOptions } from "../headings/rules.ts";
 import type { Check } from "../settings/rules.ts";
 
-export type VariantHeading = {
+export type VariantHeading = HeadingOptions & {
   readonly name: string;
   readonly hint?: string;
 };
@@ -27,7 +33,7 @@ export type VariantCheckHelpers = {
 };
 
 const variantKeys = new Set(["name", "headings"]);
-const variantHeadingKeys = new Set(["name", "hint"]);
+const variantHeadingKeys = new Set(["name", "hint", ...headingOptionKeys]);
 const variantNamePattern = /^[a-z][a-z0-9-]*$/;
 
 function checkVariantHeading(
@@ -44,16 +50,26 @@ function checkVariantHeading(
   const name = helpers.nonBlankString(record["name"], `${prefix}.name`);
   if (!name.ok) return name;
   const hint = record["hint"];
-  if (hint === undefined) return { ok: true, value: { name: name.value } };
-  if (typeof hint !== "string") {
-    return {
-      ok: false,
-      detail: `Key "${prefix}.hint" must be a string when present.`,
-    };
+  if (hint !== undefined) {
+    if (typeof hint !== "string") {
+      return {
+        ok: false,
+        detail: `Key "${prefix}.hint" must be a string when present.`,
+      };
+    }
+    const hintRefusal = textRefusal(hint, `${prefix}.hint`);
+    if (hintRefusal !== null) return { ok: false, detail: hintRefusal };
   }
-  const hintRefusal = textRefusal(hint, `${prefix}.hint`);
-  if (hintRefusal !== null) return { ok: false, detail: hintRefusal };
-  return { ok: true, value: { name: name.value, hint } };
+  const headingOptions = checkHeadingOptions(record, prefix);
+  if (!headingOptions.ok) return headingOptions;
+  return {
+    ok: true,
+    value: {
+      name: name.value,
+      ...(hint === undefined ? {} : { hint }),
+      ...headingOptions.value,
+    },
+  };
 }
 
 function checkVariant(
@@ -84,6 +100,13 @@ function checkVariant(
     (item, itemKey) => checkVariantHeading(item, itemKey, helpers),
   );
   if (!headings.ok) return headings;
+  const headingOptionFailure = checkUniqueHeadingOptions(
+    headings.value,
+    `${prefix}.headings`,
+  );
+  if (headingOptionFailure !== null) {
+    return { ok: false, detail: headingOptionFailure };
+  }
   return { ok: true, value: { name: rawName, headings: headings.value } };
 }
 

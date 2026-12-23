@@ -1,7 +1,21 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { wikiStateStep } from "../../shared/state-folders.ts";
-import { stationWords } from "../../shared/wiki-command.ts";
+import { stationWords, stringOption } from "../../shared/wiki-command.ts";
 import { notesCauses } from "../causes.ts";
+
+export const recordOption = stringOption(
+  "--record",
+  "Relative path of the unfiled note inside the wiki root.",
+  true,
+  512,
+);
+
+export const sourceOption = stringOption(
+  "--source",
+  "Single-line source note to append under the family's sourceLines heading.",
+  false,
+  512,
+);
 
 const causes = { ...commonCauses, ...notesCauses } as const;
 

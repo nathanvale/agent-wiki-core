@@ -25,6 +25,7 @@ import {
 import type { RecordId } from "../../note-surface/rules.ts";
 import type { RecordIdReading } from "../../shared/rules.ts";
 import { initialSummaryFor } from "../write/rules.ts";
+import { prepareFiledBody } from "./body/rules.ts";
 import {
   resolveUnfiledCreated,
   type CreatedDateSource,
@@ -63,6 +64,7 @@ export type NoteFileRequest = {
   readonly note: ParsedUnfiledNote;
   readonly family: string;
   readonly variant?: string;
+  readonly source?: string;
   readonly date: string;
 };
 
@@ -388,6 +390,33 @@ function selectNoteFileFamily(
   return { ok: true, family, variantName: selectedVariant.variant?.name };
 }
 
+function resolveFiledBody(
+  request: NoteFileRequest,
+  family: Family,
+  variantName: string | undefined,
+  path: string,
+):
+  | { readonly ok: true; readonly body: string }
+  | { readonly ok: false; readonly message: string } {
+  const rebasedBody = updateRelativeMarkdownLinks(
+    request.note.body,
+    request.note.sourcePath,
+    path,
+  );
+  if (rebasedBody.kind === "refused") {
+    return refused(
+      `Unfiled note "${request.note.sourcePath}" contains relative link "${rebasedBody.destination}" that resolves outside the wiki root.`,
+      `replace the escaping link in ${request.note.sourcePath} with an in-wiki relative link or URL, then run note file again.`,
+    );
+  }
+  return prepareFiledBody({
+    body: rebasedBody.body,
+    family,
+    ...(variantName === undefined ? {} : { variantName }),
+    ...(request.source === undefined ? {} : { source: request.source }),
+  });
+}
+
 export function planNoteFile(
   table: FamilyTable,
   request: NoteFileRequest,
@@ -448,17 +477,8 @@ export function planNoteFile(
     variantName,
     recordId: recordIdOutcome.recordId,
   });
-  const rebasedBody = updateRelativeMarkdownLinks(
-    request.note.body,
-    request.note.sourcePath,
-    path,
-  );
-  if (rebasedBody.kind === "refused") {
-    return refused(
-      `Unfiled note "${request.note.sourcePath}" contains relative link "${rebasedBody.destination}" that resolves outside the wiki root.`,
-      `replace the escaping link in ${request.note.sourcePath} with an in-wiki relative link or URL, then run note file again.`,
-    );
-  }
+  const preparedBody = resolveFiledBody(request, family, variantName, path);
+  if (!preparedBody.ok) return preparedBody;
   return {
     ok: true,
     plan: {
@@ -472,7 +492,7 @@ export function planNoteFile(
       ...(recordIdOutcome.recordId === undefined
         ? {}
         : { recordId: recordIdOutcome.recordId }),
-      content: renderFiledContent(headerLines, rebasedBody.body),
+      content: renderFiledContent(headerLines, preparedBody.body),
     },
   };
 }

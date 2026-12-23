@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { orderedFamilyHeadingNames } from "../../family-table/headings/rules.ts";
 import {
   familyFieldNamesOf,
   familyTableFrom,
@@ -218,18 +219,7 @@ function composedAllowedHeadings(input: {
     typeof rawVariant === "string" && family.variants !== undefined
       ? family.variants.find((entry) => entry.name === rawVariant)
       : undefined;
-  const orderedFamilyHeadings =
-    variant === undefined
-      ? family.headings.map((heading) => heading.name)
-      : [
-          ...family.headings
-            .filter((heading) => heading.afterVariants !== true)
-            .map((heading) => heading.name),
-          ...variant.headings.map((heading) => heading.name),
-          ...family.headings
-            .filter((heading) => heading.afterVariants === true)
-            .map((heading) => heading.name),
-        ];
+  const orderedFamilyHeadings = orderedFamilyHeadingNames(family, variant);
   const archetypeOutcome: AllowedHeadingsOutcome =
     input.archetypeTable === null
       ? { ok: true, headings: [] }

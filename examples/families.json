@@ -13,7 +13,8 @@
         {
           "name": "Context",
           "hint": "Say who the wiki's owner is, in one or two sentences.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Facts",
@@ -28,7 +29,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },
@@ -45,7 +47,8 @@
         {
           "name": "Context",
           "hint": "Say what this organization is to the wiki's owner and why the record exists, in one or two sentences.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Facts",
@@ -60,7 +63,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },
@@ -77,7 +81,8 @@
         {
           "name": "Context",
           "hint": "Say who this person is to the wiki's owner and why the record exists, in one or two sentences.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Facts",
@@ -102,7 +107,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         },
         {
           "name": "My notes",
@@ -124,7 +130,8 @@
         {
           "name": "Context",
           "hint": "Say whose pet this is and why the record exists, in one or two sentences.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Care",
@@ -144,7 +151,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },
@@ -161,7 +169,8 @@
         {
           "name": "Context",
           "hint": "Say what this place is and why the record exists, in one or two sentences.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Visits",
@@ -176,7 +185,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },
@@ -193,7 +203,8 @@
         {
           "name": "Item",
           "hint": "Identify the item in one sentence.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Purchase",
@@ -208,7 +219,8 @@
         {
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },
@@ -229,7 +241,8 @@
         {
           "name": "Purpose",
           "hint": "State why this project matters and what done looks like.",
-          "optional": false
+          "optional": false,
+          "plainText": true
         },
         {
           "name": "Plan",
@@ -239,7 +252,8 @@
         {
           "name": "Evidence",
           "hint": "Link the source for each retained detail.",
-          "optional": false
+          "optional": false,
+          "sourceLines": true
         }
       ]
     },

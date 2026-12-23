@@ -12,7 +12,7 @@ Run `note create --wiki <root> --family <name> [--variant <name>] --title <text>
 
 ## Filing an unfiled note
 
-Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. Its result lists the findings of `family check`'s per-note record check on the filed note; checks that read other notes or the item store are not run. The note is filed either way: fix the findings, then run `family check`. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
+Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>] [--source <text>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. When the family marks a `plainText` heading and the unfiled body has no level-two heading of its own, `note file` places the body under that opening heading. Passing `--source <text>` writes `- <text>` under the family's marked `sourceLines` heading (the owner names the source once, and the agent passes it on each note of the batch). Its result lists the findings of `family check`'s per-note record check on the filed note; checks that read other notes or the item store are not run. The note is filed either way: fix the findings, then run `family check`. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
 
 ## Editing an existing note
 
@@ -102,7 +102,7 @@ By default on every filed note, `family`, `summary`, and `created` are required,
 
 ## Required headings
 
-Each family's heading rule sits in `family-table.json`. Every heading the table does not mark `optional: true` is one of that family's required headings. Every required heading must appear in the record as `## <name>` and hold content beyond its hint comment.
+Each family's heading rule sits in `family-table.json`. Every heading the table does not mark `optional: true` is one of that family's required headings. Every required heading must appear in the record as `## <name>` and hold content beyond its hint comment. A heading (on a family or a variant, each counted separately) may also carry optional booleans `"plainText": true` (at most one per heading list; receives a plain unfiled note's body during `note file`) and `"sourceLines": true` (at most one per heading list; receives `- <text>` from `note file --source`).
 
 ## Variants
 
