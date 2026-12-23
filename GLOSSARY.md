@@ -320,6 +320,20 @@ does not mark optional are the family's required headings. A variant has its
 own heading rule, whose headings are all optional.
 _Avoid_: heading template, outline
 
+**Plain-text heading**:
+The one heading a family or variant marks with `plainText: true` in the family
+table to receive the body of a plain unfiled note that has no level-two heading
+of its own during `note file`.
+
+**Source-lines heading**:
+The one heading a family or variant marks with `sourceLines: true` in the
+family table to receive a source line written by `note file --source`.
+
+**Source line**:
+A single-line bullet (`- <text>`) that `note file --source` writes under a
+family's or variant's source-lines heading to record where an unfiled note came
+from.
+
 **Base tag**:
 The tag every record carries.
 

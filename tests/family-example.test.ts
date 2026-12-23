@@ -31,7 +31,7 @@ const expectedAllResearchFingerprintOracle =
   "sha256:b4edae38e2c0fa502cb4504066dfae606553a4b9d9146af89976f27cb03912d6";
 
 const expectedProjectFingerprintOracle =
-  "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491";
+  "sha256:f9fad35e6aab2f8198069a76bec48b0b2047eacc19c70da28703523fbe94206f";
 
 const expectedHolidayEntryOracle = {
   family: "research",

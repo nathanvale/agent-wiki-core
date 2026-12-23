@@ -2265,6 +2265,20 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--source",
+                  "aliases": [],
+                  "summary": "Single-line source line to append under the family's sourceLines heading.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "choices": null,
+                    "pattern": null
+                  }
                 }
               ],
               "constraints": [],

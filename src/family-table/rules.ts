@@ -12,6 +12,12 @@ import {
 } from "./fields/rules.ts";
 import type { FamilyField } from "./fields/rules.ts";
 import {
+  checkHeadingOptions,
+  checkUniqueHeadingOptions,
+  headingOptionKeys,
+} from "./headings/rules.ts";
+import type { HeadingOptions } from "./headings/rules.ts";
+import {
   checkNoteNames,
   checkTableSettings,
   tableSettingKeys,
@@ -32,7 +38,7 @@ export { alwaysRenderedFields };
 export { familyFolderFor, placementOf } from "./placement/rules.ts";
 export type { FamilyExample, FamilyField, Variant, VariantHeading };
 
-export type Heading = {
+export type Heading = HeadingOptions & {
   readonly name: string;
   readonly hint?: string;
   readonly optional: boolean;
@@ -93,7 +99,13 @@ const familyKeys = new Set([
   "noteNames",
   "example",
 ]);
-const headingKeys = new Set(["name", "hint", "optional", "afterVariants"]);
+const headingKeys = new Set([
+  "name",
+  "hint",
+  "optional",
+  "afterVariants",
+  ...headingOptionKeys,
+]);
 const renameKeys = new Set(["kind", "from", "to"]);
 
 const defaultTagLimit = 2;
@@ -255,6 +267,8 @@ function checkHeading(value: unknown, prefix: string): Check<Heading> {
   }
   const afterVariants = checkAfterVariants(record["afterVariants"], prefix);
   if (!afterVariants.ok) return afterVariants;
+  const headingOptions = checkHeadingOptions(record, prefix);
+  if (!headingOptions.ok) return headingOptions;
   return ok({
     name: name.value,
     ...(hint === undefined ? {} : { hint }),
@@ -262,6 +276,7 @@ function checkHeading(value: unknown, prefix: string): Check<Heading> {
     ...(afterVariants.value === undefined
       ? {}
       : { afterVariants: afterVariants.value }),
+    ...headingOptions.value,
   });
 }
 
@@ -269,7 +284,10 @@ function checkHeadings(
   value: unknown,
   prefix: string,
 ): Check<readonly Heading[]> {
-  return checkList(value, prefix, checkHeading);
+  const checked = checkList(value, prefix, checkHeading);
+  if (!checked.ok) return checked;
+  const headingOptionFailure = checkUniqueHeadingOptions(checked.value, prefix);
+  return headingOptionFailure === null ? checked : fail(headingOptionFailure);
 }
 
 const variantHelpers = {
