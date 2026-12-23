@@ -156,6 +156,7 @@ export function makeNoteEditWiki(
 export function makeNoteEditCli(input?: {
   readonly stateHome?: string;
   readonly stateOnly?: boolean;
+  readonly calendar?: Parameters<typeof fixtureWiki>[0]["calendar"];
   readonly extraEnv?: Readonly<Record<string, string | undefined>>;
   readonly commandOwnedSections?: readonly string[];
   readonly noteEditFileSeam?: Parameters<
@@ -170,6 +171,7 @@ export function makeNoteEditCli(input?: {
   };
   return fixtureWiki({
     environment,
+    ...(input?.calendar === undefined ? {} : { calendar: input.calendar }),
     ...(input?.stateOnly === true ? { stateOnly: true } : { ingestion: true }),
     ...(input?.commandOwnedSections === undefined
       ? {}

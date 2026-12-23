@@ -12,6 +12,7 @@ import {
   noteEditFileLimitBytes,
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
+import type { LocalDay } from "../../shared/local-day/rules.ts";
 import {
   listWikiFiledRecords,
   resolveFiledRecord,
@@ -363,6 +364,7 @@ export function planResolvedNoteEdit(input: {
   readonly target: ResolvedNoteEditNote;
   readonly changes: NoteEditChanges;
   readonly commandOwnedSections: readonly SectionHeading[];
+  readonly day?: LocalDay;
   readonly route: NoteEditRoute;
 }): ResolveOutcome<Exclude<NoteEditPlanOutcome, { readonly kind: "refused" }>> {
   const archetypeText = readOptionalArchetypeTableText({
@@ -379,6 +381,7 @@ export function planResolvedNoteEdit(input: {
       : { archetypeTableText: archetypeText.value }),
     commandOwnedSections: input.commandOwnedSections,
     changes: input.changes,
+    ...(input.day === undefined ? {} : { day: input.day }),
   });
   if (planned.kind === "refused") {
     return { ok: false, message: planned.message };
@@ -391,6 +394,7 @@ export function readPlannedNoteEdit(input: {
   readonly target: ResolvedNoteEditNote;
   readonly rawEditFile: string;
   readonly commandOwnedSections: readonly SectionHeading[];
+  readonly day?: LocalDay;
   readonly route: NoteEditRoute;
 }): ResolveOutcome<Exclude<NoteEditPlanOutcome, { readonly kind: "refused" }>> {
   const changes = readNoteEditFileChanges(input.rawEditFile);
@@ -400,6 +404,7 @@ export function readPlannedNoteEdit(input: {
     target: input.target,
     changes: changes.value,
     commandOwnedSections: input.commandOwnedSections,
+    ...(input.day === undefined ? {} : { day: input.day }),
     route: input.route,
   });
 }

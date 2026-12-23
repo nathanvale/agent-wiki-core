@@ -281,11 +281,16 @@ export function noteEditPlanFor<const Cli extends string>(
               route: "note edit plan",
             });
             if (!target.ok) return target;
+            const clockOutcome = options.calendar.read();
+            if (!clockOutcome.ok) {
+              return { ok: false as const, message: clockOutcome.message };
+            }
             const planned = readPlannedNoteEdit({
               wikiRoot,
               target: target.value,
               rawEditFile: parsed["--edit-file"],
               commandOwnedSections: options.commandOwnedSections ?? [],
+              day: clockOutcome.day,
               route: "note edit plan",
             });
             if (!planned.ok) return planned;

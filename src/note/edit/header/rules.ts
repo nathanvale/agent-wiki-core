@@ -1,14 +1,20 @@
-import type { FamilyTable } from "../../../family-table/rules.ts";
+import { placementOf, type FamilyTable } from "../../../family-table/rules.ts";
 import { writeHeaderFieldText } from "../../../note-contract/header-text/rules.ts";
 import { planHeaderFieldWrites } from "../../../note-contract/header-write/rules.ts";
 import type { RecordIdGrant } from "../../../note-name/record-id-grant/rules.ts";
 import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
 import {
   ensureRepairText,
+  sha256NoteFingerprint,
   summarizeHeaderChanges,
+  updatedHeaderFieldKey,
+  type NoteEditChanges,
   type NoteEditHeaderChange,
   type NoteEditHeaderWrite,
+  type NoteEditPlanInput,
   type NoteEditPlanOutcome,
+  type NoteEditSectionChange,
+  type NoteFingerprint,
 } from "../parse/rules.ts";
 import { refusalLine } from "../../../shared/refusal-line.ts";
 
@@ -179,5 +185,96 @@ export function applyHeaderEditPhase(input: {
       beforeFields: input.baseFields,
       afterFields: planned.headerFields,
     }),
+  };
+}
+
+function callerWritesUpdated(changes: NoteEditChanges): boolean {
+  if (changes.kind === "section-only") return false;
+  return changes.headerWrites.some(
+    (write) => write.name === updatedHeaderFieldKey,
+  );
+}
+
+function familyDeclaresWritableUpdated(input: {
+  readonly notePath: string;
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly familyTable: FamilyTable;
+}): boolean {
+  const rawFamily = input.headerFields["family"];
+  const familyName =
+    typeof rawFamily === "string" && rawFamily !== "" ? rawFamily : null;
+  const family = placementOf(
+    { path: input.notePath, family: familyName },
+    input.familyTable,
+  ).effectiveFamily;
+  if (family === null) return false;
+  const field = family.familyFields.find(
+    (entry) => entry.name === updatedHeaderFieldKey,
+  );
+  return (
+    field !== undefined &&
+    (field.writer === undefined || field.writer === "owner")
+  );
+}
+
+export function completeNoteEditPlan(input: {
+  readonly planInput: NoteEditPlanInput;
+  readonly baseFingerprint: NoteFingerprint;
+  readonly currentText: string;
+  readonly currentFields: Readonly<Record<string, unknown>>;
+  readonly headerChanges: readonly NoteEditHeaderChange[];
+  readonly sectionChanges: readonly NoteEditSectionChange[];
+  readonly familyTable: FamilyTable;
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly recordIdGrant: RecordIdGrant | null;
+}): NoteEditPlanOutcome {
+  let text = input.currentText;
+  let headerChanges = input.headerChanges;
+  let afterBytes = new TextEncoder().encode(text);
+  let afterFingerprint = sha256NoteFingerprint(afterBytes);
+  if (afterFingerprint === input.baseFingerprint) {
+    return {
+      kind: "unchanged",
+      baseFingerprint: input.baseFingerprint,
+      afterFingerprint,
+    };
+  }
+  if (
+    input.planInput.day !== undefined &&
+    input.recordIdGrant === null &&
+    !callerWritesUpdated(input.planInput.changes) &&
+    familyDeclaresWritableUpdated({
+      notePath: input.planInput.notePath,
+      headerFields: input.currentFields,
+      familyTable: input.familyTable,
+    })
+  ) {
+    const updatedPhase = applyHeaderEditPhase({
+      notePath: input.planInput.notePath,
+      baseText: text,
+      baseFields: input.currentFields,
+      headerWrites: [
+        { name: updatedHeaderFieldKey, value: input.planInput.day },
+      ],
+      familyTable: input.familyTable,
+      archetypeTable: input.archetypeTable,
+      recordIdGrant: null,
+    });
+    if (!updatedPhase.ok) return updatedPhase.refusal;
+    if (updatedPhase.text !== text) {
+      text = updatedPhase.text;
+      headerChanges = [...headerChanges, ...updatedPhase.headerChanges];
+      afterBytes = new TextEncoder().encode(text);
+      afterFingerprint = sha256NoteFingerprint(afterBytes);
+    }
+  }
+  return {
+    kind: "ready",
+    baseFingerprint: input.baseFingerprint,
+    afterFingerprint,
+    afterBytes,
+    afterText: text,
+    headerChanges,
+    sectionChanges: input.sectionChanges,
   };
 }

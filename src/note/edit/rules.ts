@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { orderedFamilyHeadingNames } from "../../family-table/headings/rules.ts";
 import {
   familyFieldNamesOf,
@@ -16,18 +15,17 @@ import {
   type ArchetypeTable,
 } from "../../relationship/archetypes/table/rules.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
-import { applyHeaderEditPhase } from "./header/rules.ts";
+import { applyHeaderEditPhase, completeNoteEditPlan } from "./header/rules.ts";
 import {
   ensureRepairText,
-  noteFingerprintSchema,
   parseNoteEditChanges,
   parseNoteFingerprint,
+  sha256NoteFingerprint,
   type NoteEditChangesParseOutcome,
   type NoteEditHeaderChange,
   type NoteEditPlanInput,
   type NoteEditPlanOutcome,
   type NoteEditSectionChange,
-  type NoteFingerprint,
   type SectionLineEdit,
 } from "./parse/rules.ts";
 import { isValidSingleEditLine } from "./section/line/rules.ts";
@@ -71,11 +69,6 @@ export function parseNoteEditFileText(
     throw error;
   }
   return parseNoteEditChanges(raw);
-}
-
-function sha256NoteFingerprint(bytes: Uint8Array): NoteFingerprint {
-  const hex = createHash("sha256").update(bytes).digest("hex");
-  return noteFingerprintSchema.parse(hex);
 }
 
 export function parseFamilyTableText(
@@ -439,18 +432,15 @@ export function planNoteEditWith(
     sectionChanges = sectionPhase.sectionChanges;
   }
 
-  const afterBytes = new TextEncoder().encode(currentText);
-  const afterFingerprint = sha256NoteFingerprint(afterBytes);
-  if (afterFingerprint === baseFingerprint) {
-    return { kind: "unchanged", baseFingerprint, afterFingerprint };
-  }
-  return {
-    kind: "ready",
+  return completeNoteEditPlan({
+    planInput: input,
     baseFingerprint,
-    afterFingerprint,
-    afterBytes,
-    afterText: currentText,
+    currentText,
+    currentFields,
     headerChanges,
     sectionChanges,
-  };
+    familyTable: parsedFamily.table,
+    archetypeTable: parsedArchetypes.table,
+    recordIdGrant,
+  });
 }

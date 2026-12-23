@@ -24,7 +24,7 @@ import { withRepair } from "./write.ts";
 import {
   mapApplyReply,
   writeEffect,
-  type NoteEditApplyOptions,
+  type NoteWriteTransactionOptions,
 } from "./edit/transaction.ts";
 import { executeRecordIdApply } from "./record-id/apply.ts";
 import { planRecordIds } from "./record-id/plan.ts";
@@ -39,7 +39,7 @@ type NoteRecordIdPlanOptions = {
   readonly noteSurface: NoteSurfaceFactory;
 };
 
-type NoteRecordIdApplyOptions = NoteEditApplyOptions;
+type NoteRecordIdApplyOptions = NoteWriteTransactionOptions;
 
 const noteOption = stringOption(
   "--note",
