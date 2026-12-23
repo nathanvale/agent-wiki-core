@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { earlierDayNoteFileFolder } from "../src/note/file/match/rules.ts";
-import { planNoteFile } from "../src/note/file/rules.ts";
-import { readFamilyTable } from "../src/shared/family-table.ts";
-import { parseNote } from "../src/shared/markdown-sections.ts";
 import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -22,6 +18,19 @@ import { root, spawnCliPlain } from "./support/wiki.ts";
 
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const laterTestDay = "2026-06-16";
+const thirdTestDay = "2026-06-17";
+
+const titleOnlyNoDateFieldTable = {
+  ...createWikiTable,
+  families: [
+    {
+      family: "project",
+      folder: "wiki/projects/",
+      familyFields: [{ name: "status", value: "seed" }],
+      headings: [{ name: "Notes", optional: true }],
+    },
+  ],
+};
 
 type AcceptedCreatedCase = {
   readonly label: string;
@@ -135,14 +144,12 @@ describe("note file created date resolution and reporting (#517)", () => {
     },
   );
 
-  test("refuses an invalid date header field and a future date header field without writing", async () => {
+  test("refuses an invalid date header field without writing", async () => {
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: {
         "wiki/inbox/bad-date.md":
           '---\ntitle: "Bad Date"\ndate: "2024-02-30"\n---\n\nBody.\n',
-        "wiki/inbox/future-date.md":
-          '---\ntitle: "Future Date"\ndate: "2027-01-10"\n---\n\nBody.\n',
       },
     });
     const before = snapshotWikiFiles(wiki);
@@ -157,6 +164,19 @@ describe("note file created date resolution and reporting (#517)", () => {
     expect(badRun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(badRun.envelope.message).toContain("invalid date header field");
     expect(badRun.envelope.message).toContain("Repair:");
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
+
+  test("refuses a future date header field without writing", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/future-date.md":
+          '---\ntitle: "Future Date"\ndate: "2027-01-10"\n---\n\nBody.\n',
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
 
     const futureRun = await cli.inProcess(
       noteFileArgs(wiki, "wiki/inbox/future-date.md", "project"),
@@ -169,7 +189,6 @@ describe("note file created date resolution and reporting (#517)", () => {
     );
     expect(futureRun.envelope.message).toContain("future date header field");
     expect(futureRun.envelope.message).toContain("Repair:");
-
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 
@@ -319,37 +338,16 @@ describe("note file later-day re-run with file name date (ruling 4)", () => {
     await expectCleanWikiChecks(laterCli, wiki);
   });
 
-  test("file-name-dated note on a later day does not adopt an earlier-day filed note when today's source is file-name", async () => {
+  test("file-name-dated note on a later day adopts an earlier-day filed note that fell back to today", async () => {
     const earlierDayStudy = `---\nfamily: study\ntitle: "Garden Shed"\nsummary: "Garden Shed"\ncreated: "${fixedTestDay}"\ntags: [example-wiki]\nvariant: field\nstatus: seed\n---\n\n# Garden Shed\n\n## Site\n\nBack fence.\n`;
+    const unfiledPath = `wiki/inbox/${laterTestDay}-shed.md`;
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: {
-        [`wiki/inbox/${laterTestDay}-shed.md`]:
-          "# Garden Shed\n\n## Site\n\nBack fence.\n",
+        [unfiledPath]: "# Garden Shed\n\n## Site\n\nBack fence.\n",
         [`wiki/studies/${fixedTestDay}-garden-shed.md`]: earlierDayStudy,
       },
     });
-    const loadedTable = readFamilyTable(wiki);
-    expect(loadedTable.ok).toBe(true);
-    if (!loadedTable.ok) return;
-    const unfiledPath = `wiki/inbox/${laterTestDay}-shed.md`;
-    const parsed = parseNote(
-      unfiledPath,
-      "# Garden Shed\n\n## Site\n\nBack fence.\n",
-    );
-    const request = {
-      note: { ...parsed, sourcePath: unfiledPath, body: parsed.text },
-      family: "study",
-      variant: "field",
-      date: laterTestDay,
-    };
-    const planned = planNoteFile(loadedTable.table, request);
-    expect(planned.ok).toBe(true);
-    if (!planned.ok) return;
-    expect(
-      earlierDayNoteFileFolder(loadedTable.table, request, planned.plan),
-    ).toBeNull();
-
     const laterCli = createNoteCli(
       newStateHome(),
       () => new Date(`${laterTestDay}T12:00:00Z`),
@@ -361,11 +359,109 @@ describe("note file later-day re-run with file name date (ruling 4)", () => {
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
     const data = readNoteFileData(run.envelope.result.data);
-    expect(data.created).toBe(laterTestDay);
-    expect(data.createdFrom).toBe("file-name");
-    expect(data.path).toBe(`wiki/studies/${laterTestDay}-garden-shed.md`);
-    expect(existsSync(join(wiki, data.path))).toBe(true);
+    expect(data.created).toBe(fixedTestDay);
+    expect(data.createdFrom).toBe("today");
+    expect(data.path).toBe(`wiki/studies/${fixedTestDay}-garden-shed.md`);
+    expect(existsSync(join(wiki, unfiledPath))).toBe(false);
+    expect(readdirSync(join(wiki, "wiki/studies"))).toEqual([
+      `${fixedTestDay}-garden-shed.md`,
+    ]);
     await expectCleanWikiChecks(laterCli, wiki);
+  });
+
+  test("dated-title note whose file name date was future on day one adopts the day-one filing on a later day (seed A)", async () => {
+    const unfiledPath = `wiki/inbox/${laterTestDay}-shed.md`;
+    const unfiledText = "# Garden Shed\n\n## Site\n\nBack fence.\n";
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: { [unfiledPath]: unfiledText },
+    });
+    const argv = noteFileArgs(wiki, unfiledPath, "study", "field");
+
+    const dayOneCli = createNoteCli();
+    const first = await dayOneCli.inProcess(argv);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.exitCode, first.envelope.message).toBe(0);
+    const firstData = readNoteFileData(first.envelope.result.data);
+    expect(firstData.created).toBe(fixedTestDay);
+    expect(firstData.createdFrom).toBe("today");
+    expect(readdirSync(join(wiki, "wiki/studies"))).toEqual([
+      `${fixedTestDay}-garden-shed.md`,
+    ]);
+
+    writeFileSync(join(wiki, unfiledPath), unfiledText, "utf8");
+    const thirdDayCli = createNoteCli(
+      newStateHome(),
+      () => new Date(`${thirdTestDay}T12:00:00Z`),
+    );
+    const repeat = await thirdDayCli.inProcess(argv);
+    expect(repeat.kind).toBe("envelope");
+    if (repeat.kind !== "envelope") return;
+    expect(repeat.exitCode, repeat.envelope.message).toBe(0);
+    expect(repeat.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    const repeatData = readNoteFileData(repeat.envelope.result.data);
+    expect(repeatData.created).toBe(fixedTestDay);
+    expect(repeatData.createdFrom).toBe("today");
+    expect(repeatData.path).toBe(`wiki/studies/${fixedTestDay}-garden-shed.md`);
+    expect(existsSync(join(wiki, unfiledPath))).toBe(false);
+    expect(readdirSync(join(wiki, "wiki/studies"))).toEqual([
+      `${fixedTestDay}-garden-shed.md`,
+    ]);
+    const filedText = readFileSync(
+      join(wiki, `wiki/studies/${fixedTestDay}-garden-shed.md`),
+      "utf8",
+    );
+    expect(parseFrontmatterBlock(filedText)["created"]).toBe(fixedTestDay);
+    await expectCleanWikiChecks(thirdDayCli, wiki);
+  });
+
+  test("title family without a date field adopts the day-one filing when a future file name date has passed (seed D)", async () => {
+    const unfiledPath = `wiki/inbox/${laterTestDay}-shed.md`;
+    const unfiledText = "# Garden Shed\n\n## Notes\n\nBack fence.\n";
+    const wiki = familyWikiFixture({
+      table: titleOnlyNoDateFieldTable,
+      notes: { [unfiledPath]: unfiledText },
+    });
+    const argv = noteFileArgs(wiki, unfiledPath, "project");
+
+    const dayOneCli = createNoteCli();
+    const first = await dayOneCli.inProcess(argv);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.exitCode, first.envelope.message).toBe(0);
+    const firstData = readNoteFileData(first.envelope.result.data);
+    expect(firstData.created).toBe(fixedTestDay);
+    expect(firstData.createdFrom).toBe("today");
+    expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
+      "garden-shed.md",
+    ]);
+
+    writeFileSync(join(wiki, unfiledPath), unfiledText, "utf8");
+    const thirdDayCli = createNoteCli(
+      newStateHome(),
+      () => new Date(`${thirdTestDay}T12:00:00Z`),
+    );
+    const repeat = await thirdDayCli.inProcess(argv);
+    expect(repeat.kind).toBe("envelope");
+    if (repeat.kind !== "envelope") return;
+    expect(repeat.exitCode, repeat.envelope.message).toBe(0);
+    expect(repeat.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    const repeatData = readNoteFileData(repeat.envelope.result.data);
+    expect(repeatData.created).toBe(fixedTestDay);
+    expect(repeatData.createdFrom).toBe("today");
+    expect(repeatData.path).toBe("wiki/projects/garden-shed.md");
+    expect(existsSync(join(wiki, unfiledPath))).toBe(false);
+    expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
+      "garden-shed.md",
+    ]);
+    const filedText = readFileSync(
+      join(wiki, "wiki/projects/garden-shed.md"),
+      "utf8",
+    );
+    expect(parseFrontmatterBlock(filedText)["created"]).toBe(fixedTestDay);
+    await expectCleanWikiChecks(thirdDayCli, wiki);
   });
 });

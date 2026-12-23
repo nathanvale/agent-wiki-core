@@ -15,15 +15,21 @@ import {
   unconfirmedNoteCli,
 } from "./support/note-create.ts";
 import { expectPlainCovers } from "./support/output-checks.ts";
-import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
+import { fixedTestDay } from "./support/seal-check.ts";
 import { root, spawnCliPlain, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 
 describe("note file happy paths and independent read-back", () => {
   test("files a headerless unfiled note to its family folder, fills required header fields, removes unfiled copy, and passes family check and note check", async () => {
-    const unfiledText =
-      "# Garden Shed\n\n## Purpose\n\nKeep tools dry and off the garage floor.\n";
+    const unfiledText = [
+      "# Garden Shed",
+      "",
+      "## Purpose",
+      "",
+      "Keep tools dry and off the garage floor.",
+      "",
+    ].join("\n");
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/garden-shed-draft.md": unfiledText },
@@ -188,8 +194,18 @@ describe("note file happy paths and independent read-back", () => {
   });
 
   test("files a dated-title variant note using --variant and passes family check and note check", async () => {
-    const unfiledText =
-      "# River Survey\n\n## Summary\n\nMeasured water depth along the bend.\n\n## Site\n\nNorth crossing.\n";
+    const unfiledText = [
+      "# River Survey",
+      "",
+      "## Summary",
+      "",
+      "Measured water depth along the bend.",
+      "",
+      "## Site",
+      "",
+      "North crossing.",
+      "",
+    ].join("\n");
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/river-survey.md": unfiledText },
@@ -472,18 +488,7 @@ describe("note file crash recovery, state report and generated class", () => {
 
     expect(filedProjectPaths.size).toBe(titles.length);
     for (const checkedWiki of [projectWiki, personWiki]) {
-      const familyRun = await cli.inProcess([
-        "family",
-        "check",
-        "--wiki",
-        checkedWiki,
-      ]);
-      expect(familyRun.kind).toBe("envelope");
-      if (familyRun.kind !== "envelope") return;
-      expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
-      expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual(
-        [],
-      );
+      await expectCleanWikiChecks(cli, checkedWiki);
     }
   });
 });

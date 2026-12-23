@@ -388,6 +388,7 @@ Where `note file` took a note's created date from: `created` (the `created`
 header field), `date` (the `date` header field), `file-name` (a leading
 `YYYY-MM-DD` in the unfiled file's name), or `today` (the wiki calendar's
 current day). Reported as `createdFrom` in `note file` results.
+_Avoid_: date origin, created kind, source (unqualified)
 
 **Filed**:
 Said of a note that sits in a family folder or a family-free folder, not the
