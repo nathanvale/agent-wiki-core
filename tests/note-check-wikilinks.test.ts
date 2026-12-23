@@ -41,8 +41,9 @@ describe("note check dead wikilinks", () => {
     expect(envelope.message).toContain(
       "[note] wiki/places/shed.md:10 [wikilink] Wikilink 'Rex' leads to no file in this wiki.",
     );
-    expect(envelope.message).toContain("relative Markdown link");
-    expect(envelope.message).toContain("ADR 0005");
+    expect(envelope.message).toContain(
+      "Replace the wikilink or embed with a relative Markdown link to an existing note or file (ADR 0005), or add the missing note or file.",
+    );
     expect(envelope.message).not.toContain("Kettle");
     expect(envelope.message).not.toContain("Barn");
 

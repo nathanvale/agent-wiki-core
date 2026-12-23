@@ -94,7 +94,7 @@ const linkRules: Readonly<Record<string, string>> = {
   MD095:
     "Replace confusable non-ASCII characters in the link destination with plain ASCII.",
   [wikilinkRuleCode]:
-    "Replace the wikilink with a relative Markdown link to an existing note (ADR 0005), or create the note.",
+    "Replace the wikilink or embed with a relative Markdown link to an existing note or file (ADR 0005), or add the missing note or file.",
 };
 
 const headingRules: Readonly<Record<string, string>> = {
