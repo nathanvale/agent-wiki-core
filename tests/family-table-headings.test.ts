@@ -97,6 +97,24 @@ describe("family table heading plainText and sourceLines flags", () => {
     );
   });
 
+  test("refuses a non-boolean sourceLines value on a variant heading", () => {
+    expectRefusedTable(
+      {
+        family: "study",
+        folder: "wiki/studies/",
+        headings: [{ name: "Question", optional: false }],
+        variants: [
+          {
+            name: "shed",
+            headings: [{ name: "Sources", sourceLines: 1 }],
+          },
+        ],
+      },
+      "sourceLines",
+      "boolean",
+    );
+  });
+
   test("refuses two plainText headings in one family", () => {
     expectRefusedTable(
       {

@@ -1,7 +1,7 @@
 import { orderedFamilyHeadingNames } from "../../../family-table/headings/rules.ts";
 import type { Family, Variant } from "../../../family-table/rules.ts";
 import { refusalLine } from "../../../shared/refusal-line.ts";
-import { markdownSectionSpans, nextFence } from "../../../shared/rules.ts";
+import { markdownSectionSpans } from "../../../shared/rules.ts";
 
 type PrepareFiledBodyInput = {
   readonly body: string;
@@ -16,22 +16,27 @@ type PrepareFiledBodyOutcome =
 
 type MarkdownSectionSpan = ReturnType<typeof markdownSectionSpans>[number];
 
-function isLevelOneHeading(line: string): boolean {
-  return line.startsWith("# ") && line.slice(2).trim() !== "";
+function trimBlankEdgeLines(text: string): string {
+  return text.replace(/^\n+/, "").replace(/\n+$/, "");
+}
+
+function findMarkedHeading(
+  family: Family,
+  variant: Variant | undefined,
+  key: "plainText" | "sourceLines",
+): string | undefined {
+  return (
+    variant?.headings.find((heading) => heading[key] === true)?.name ??
+    family.headings.find((heading) => heading[key] === true)?.name
+  );
 }
 
 function wrapPlainTextBody(body: string, headingName: string): string {
-  const cleaned = body.replace(/^\n+/, "").replace(/\n+$/, "");
+  const cleaned = trimBlankEdgeLines(body);
   if (cleaned === "") return body;
   const lines = cleaned.split("\n");
   const spans = markdownSectionSpans(lines, 0, 2);
   if (spans.length > 0) return body;
-  const firstLine = lines[0] ?? "";
-  if (nextFence(null, firstLine) === null && isLevelOneHeading(firstLine)) {
-    const rest = lines.slice(1).join("\n").replace(/^\n+/, "");
-    if (rest === "") return body;
-    return `${firstLine}\n\n## ${headingName}\n\n${rest}`;
-  }
   return `## ${headingName}\n\n${cleaned}`;
 }
 
@@ -78,13 +83,14 @@ function insertMissingSection(input: {
   readonly spans: readonly MarkdownSectionSpan[];
   readonly orderedNames: readonly string[];
   readonly headingName: string;
-  readonly targetKey: string;
   readonly bullet: string;
 }): string {
   const normalizedOrder = input.orderedNames.map((name) =>
     name.trim().toLowerCase(),
   );
-  const targetPos = normalizedOrder.indexOf(input.targetKey);
+  const targetPos = normalizedOrder.indexOf(
+    input.headingName.trim().toLowerCase(),
+  );
   const nextSpan =
     targetPos === -1
       ? undefined
@@ -116,7 +122,7 @@ function insertSourceLine(input: {
   readonly sourceText: string;
 }): string {
   const bullet = `- ${input.sourceText}`;
-  const cleaned = input.body.replace(/^\n+/, "").replace(/\n+$/, "");
+  const cleaned = trimBlankEdgeLines(input.body);
   if (cleaned === "") {
     return `## ${input.headingName}\n\n${bullet}`;
   }
@@ -133,7 +139,6 @@ function insertSourceLine(input: {
     spans,
     orderedNames: orderedFamilyHeadingNames(input.family, input.variant),
     headingName: input.headingName,
-    targetKey,
     bullet,
   });
 }
@@ -168,10 +173,8 @@ function resolveSourceTarget(
       }),
     };
   }
-  const markedSource =
-    variant?.headings.find((heading) => heading.sourceLines === true) ??
-    family.headings.find((heading) => heading.sourceLines === true);
-  if (markedSource === undefined) {
+  const headingName = findMarkedHeading(family, variant, "sourceLines");
+  if (headingName === undefined) {
     return {
       ok: false,
       message: refusalLine({
@@ -180,7 +183,7 @@ function resolveSourceTarget(
       }),
     };
   }
-  return { ok: true, headingName: markedSource.name, sourceText: trimmed };
+  return { ok: true, headingName, sourceText: trimmed };
 }
 
 export function prepareFiledBody(
@@ -197,13 +200,15 @@ export function prepareFiledBody(
       ? undefined
       : resolveSourceTarget(input.family, variant, input.source);
   if (sourceTarget !== undefined && !sourceTarget.ok) return sourceTarget;
-  const plainTextHeading =
-    variant?.headings.find((heading) => heading.plainText === true) ??
-    input.family.headings.find((heading) => heading.plainText === true);
+  const plainTextHeading = findMarkedHeading(
+    input.family,
+    variant,
+    "plainText",
+  );
   const wrappedBody =
     plainTextHeading === undefined
       ? input.body
-      : wrapPlainTextBody(input.body, plainTextHeading.name);
+      : wrapPlainTextBody(input.body, plainTextHeading);
   if (sourceTarget === undefined) {
     return { ok: true, body: wrappedBody };
   }

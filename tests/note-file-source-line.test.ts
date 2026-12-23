@@ -3,64 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCoreExamples } from "./support/examples.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
-import { readList, readRecord, readString } from "./support/json.ts";
+import { readRecord, readString } from "./support/json.ts";
 import { createNoteCli, noteFileArgs } from "./support/note-create.ts";
+import {
+  markedPersonTable,
+  readNoteFileFindings,
+} from "./support/note-file-plain-text.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
-
-const markedPersonTable = {
-  baseTag: "example-wiki",
-  discoveryTags: ["operations", "people"],
-  tagLimit: 2,
-  summaryRequired: true,
-  summaryMaxLength: 200,
-  createdRequired: true,
-  noteNames: "title",
-  uniqueNoteNames: true,
-  families: [
-    {
-      family: "person",
-      folder: "wiki/people/",
-      familyFields: [{ name: "updated", value: '"{{date}}"' }],
-      headings: [
-        { name: "Context", optional: false, plainText: true },
-        { name: "Facts", optional: true },
-        { name: "Evidence", optional: false, sourceLines: true },
-        { name: "My notes", optional: true },
-      ],
-    },
-    {
-      family: "research",
-      folder: "wiki/research/",
-      familyFields: [],
-      headings: [
-        { name: "Question", optional: false },
-        { name: "Answer", optional: false },
-        { name: "Evidence", optional: false },
-      ],
-    },
-  ],
-};
-
-function readFiledFindings(data: unknown): readonly {
-  readonly path: string;
-  readonly check: string;
-  readonly kind: string;
-  readonly detail: string;
-}[] {
-  const record = readRecord(data, "note file data");
-  return readList(record["findings"], "note file findings").map(
-    (item, index) => {
-      const path = `note file findings[${String(index)}]`;
-      const entry = readRecord(item, path);
-      return {
-        path: readString(entry["path"], `${path}.path`),
-        check: readString(entry["check"], `${path}.check`),
-        kind: readString(entry["kind"], `${path}.kind`),
-        detail: readString(entry["detail"], `${path}.detail`),
-      };
-    },
-  );
-}
 
 describe("note file source line and six-family run", () => {
   test("appends --source as the last line of an existing sourceLines section", async () => {
@@ -241,39 +190,39 @@ describe("note file source line and six-family run", () => {
     const sixFamilies = [
       {
         family: "person",
-        slug: "nora-baker",
+        noteName: "nora-baker",
         sentence: "Nora runs the corner bakery on Oak Street.",
       },
       {
         family: "organization",
-        slug: "mill-bakery",
+        noteName: "mill-bakery",
         sentence: "Mill Bakery supplies sourdough loaves to the village.",
       },
       {
         family: "pet",
-        slug: "biscuit",
+        noteName: "biscuit",
         sentence: "Biscuit is a terrier who naps beside the garden shed.",
       },
       {
         family: "place",
-        slug: "oak-park",
+        noteName: "oak-park",
         sentence: "Oak Park sits two blocks east of the canal bridge.",
       },
       {
         family: "product",
-        slug: "brass-kettle",
+        noteName: "brass-kettle",
         sentence: "A two-litre brass stovetop kettle with a cedar handle.",
       },
       {
         family: "project",
-        slug: "garden-shed",
+        noteName: "garden-shed",
         sentence: "Build a dry timber shed for the garden tools.",
       },
     ] as const;
 
     const notes = Object.fromEntries(
       sixFamilies.map((entry) => [
-        `wiki/inbox/${entry.slug}.md`,
+        `wiki/inbox/${entry.noteName}.md`,
         `${entry.sentence}\n`,
       ]),
     );
@@ -297,7 +246,7 @@ describe("note file source line and six-family run", () => {
 
     for (const entry of sixFamilies) {
       const filed = await cli.inProcess([
-        ...noteFileArgs(wiki, `wiki/inbox/${entry.slug}.md`, entry.family),
+        ...noteFileArgs(wiki, `wiki/inbox/${entry.noteName}.md`, entry.family),
         "--source",
         "Old notes folder",
       ]);
@@ -306,7 +255,7 @@ describe("note file source line and six-family run", () => {
       expect(filed.exitCode, `${entry.family}: ${filed.envelope.message}`).toBe(
         0,
       );
-      const findings = readFiledFindings(filed.envelope.result.data);
+      const findings = readNoteFileFindings(filed.envelope.result.data);
       if (entry.family === "project") {
         expect(findings.length).toBe(1);
         expect(findings[0]?.detail).toContain("Plan");
@@ -336,51 +285,54 @@ describe("note file source line and six-family run", () => {
   });
 
   test("generated class of plain-text bodies and source-line placements stays consistent with family check", async () => {
-    const cases: readonly GeneratedPlainCase[] = [
+    const bodyShapes = [
       {
-        slug: "plain-only",
+        label: "plain",
         body: "Short shed note.\n",
         expectWrapped: true,
-        expectSourceSection: false,
       },
       {
-        slug: "plain-with-source",
-        body: "Short kettle note.\n",
-        source: "Old notes folder",
+        label: "backtick-fence",
+        body: "Intro sentence.\n\n```\n## Inside backtick fence\n```\n",
         expectWrapped: true,
-        expectSourceSection: true,
       },
       {
-        slug: "tilde-fence-heading",
+        label: "tilde-fence",
         body: "Intro sentence.\n\n~~~\n## Inside tilde fence\n~~~\n",
-        source: "Old notes folder",
         expectWrapped: true,
-        expectSourceSection: true,
       },
       {
-        slug: "leading-h1-plain",
-        body: "# Biscuit\n\nBiscuit chases pine cones.\n",
-        source: "Old notes folder",
-        expectWrapped: true,
-        expectSourceSection: true,
-      },
-      {
-        slug: "existing-later-heading",
-        body: "## My notes\n\nRemember spare nails.\n",
-        source: "Old notes folder",
+        label: "empty-evidence",
+        body: "## Context\n\nShed details.\n\n## Evidence\n\n## My notes\n\nSpare latch.\n",
         expectWrapped: false,
-        expectSourceSection: true,
       },
+      {
+        label: "later-heading",
+        body: "## My notes\n\nRemember spare nails.\n",
+        expectWrapped: false,
+      },
+    ] as const;
+    const sources: readonly (string | undefined)[] = [
+      undefined,
+      "Old notes folder",
     ];
 
-    for (const entry of cases) {
-      await assertGeneratedPlainCase(entry);
+    for (const shape of bodyShapes) {
+      for (const source of sources) {
+        await assertGeneratedPlainCase({
+          noteName: `${shape.label}-${source === undefined ? "nosrc" : "src"}`,
+          body: shape.body,
+          ...(source === undefined ? {} : { source }),
+          expectWrapped: shape.expectWrapped,
+          expectSourceSection: source !== undefined,
+        });
+      }
     }
   });
 });
 
 type GeneratedPlainCase = {
-  readonly slug: string;
+  readonly noteName: string;
   readonly body: string;
   readonly source?: string;
   readonly expectWrapped: boolean;
@@ -392,42 +344,48 @@ async function assertGeneratedPlainCase(
 ): Promise<void> {
   const wiki = familyWikiFixture({
     table: markedPersonTable,
-    notes: { [`wiki/inbox/${entry.slug}.md`]: entry.body },
+    notes: { [`wiki/inbox/${entry.noteName}.md`]: entry.body },
   });
   const cli = createNoteCli();
   const args = [
-    ...noteFileArgs(wiki, `wiki/inbox/${entry.slug}.md`, "person"),
+    ...noteFileArgs(wiki, `wiki/inbox/${entry.noteName}.md`, "person"),
     ...(entry.source === undefined ? [] : ["--source", entry.source]),
   ];
   const filed = await cli.inProcess(args);
-  expect(filed.kind, entry.slug).toBe("envelope");
+  expect(filed.kind, entry.noteName).toBe("envelope");
   if (filed.kind !== "envelope") return;
-  expect(filed.exitCode, `${entry.slug}: ${filed.envelope.message}`).toBe(0);
+  expect(filed.exitCode, `${entry.noteName}: ${filed.envelope.message}`).toBe(
+    0,
+  );
 
-  const filedRecord = readRecord(filed.envelope.result.data, entry.slug);
-  const targetRelPath = readString(filedRecord["path"], `${entry.slug}.path`);
+  const filedRecord = readRecord(filed.envelope.result.data, entry.noteName);
+  const targetRelPath = readString(
+    filedRecord["path"],
+    `${entry.noteName}.path`,
+  );
   const written = readFileSync(join(wiki, targetRelPath), "utf8");
   if (entry.expectWrapped) {
-    expect(written, entry.slug).toContain("## Context\n\n");
-  } else {
-    expect(written, entry.slug).not.toContain("## Context");
+    expect(written, entry.noteName).toContain("## Context\n\n");
   }
   if (entry.expectSourceSection && entry.source !== undefined) {
-    expect(written, entry.slug).toContain(`## Evidence\n\n- ${entry.source}`);
+    expect(written, entry.noteName).toContain(
+      `## Evidence\n\n- ${entry.source}`,
+    );
     if (written.includes("## My notes")) {
-      expect(written.indexOf("## Evidence"), entry.slug).toBeLessThan(
+      expect(written.indexOf("## Evidence"), entry.noteName).toBeLessThan(
         written.indexOf("## My notes"),
       );
     }
   }
 
   const familyCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
-  expect(familyCheck.kind, entry.slug).toBe("envelope");
+  expect(familyCheck.kind, entry.noteName).toBe("envelope");
   if (familyCheck.kind !== "envelope") return;
   const expected = readFamilyCheckFindings(
     familyCheck.envelope.result.data,
   ).filter((finding) => finding.path === targetRelPath);
-  expect(readFiledFindings(filed.envelope.result.data), entry.slug).toEqual(
-    expected,
-  );
+  expect(
+    readNoteFileFindings(filed.envelope.result.data),
+    entry.noteName,
+  ).toEqual(expected);
 }

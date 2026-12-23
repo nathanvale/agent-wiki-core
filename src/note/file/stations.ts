@@ -12,7 +12,7 @@ export const recordOption = stringOption(
 
 export const sourceOption = stringOption(
   "--source",
-  "Single-line source note to append under the family's sourceLines heading.",
+  "Single-line source line to append under the family's sourceLines heading.",
   false,
   512,
 );

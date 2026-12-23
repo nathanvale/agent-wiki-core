@@ -3,41 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { createNoteCli, noteFileArgs } from "./support/note-create.ts";
+import { markedPersonTable } from "./support/note-file-plain-text.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
-
-const markedPersonTable = {
-  baseTag: "example-wiki",
-  discoveryTags: ["operations", "people"],
-  tagLimit: 2,
-  summaryRequired: true,
-  summaryMaxLength: 200,
-  createdRequired: true,
-  noteNames: "title",
-  uniqueNoteNames: true,
-  families: [
-    {
-      family: "person",
-      folder: "wiki/people/",
-      familyFields: [{ name: "updated", value: '"{{date}}"' }],
-      headings: [
-        { name: "Context", optional: false, plainText: true },
-        { name: "Facts", optional: true },
-        { name: "Evidence", optional: false, sourceLines: true },
-        { name: "My notes", optional: true },
-      ],
-    },
-    {
-      family: "research",
-      folder: "wiki/research/",
-      familyFields: [],
-      headings: [
-        { name: "Question", optional: false },
-        { name: "Answer", optional: false },
-        { name: "Evidence", optional: false },
-      ],
-    },
-  ],
-};
 
 describe("note file plain-text heading", () => {
   test("wraps a plain unfiled note under the family's marked plainText heading", async () => {

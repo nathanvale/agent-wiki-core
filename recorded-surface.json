@@ -2269,7 +2269,7 @@
                 {
                   "name": "--source",
                   "aliases": [],
-                  "summary": "Single-line source note to append under the family's sourceLines heading.",
+                  "summary": "Single-line source line to append under the family's sourceLines heading.",
                   "required": false,
                   "repeatable": false,
                   "value": {
