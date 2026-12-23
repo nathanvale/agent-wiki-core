@@ -13,7 +13,7 @@ import {
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
-import { readRecords } from "../../shared/markdown-files.ts";
+import { wikiRecordsFor } from "../../shared/note-surface.ts";
 import type { Note } from "../../shared/rules.ts";
 import {
   listWikiFiledRecords,
@@ -385,7 +385,7 @@ export function planResolvedNoteEdit(input: {
   let filedRecords: readonly Note[] | undefined;
   if (changesWriteReplacedBy(input.changes)) {
     try {
-      filedRecords = readRecords(input.wikiRoot);
+      filedRecords = wikiRecordsFor(input.wikiRoot);
     } catch (error) {
       if (error instanceof WikiReadRefusal) {
         return {
