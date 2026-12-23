@@ -32,6 +32,7 @@ import {
   runRumdlCheck,
   verifyRumdlVersion,
 } from "./rumdl-runs.ts";
+import { deadWikilinkFindings } from "./wikilink-check.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
 
 export const defaultNotesBudgetMilliseconds = 10_000;
@@ -291,9 +292,11 @@ export async function runNoteCheck(
   });
   if (!executed.ok) return executed.outcome;
 
+  const wikilinkFindings = deadWikilinkFindings(request.wikiRoot, owned.files);
+
   return buildCheckOutcome({
     request,
-    rawFindings: executed.findings,
+    rawFindings: [...executed.findings, ...wikilinkFindings],
     configPath,
     filesChecked: owned.files.length,
     rumdlRuns: executed.rumdlRuns,

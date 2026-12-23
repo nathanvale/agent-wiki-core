@@ -3,6 +3,7 @@ import { repairLine } from "../shared/refusal-line.ts";
 import { textOrder } from "../shared/text/rules.ts";
 
 export const pinnedRumdlVersion = "0.3.5";
+export const wikilinkRuleCode = "wikilink";
 
 export type NotesFindingGroupCause =
   | "DOMAIN_NOTES_BROKEN_LINKS"
@@ -92,6 +93,8 @@ const linkRules: Readonly<Record<string, string>> = {
   MD074: "Point the navigation link at an existing note or remove it.",
   MD095:
     "Replace confusable non-ASCII characters in the link destination with plain ASCII.",
+  [wikilinkRuleCode]:
+    "Replace the wikilink with a relative Markdown link to an existing note (ADR 0005), or create the note.",
 };
 
 const headingRules: Readonly<Record<string, string>> = {

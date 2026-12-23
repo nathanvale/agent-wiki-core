@@ -35,6 +35,7 @@ move in Obsidian to catch stale links.
   relative Markdown links and rewrites incoming links on rename.
 - `note check` checks relative Markdown links in note bodies and catches stale
   links left behind after a drag-to-move in Obsidian.
+- `note check` also reports a wikilink that leads to no note.
 - `skills/wiki/references/obsidian-and-views.md` documents the tool limit and
   the Obsidian move gap so agents and owners route moves through `note-name` or
   run `note check` afterward.

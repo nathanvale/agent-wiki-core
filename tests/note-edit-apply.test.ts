@@ -37,7 +37,7 @@ describe("note edit plan and apply happy paths (S3a)", () => {
         {
           kind: "append",
           section: "Links",
-          line: "- [[Cedar Lumber]]",
+          line: "- [Cedar Lumber](./garden-shed.md)",
           createIfMissing: true,
         },
         {
@@ -74,7 +74,7 @@ describe("note edit plan and apply happy paths (S3a)", () => {
       "",
       "## Links",
       "",
-      "- [[Cedar Lumber]]",
+      "- [Cedar Lumber](./garden-shed.md)",
       "",
       "## Notes",
       "",

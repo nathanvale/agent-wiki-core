@@ -458,6 +458,11 @@ A link or image in a filed record whose target does not move with the wiki: a
 system root.
 _Avoid_: broken link (the target can exist on this machine), external link
 
+**Wikilink**:
+An Obsidian double-bracket link (`[[target]]`) or embed (`![[target]]`) in a
+note or family template body. `note check` reports one whose target leads to
+no file in the wiki root.
+
 **Record check**:
 Every rule about one record on its own: its folder, family, tags, headings,
 title, summary, links and body. It is made of independent checks, each named
