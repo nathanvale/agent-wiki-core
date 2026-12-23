@@ -20,7 +20,8 @@ type PrepareFiledBodyOutcome =
 type MarkdownSectionSpan = ReturnType<typeof markdownSectionSpans>[number];
 
 function trimBlankEdgeLines(text: string): string {
-  return text.replace(/^\n+/, "").replace(/\n+$/, "");
+  const trimmed = text.replace(/^\n+/, "").replace(/\n+$/, "");
+  return trimmed.trim() === "" ? "" : trimmed;
 }
 
 function findMarkedHeading(

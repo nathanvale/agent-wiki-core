@@ -190,7 +190,7 @@ const markdownBlockStarterPattern =
   /^ {0,3}(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|1[.)](?:\s|$)|>|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
 
 const markdownHeadingLinePattern = /^ {0,3}#{1,6}(?:[ \t]|$)/;
-const markdownTitleLinePattern = /^ {0,3}# \S/;
+const markdownTitleLinePattern = /^ {0,3}#[ \t]+\S/;
 const setextUnderlineLinePattern = /^ {0,3}(?:-+|=+)[ \t]*$/;
 
 export function isMarkdownBlockStart(cleanLine: string): boolean {

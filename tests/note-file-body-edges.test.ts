@@ -262,4 +262,54 @@ describe("note file body edges", () => {
       ].join("\n"),
     );
   });
+
+  test("files a note holding only spaces and tabs with no opening heading added", async () => {
+    const { wiki, run } = await fileNote({
+      table: markedPersonTable,
+      record: "wiki/inbox/nora-blank.md",
+      text: " \n\t\n",
+      family: "person",
+    });
+
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    const filed = readFileSync(join(wiki, "wiki/people/nora-blank.md"), "utf8");
+    expect(filed).not.toContain("## Context");
+  });
+
+  test("writes only the source section for a note holding only spaces and tabs", async () => {
+    const { wiki, run } = await fileNote({
+      table: markedPersonTable,
+      record: "wiki/inbox/nora-blank-source.md",
+      text: " \n\t\n",
+      family: "person",
+      source: "Old notes folder",
+    });
+
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    const filed = readFileSync(
+      join(wiki, "wiki/people/nora-blank-source.md"),
+      "utf8",
+    );
+    expect(filed.slice(filed.indexOf("\n---\n") + 5)).toBe(
+      "\n## Evidence\n\n- Old notes folder\n",
+    );
+  });
+
+  test("keeps a leading title line with a tab after its marker", async () => {
+    const { wiki, run } = await fileNote({
+      table: markedPersonTable,
+      record: "wiki/inbox/nora-tabbed.md",
+      text: "#\tNora Tabbed\n\nNora runs the corner bakery.\n",
+      family: "person",
+    });
+
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    const filed = readFileSync(
+      join(wiki, "wiki/people/nora-tabbed.md"),
+      "utf8",
+    );
+    expect(filed.slice(filed.indexOf("\n---\n") + 5)).toBe(
+      "\n#\tNora Tabbed\n\n## Context\n\nNora runs the corner bakery.\n",
+    );
+  });
 });
