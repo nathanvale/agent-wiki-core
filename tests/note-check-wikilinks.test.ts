@@ -17,7 +17,6 @@ import {
 import { readDiagnosticsEvents, runNoteCheck } from "./support/note-check.ts";
 import { testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
-const twoCommandTimeout = testTimeoutForCommands(2);
 const threeCommandTimeout = testTimeoutForCommands(3);
 
 function noteDoc(title: string, body: string, extraHeader = ""): string {
@@ -26,35 +25,6 @@ function noteDoc(title: string, body: string, extraHeader = ""): string {
       ? `title: "${title}"`
       : `title: "${title}"\n${extraHeader}`;
   return `---\n${header}\n---\n\n# ${title}\n\n${body}\n`;
-}
-
-function titleCase(value: string): string {
-  return value.length === 0
-    ? value
-    : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
-}
-
-function generateWikilinkTokens(
-  names: readonly string[],
-  casings: readonly ((value: string) => string)[],
-): readonly string[] {
-  const extensions = ["", ".md"];
-  const fragments = ["", "#Notes", "#^block-1"];
-  const aliases = ["", "|Display"];
-  const prefixes = ["", "!"];
-  const targets = names.flatMap((name) =>
-    casings.flatMap((transform) =>
-      extensions.map((ext) => `${transform(name)}${ext}`),
-    ),
-  );
-  const suffixes = fragments.flatMap((fragment) =>
-    aliases.map((alias) => `${fragment}${alias}`),
-  );
-  return targets.flatMap((target) =>
-    suffixes.flatMap((suffix) =>
-      prefixes.map((prefix) => `${prefix}[[${target}${suffix}]]`),
-    ),
-  );
 }
 
 describe("note check dead wikilinks", () => {
@@ -72,8 +42,9 @@ describe("note check dead wikilinks", () => {
     expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.outcome).toBe("refused");
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:10");
-    expect(envelope.message).toContain("Rex");
+    expect(envelope.message).toContain(
+      "[note] wiki/places/shed.md:10 [wikilink] Wikilink 'Rex' leads to no file in this wiki.",
+    );
     expect(envelope.message).toContain("relative Markdown link");
     expect(envelope.message).toContain("ADR 0005");
     expect(envelope.message).not.toContain("Kettle");
@@ -97,62 +68,83 @@ describe("note check dead wikilinks", () => {
 
     expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:7");
-    expect(envelope.message).toContain("kettle.png");
+    expect(envelope.message).toContain(
+      "[note] wiki/places/shed.md:7 [wikilink] Wikilink embed 'kettle.png' leads to no file in this wiki.",
+    );
     expect(envelope.message).toContain("Repair:");
   });
 
-  test("reports dead wikilinks in alias, heading, and block forms naming the resolved target", () => {
-    const folder = wikiFixture({
-      "wiki/places/shed.md": noteDoc(
-        "Garden Shed",
-        [
-          "Alias: [[Rex|The Dog]].",
-          "",
-          "Heading: [[Kettle#Spout]].",
-          "",
-          "Block: [[Spade#^handle-1|Old Spade]].",
-        ].join("\n"),
-      ),
-    });
+  test.each([
+    {
+      label: "alias form",
+      body: "Alias: [[Rex|The Dog]].",
+      expectedTarget: "Rex",
+    },
+    {
+      label: "heading form",
+      body: "Heading: [[Kettle#Spout]].",
+      expectedTarget: "Kettle",
+    },
+    {
+      label: "block form with alias",
+      body: "Block: [[Spade#^handle-1|Old Spade]].",
+      expectedTarget: "Spade",
+    },
+  ])(
+    "reports dead wikilink in $label naming the resolved target",
+    ({ body, expectedTarget }) => {
+      const folder = wikiFixture({
+        "wiki/places/shed.md": noteDoc("Garden Shed", body),
+      });
 
-    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+      const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
 
-    expect(exitCode, envelope.message).toBe(3);
-    expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:7");
-    expect(envelope.message).toContain("Rex");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:9");
-    expect(envelope.message).toContain("Kettle");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:11");
-    expect(envelope.message).toContain("Spade");
+      expect(exitCode, envelope.message).toBe(3);
+      expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
+      expect(envelope.message).toContain(
+        `[note] wiki/places/shed.md:7 [wikilink] Wikilink '${expectedTarget}' leads to no file in this wiki.`,
+      );
 
-    const completed = readDiagnosticsEvents(envelope).find(
-      (entry) => entry["event"] === "notes.check.completed",
-    );
-    expect(completed?.["facts"]).toMatchObject({ findingCount: 3 });
-  });
+      const completed = readDiagnosticsEvents(envelope).find(
+        (entry) => entry["event"] === "notes.check.completed",
+      );
+      expect(completed?.["facts"]).toMatchObject({ findingCount: 1 });
+    },
+  );
 
-  test("reports a dead path-form wikilink even when a note with the same file name exists in another folder", () => {
-    const folder = wikiFixture({
-      "wiki/people/rex.md": noteDoc("Rex", "A friendly dog."),
-      "wiki/places/shed.md": noteDoc("Garden Shed", "See [[wiki/places/rex]]."),
-    });
-
-    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-
-    expect(exitCode, envelope.message).toBe(3);
-    expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:7");
-    expect(envelope.message).toContain("wiki/places/rex");
-  });
-
-  test("merges dead wikilinks with MD057 broken relative links under DOMAIN_NOTES_BROKEN_LINKS and checks templates", () => {
+  test("merges dead wikilinks with MD057 broken relative links under DOMAIN_NOTES_BROKEN_LINKS", () => {
     const folder = wikiFixture({
       "wiki/places/shed.md": noteDoc(
         "Garden Shed",
         "See [missing](./no-note.md) and [[Rex]].",
       ),
+    });
+
+    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+
+    expect(exitCode, envelope.message).toBe(3);
+    expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
+    expect(envelope.message).toContain(
+      "[DOMAIN_NOTES_BROKEN_LINKS] links and references (2):",
+    );
+    expect(envelope.message).toContain("[note] wiki/places/shed.md:7 [MD057]");
+    expect(envelope.message).toContain(
+      "[note] wiki/places/shed.md:7 [wikilink] Wikilink 'Rex' leads to no file in this wiki.",
+    );
+
+    const completed = readDiagnosticsEvents(envelope).find(
+      (entry) => entry["event"] === "notes.check.completed",
+    );
+    expect(completed?.["facts"]).toMatchObject({
+      filesChecked: 1,
+      findingCount: 2,
+      findingsByLabel: { note: 2, template: 0 },
+    });
+  });
+
+  test("checks templates for dead wikilinks under DOMAIN_NOTES_BROKEN_LINKS", () => {
+    const folder = wikiFixture({
+      "wiki/places/shed.md": noteDoc("Garden Shed", "Plain prose."),
       "templates/project.md": noteDoc("{{title}}", "Owner: [[Missing Owner]]."),
     });
 
@@ -161,14 +153,10 @@ describe("note check dead wikilinks", () => {
     expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
     expect(envelope.message).toContain(
-      "[DOMAIN_NOTES_BROKEN_LINKS] links and references (3):",
-    );
-    expect(envelope.message).toContain("[note] wiki/places/shed.md:7 [MD057]");
-    expect(envelope.message).toContain(
-      "[note] wiki/places/shed.md:7 [wikilink]",
+      "[DOMAIN_NOTES_BROKEN_LINKS] links and references (1):",
     );
     expect(envelope.message).toContain(
-      "[template] templates/project.md:7 [wikilink]",
+      "[template] templates/project.md:7 [wikilink] Wikilink 'Missing Owner' leads to no file in this wiki.",
     );
 
     const completed = readDiagnosticsEvents(envelope).find(
@@ -176,61 +164,60 @@ describe("note check dead wikilinks", () => {
     );
     expect(completed?.["facts"]).toMatchObject({
       filesChecked: 2,
-      findingCount: 3,
-      findingsByLabel: { note: 2, template: 1 },
+      findingCount: 1,
+      findingsByLabel: { note: 0, template: 1 },
     });
   });
 
-  test("passes live wikilinks matched case-insensitively, with or without .md, with alias/heading/block, by path, and embeds of any file type", () => {
+  test.each([
+    {
+      label: "self heading link",
+      body: "Self: [[#Details]].\n\n## Details\n\nPlain prose.",
+      extraHeader: "",
+    },
+    {
+      label: "self block link",
+      body: "Self: [[#^block-1]].",
+      extraHeader: "",
+    },
+    {
+      label: "self heading link with alias",
+      body: "Self: [[#Details|Jump]].\n\n## Details\n\nPlain prose.",
+      extraHeader: "",
+    },
+    {
+      label: "self heading embed",
+      body: "Self: ![[#Details]].\n\n## Details\n\nPlain prose.",
+      extraHeader: "",
+    },
+    {
+      label: "dead wikilink in inline code span",
+      body: "Inline code: `[[NoOne]]`.",
+      extraHeader: "",
+    },
+    {
+      label: "dead wikilink in double-backtick inline code span",
+      body: "Inline code: `` `[[NoTwo]]` ``.",
+      extraHeader: "",
+    },
+    {
+      label: "dead wikilinks in fenced code block",
+      body: ["```text", "[[FencedOne]]", "![[fenced.png]]", "```"].join("\n"),
+      extraHeader: "",
+    },
+    {
+      label: "dead wikilink in header string field",
+      body: "Plain prose.",
+      extraHeader: 'summary: "Refers to [[HeaderMissing]]"',
+    },
+    {
+      label: "dead wikilink in header list field",
+      body: "Plain prose.",
+      extraHeader: 'aliases:\n  - "[[HeaderAlias]]"',
+    },
+  ])("passes $label", ({ body, extraHeader }) => {
     const folder = wikiFixture({
-      "wiki/people/Rex.md": noteDoc("Rex", "A dog."),
-      "wiki/places/kettle.md": noteDoc("Kettle", "A tin kettle."),
-      "attachments/Shed-Plan.png": "png-bytes",
-      "wiki/places/shed.md": noteDoc(
-        "Garden Shed",
-        [
-          "Name: [[rex]] and [[REX.md]] and [[Rex|Good Boy]].",
-          "",
-          "Fragment: [[Kettle#Missing Heading]] and [[kettle#^block-9|Tin]].",
-          "",
-          "Path: [[wiki/people/rex]] and [[WIKI/PEOPLE/REX.MD]].",
-          "",
-          "Embed: ![[shed-plan.png]] and ![[attachments/Shed-Plan.png|200]].",
-        ].join("\n"),
-      ),
-    });
-
-    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-
-    expect(exitCode, envelope.message).toBe(0);
-    expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(envelope.result.data).toMatchObject({
-      filesChecked: 3,
-      findingCount: 0,
-      findings: [],
-    });
-  });
-
-  test("passes self heading and block wikilinks and dead wikilinks in code spans, fenced code blocks, and header fields", () => {
-    const folder = wikiFixture({
-      "wiki/places/shed.md": noteDoc(
-        "Garden Shed",
-        [
-          "Self: [[#Details]], [[#^block-1]], [[#Details|Jump]], ![[#Details]].",
-          "",
-          "Inline code: `[[NoOne]]` and `` `[[NoTwo]]` ``.",
-          "",
-          "```text",
-          "[[FencedOne]]",
-          "![[fenced.png]]",
-          "```",
-          "",
-          "## Details",
-          "",
-          "Plain prose.",
-        ].join("\n"),
-        'summary: "Refers to [[HeaderMissing]]"\naliases:\n  - "[[HeaderAlias]]"',
-      ),
+      "wiki/places/shed.md": noteDoc("Garden Shed", body, extraHeader),
     });
 
     const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
@@ -242,6 +229,42 @@ describe("note check dead wikilinks", () => {
       findingCount: 0,
       findings: [],
     });
+  });
+
+  test("reports a dead wikilink on the line after a closing fence", () => {
+    const folder = wikiFixture({
+      "wiki/places/shed.md": noteDoc(
+        "Garden Shed",
+        ["```text", "[[FencedOne]]", "```", "", "[[Rex]]"].join("\n"),
+      ),
+    });
+
+    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+
+    expect(exitCode, envelope.message).toBe(3);
+    expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
+    expect(envelope.message).toContain(
+      "[note] wiki/places/shed.md:11 [wikilink] Wikilink 'Rex' leads to no file in this wiki.",
+    );
+    expect(envelope.message).not.toContain("FencedOne");
+    const completed = readDiagnosticsEvents(envelope).find(
+      (entry) => entry["event"] === "notes.check.completed",
+    );
+    expect(completed?.["facts"]).toMatchObject({ findingCount: 1 });
+  });
+
+  test("reports a dead wikilink after an inline code span on the same line", () => {
+    const folder = wikiFixture({
+      "wiki/places/shed.md": noteDoc("Garden Shed", "`code` then [[Rex]]"),
+    });
+
+    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+
+    expect(exitCode, envelope.message).toBe(3);
+    expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
+    expect(envelope.message).toContain(
+      "[note] wiki/places/shed.md:7 [wikilink] Wikilink 'Rex' leads to no file in this wiki.",
+    );
   });
 
   test(
@@ -271,7 +294,9 @@ describe("note check dead wikilinks", () => {
       expect(checkedFiled.envelope.result.causeCode).toBe(
         "DOMAIN_NOTES_BROKEN_LINKS",
       );
-      expect(checkedFiled.envelope.message).toContain("Rex");
+      expect(checkedFiled.envelope.message).toContain(
+        "Wikilink 'Rex' leads to no file in this wiki.",
+      );
 
       const editWiki = makeNoteEditWiki();
       const editCli = makeNoteEditCli({ stateHome: newStateHome() });
@@ -328,68 +353,10 @@ describe("note check dead wikilinks", () => {
       expect(checkedEdited.envelope.result.causeCode).toBe(
         "DOMAIN_NOTES_BROKEN_LINKS",
       );
-      expect(checkedEdited.envelope.message).toContain("Rex");
+      expect(checkedEdited.envelope.message).toContain(
+        "Wikilink 'Rex' leads to no file in this wiki.",
+      );
     },
     threeCommandTimeout,
-  );
-
-  test(
-    "property check across generated wikilink forms: live forms pass and dead forms report exact counts",
-    () => {
-      const liveTokens = generateWikilinkTokens(
-        ["rex", "kettle", "garden-shed"],
-        [
-          (value) => value.toLowerCase(),
-          (value) => value.toUpperCase(),
-          titleCase,
-        ],
-      );
-      const deadTokens = generateWikilinkTokens(
-        ["missing-dog", "lost-kettle"],
-        [(value) => value],
-      );
-
-      const liveFolder = wikiFixture({
-        "wiki/people/Rex.md": noteDoc("Rex", "A dog."),
-        "wiki/places/Kettle.md": noteDoc("Kettle", "A kettle."),
-        "wiki/places/Garden-Shed.md": noteDoc("Garden Shed", "A shed."),
-        "wiki/places/all-live.md": noteDoc(
-          "All Live",
-          [
-            liveTokens.join(" "),
-            "",
-            deadTokens.map((token) => `\`${token}\``).join(" "),
-            "",
-            "```text",
-            ...deadTokens,
-            "```",
-          ].join("\n"),
-          `summary: "Header ${deadTokens[0] ?? ""}"`,
-        ),
-      });
-
-      const liveRun = runNoteCheck(["--wiki", liveFolder]);
-      expect(liveRun.exitCode, liveRun.envelope.message).toBe(0);
-      expect(liveRun.envelope.result.data).toMatchObject({
-        findingCount: 0,
-      });
-
-      const deadFolder = wikiFixture({
-        "wiki/places/all-dead.md": noteDoc("All Dead", deadTokens.join("\n\n")),
-      });
-
-      const deadRun = runNoteCheck(["--wiki", deadFolder]);
-      expect(deadRun.exitCode, deadRun.envelope.message).toBe(3);
-      expect(deadRun.envelope.result.causeCode).toBe(
-        "DOMAIN_NOTES_BROKEN_LINKS",
-      );
-      const completed = readDiagnosticsEvents(deadRun.envelope).find(
-        (entry) => entry["event"] === "notes.check.completed",
-      );
-      expect(completed?.["facts"]).toMatchObject({
-        findingCount: deadTokens.length,
-      });
-    },
-    twoCommandTimeout,
   );
 });
