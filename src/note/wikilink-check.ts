@@ -1,11 +1,5 @@
-import { lstatSync, readdirSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename } from "node:path";
 import { bodyLinesWithoutCode } from "../shared/markdown-sections.ts";
-import {
-  WikiReadRefusal,
-  readRootedTextOptional,
-} from "../shared/wiki-read.ts";
-import { statIfPresent } from "../shared/wiki-walk.ts";
 import { wikilinkRuleCode } from "./rules.ts";
 import type { RawRumdlFinding } from "./rules.ts";
 
@@ -34,57 +28,26 @@ type WikilinkOccurrence = {
   readonly rawInner: string;
 };
 
-const skippedIndexDirectories = new Set(["node_modules"]);
+type CheckedFileText = {
+  readonly filePath: string;
+  readonly text: string;
+};
 
-function addIndexedFile(
-  relativePaths: Set<string>,
-  fileNames: Set<string>,
-  wikiRelativePath: string,
-): void {
-  const lowerPath = wikiRelativePath.toLowerCase();
-  relativePaths.add(lowerPath);
-  if (lowerPath.endsWith(".md")) {
-    relativePaths.add(lowerPath.slice(0, -3));
-  }
-  const lowerName = basename(wikiRelativePath).toLowerCase();
-  fileNames.add(lowerName);
-  if (lowerName.endsWith(".md")) {
-    fileNames.add(lowerName.slice(0, -3));
-  }
-}
-
-function walkIndexFolder(
-  wikiRoot: string,
-  folder: string,
-  relativePaths: Set<string>,
-  fileNames: Set<string>,
-): void {
-  const names = readdirSync(folder);
-  for (const name of names) {
-    if (name.startsWith(".") || skippedIndexDirectories.has(name)) continue;
-    const fullPath = join(folder, name);
-    const info = statIfPresent(() =>
-      lstatSync(fullPath, { throwIfNoEntry: false }),
-    );
-    if (info === undefined || info.isSymbolicLink()) continue;
-    if (info.isDirectory()) {
-      walkIndexFolder(wikiRoot, fullPath, relativePaths, fileNames);
-      continue;
-    }
-    if (info.isFile()) {
-      const wikiRelativePath = relative(wikiRoot, fullPath).replaceAll(
-        "\\",
-        "/",
-      );
-      addIndexedFile(relativePaths, fileNames, wikiRelativePath);
-    }
-  }
-}
-
-function indexWikiFiles(wikiRoot: string): WikiFileIndex {
+function indexWikiFilePaths(wikiFilePaths: readonly string[]): WikiFileIndex {
   const relativePaths = new Set<string>();
   const fileNames = new Set<string>();
-  walkIndexFolder(wikiRoot, wikiRoot, relativePaths, fileNames);
+  for (const wikiRelativePath of wikiFilePaths) {
+    const lowerPath = wikiRelativePath.toLowerCase();
+    relativePaths.add(lowerPath);
+    if (lowerPath.endsWith(".md")) {
+      relativePaths.add(lowerPath.slice(0, -3));
+    }
+    const lowerName = basename(wikiRelativePath).toLowerCase();
+    fileNames.add(lowerName);
+    if (lowerName.endsWith(".md")) {
+      fileNames.add(lowerName.slice(0, -3));
+    }
+  }
   return { relativePaths, fileNames };
 }
 
@@ -159,20 +122,6 @@ function scanLineWikilinks(line: string): readonly WikilinkOccurrence[] {
   return occurrences;
 }
 
-function readCheckedText(
-  wikiRoot: string,
-  relativePath: string,
-): string | null {
-  try {
-    return readRootedTextOptional(wikiRoot, relativePath);
-  } catch (error) {
-    if (error instanceof WikiReadRefusal && error.reason === "not-utf8") {
-      return null;
-    }
-    throw error;
-  }
-}
-
 function collectLineFindings(input: {
   readonly filePath: string;
   readonly line: number;
@@ -198,20 +147,17 @@ function collectLineFindings(input: {
   }
 }
 
-export function deadWikilinkFindings(
-  wikiRoot: string,
-  files: readonly string[],
-): readonly RawRumdlFinding[] {
-  if (files.length === 0) return [];
-  const index = indexWikiFiles(wikiRoot);
+export function deadWikilinkFindings(input: {
+  readonly wikiFilePaths: readonly string[];
+  readonly checkedFiles: readonly CheckedFileText[];
+}): readonly RawRumdlFinding[] {
+  if (input.checkedFiles.length === 0) return [];
+  const index = indexWikiFilePaths(input.wikiFilePaths);
   const findings: RawRumdlFinding[] = [];
-  for (const filePath of files) {
-    const relativePath = relative(wikiRoot, filePath).replaceAll("\\", "/");
-    const text = readCheckedText(wikiRoot, relativePath);
-    if (text === null) continue;
-    for (const bodyLine of bodyLinesWithoutCode(text)) {
+  for (const checkedFile of input.checkedFiles) {
+    for (const bodyLine of bodyLinesWithoutCode(checkedFile.text)) {
       collectLineFindings({
-        filePath,
+        filePath: checkedFile.filePath,
         line: bodyLine.line,
         bodyText: bodyLine.text,
         index,

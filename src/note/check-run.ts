@@ -11,6 +11,11 @@ import {
   ownedMarkdownFiles,
   resolvePinnedRumdl,
 } from "../shared/markdown-files.ts";
+import {
+  WikiReadRefusal,
+  readRootedTextOptional,
+} from "../shared/wiki-read.ts";
+import { listWikiRootFilePaths } from "../shared/wiki-walk.ts";
 import { canonicalRouteNames } from "../shared/rules.ts";
 import {
   defaultSurfaceRootProfile,
@@ -169,6 +174,30 @@ function buildCheckOutcome(options: {
   };
 }
 
+function readCheckedFileTexts(
+  wikiRoot: string,
+  files: readonly string[],
+): readonly { readonly filePath: string; readonly text: string }[] {
+  const checkedFiles: { readonly filePath: string; readonly text: string }[] =
+    [];
+  for (const filePath of files) {
+    const relativePath = relative(wikiRoot, filePath).replaceAll("\\", "/");
+    let text: string | null;
+    try {
+      text = readRootedTextOptional(wikiRoot, relativePath);
+    } catch (error) {
+      if (error instanceof WikiReadRefusal && error.reason === "not-utf8") {
+        continue;
+      }
+      throw error;
+    }
+    if (text !== null) {
+      checkedFiles.push({ filePath, text });
+    }
+  }
+  return checkedFiles;
+}
+
 export async function runNoteCheck(
   request: NoteCheckContext,
 ): Promise<NoteCheckOutcome> {
@@ -292,7 +321,11 @@ export async function runNoteCheck(
   });
   if (!executed.ok) return executed.outcome;
 
-  const wikilinkFindings = deadWikilinkFindings(request.wikiRoot, owned.files);
+  const wikilinkFindings = deadWikilinkFindings({
+    wikiFilePaths:
+      owned.files.length === 0 ? [] : listWikiRootFilePaths(request.wikiRoot),
+    checkedFiles: readCheckedFileTexts(request.wikiRoot, owned.files),
+  });
 
   return buildCheckOutcome({
     request,
