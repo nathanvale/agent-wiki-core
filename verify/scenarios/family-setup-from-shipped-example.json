@@ -33,7 +33,7 @@
           "data.entry.headings.1.name": "Plan",
           "data.entry.headings.2.name": "Evidence",
           "data.entry.example.name": "project",
-          "data.entry.example.fingerprint": "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491"
+          "data.entry.example.fingerprint": "sha256:f9fad35e6aab2f8198069a76bec48b0b2047eacc19c70da28703523fbe94206f"
         }
       }
     },
@@ -51,7 +51,7 @@
           "data.families.length": 1,
           "data.families.0.family": "project",
           "data.families.0.folder": "wiki/projects/",
-          "data.families.0.example.fingerprint": "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491"
+          "data.families.0.example.fingerprint": "sha256:f9fad35e6aab2f8198069a76bec48b0b2047eacc19c70da28703523fbe94206f"
         }
       }
     },

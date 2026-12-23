@@ -99,6 +99,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check | inside `src/family/` | `checkNote`, `Finding` |
 | Variant | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
+| Plain-text heading, Source-lines heading, Source line | `src/family-table/headings/rules.ts`, `src/note/file/body/rules.ts` | keys `plainText`, `sourceLines`; option `--source`; `prepareFiledBody` |
 | Header fields | inside `src/shared/`, `src/note-contract/header-text/rules.ts` | `headerFields` on a note |
 | Public surface | `recorded-surface.json` |  |
 | Shipped content | `tests/shipped-content.test.ts` |  |

@@ -7,7 +7,6 @@ import { textOrder } from "../shared/text/rules.ts";
 import {
   noInput,
   preconditionUnmet,
-  stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
 import type { WikiHelpGroup } from "../shared/wiki-command.ts";
@@ -39,7 +38,11 @@ import type {
 } from "./file/findings.ts";
 import { checkUnfiledPlacement, planNoteFile } from "./file/rules.ts";
 import type { NoteFilePlan, NoteFileRequest } from "./file/rules.ts";
-import { noteFileStations } from "./file/stations.ts";
+import {
+  noteFileStations,
+  recordOption,
+  sourceOption,
+} from "./file/stations.ts";
 import {
   checkNoteWritePlan,
   existingPathRefusal,
@@ -77,13 +80,6 @@ const blockedCauseCodes: Readonly<
   unresolved: "DOMAIN_NOTE_FILE_UNRESOLVED",
   unavailable: "DOMAIN_NOTE_FILE_UNAVAILABLE",
 };
-
-const recordOption = stringOption(
-  "--record",
-  "Relative path of the unfiled note inside the wiki root.",
-  true,
-  512,
-);
 
 type UnfiledReadOutcome =
   | {
@@ -265,6 +261,7 @@ async function prepareNoteFile(
     readonly "--record": string;
     readonly "--family": string;
     readonly "--variant"?: string;
+    readonly "--source"?: string;
   },
   options: NoteFileOptions,
 ): Promise<NoteWritePrepareOutcome<PreparedNoteFilePlan>> {
@@ -327,6 +324,7 @@ async function prepareNoteFile(
     ...(parsed["--variant"] === undefined
       ? {}
       : { variant: parsed["--variant"] }),
+    ...(parsed["--source"] === undefined ? {} : { source: parsed["--source"] }),
     date: clockOutcome.day,
   };
   const initialPlan = planNoteFile(loaded.table, request);
@@ -433,7 +431,13 @@ export function noteFileFor<const Cli extends string>(
     group: "Notes" satisfies WikiHelpGroup,
     input: {
       ...noInput,
-      options: [wikiOption, recordOption, familyOption, variantOption],
+      options: [
+        wikiOption,
+        recordOption,
+        familyOption,
+        variantOption,
+        sourceOption,
+      ],
     },
     capabilities: { diagnostics: true },
     effectClass: "repository-local",
