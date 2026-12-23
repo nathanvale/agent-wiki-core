@@ -159,6 +159,14 @@ export function rumdlCheckRuns(logPath: string): number {
   return recordedArguments(logPath).filter((line) => line === "check").length;
 }
 
+export function noteDoc(title: string, body: string, extraHeader = ""): string {
+  const header =
+    extraHeader === ""
+      ? `title: "${title}"`
+      : `title: "${title}"\n${extraHeader}`;
+  return `---\n${header}\n---\n\n# ${title}\n\n${body}\n`;
+}
+
 export function readDiagnosticsEvents(
   envelope: NoteCheckEnvelope,
 ): Record<string, unknown>[] {
