@@ -4,23 +4,21 @@ import { join } from "node:path";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import type { ObservedFinding } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
-import { readList, readRecord, readString } from "./support/json.ts";
 import { noteFileArgs } from "./support/note-create.ts";
+import { readNoteFileFindings } from "./support/note-file-plain-text.ts";
 import {
   defaultCombinedRelationshipSettings,
   relationshipPersonTable,
 } from "./support/relationship.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
 
-type ObservedNoteFileFinding = {
-  readonly path: string;
-  readonly check: string;
-  readonly kind: string;
-  readonly detail: string;
-};
-
-type RelationshipMode = "none" | "default" | "normal-ceiling";
+type RelationshipMode =
+  | "none"
+  | "default"
+  | "context-heading"
+  | "normal-ceiling";
 type RelationshipTypeName = "mentor" | "confidant";
 
 const fixedClock = (): Date => new Date(`${fixedTestDay}T12:00:00Z`);
@@ -51,24 +49,6 @@ const archetypeTableText = JSON.stringify({
     confidant: ["strictest-layer"],
   },
 });
-
-function readNoteFileFindings(
-  data: unknown,
-): readonly ObservedNoteFileFinding[] {
-  const record = readRecord(data, "note file data");
-  return readList(record["findings"], "note file findings").map(
-    (item, index) => {
-      const path = `note file findings[${String(index)}]`;
-      const entry = readRecord(item, path);
-      return {
-        path: readString(entry["path"], `${path}.path`),
-        check: readString(entry["check"], `${path}.check`),
-        kind: readString(entry["kind"], `${path}.kind`),
-        detail: readString(entry["detail"], `${path}.detail`),
-      };
-    },
-  );
-}
 
 function unfiledPersonNote(input: {
   readonly title: string;
@@ -119,6 +99,11 @@ function relationshipForMode(
       return undefined;
     case "default":
       return defaultCombinedRelationshipSettings;
+    case "context-heading":
+      return {
+        ...defaultCombinedRelationshipSettings,
+        sectionHeading: "Context",
+      };
     case "normal-ceiling":
       return {
         ...defaultCombinedRelationshipSettings,
@@ -137,7 +122,7 @@ async function fileAndCompareWithFamilyCheck(input: {
   readonly sourcePath: string;
   readonly targetPath: string;
   readonly label: string;
-}): Promise<readonly ObservedNoteFileFinding[]> {
+}): Promise<readonly ObservedFinding[]> {
   const filed = await input.cli.inProcess(
     noteFileArgs(input.wiki, input.sourcePath, "person"),
   );
@@ -182,6 +167,7 @@ function generatedInputCases(): readonly InputCombinationCase[] {
   const relationshipModes: readonly RelationshipMode[] = [
     "none",
     "default",
+    "context-heading",
     "normal-ceiling",
   ];
   const relationshipTypes: readonly RelationshipTypeName[] = [
@@ -204,9 +190,12 @@ function expectedKindsForCase(entry: InputCombinationCase): readonly string[] {
     entry.hasArchetypeTable &&
     (entry.relationshipType === "confidant" ||
       entry.relationshipMode === "normal-ceiling");
+  const linkOutsideRelationshipSection =
+    entry.relationshipMode === "default" ||
+    entry.relationshipMode === "normal-ceiling";
   return [
     ...(levelExceeded ? ["level-above-wiki"] : []),
-    ...(entry.relationshipMode === "none" ? [] : ["shape-link-wrapped"]),
+    ...(linkOutsideRelationshipSection ? ["shape-link-wrapped"] : []),
   ];
 }
 
@@ -257,7 +246,7 @@ describe("note file relationship and archetype findings parity with family check
     expect(findingsWithoutTable).toEqual([]);
   });
 
-  test("relationship section heading: files a note with a wrapped link reference outside the relationship section and matches family check, with a positive control without relationship settings", async () => {
+  test("relationship section heading: files a note with a wrapped link reference outside the relationship section and matches family check, with controls for a non-default configured heading and absent relationship settings", async () => {
     const noteText = unfiledPersonNote({
       title: "Owen Marsh",
       summary: "Owen repairs rain barrels for the south terrace.",
@@ -285,6 +274,23 @@ describe("note file relationship and archetype findings parity with family check
     expect(findingsWithHeading[0]?.detail).toContain(
       "A link reference must not be wrapped",
     );
+
+    const wikiWithConfiguredHeading = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: { [sourcePath]: noteText },
+    });
+    const findingsWithConfiguredHeading = await fileAndCompareWithFamilyCheck({
+      wiki: wikiWithConfiguredHeading,
+      cli: noteFileCli({
+        ...defaultCombinedRelationshipSettings,
+        sectionHeading: "Context",
+      }),
+      sourcePath,
+      targetPath,
+      label: "with configured relationship section heading",
+    });
+
+    expect(findingsWithConfiguredHeading).toEqual([]);
 
     const wikiWithoutHeading = familyWikiFixture({
       table: relationshipPersonTable,
