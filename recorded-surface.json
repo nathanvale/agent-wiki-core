@@ -7789,6 +7789,7 @@
       "HeaderFieldKey": "type",
       "HeaderFieldWrite": "type",
       "HeaderValue": "type",
+      "LocalDay": "type",
       "MarkdownFile": "type",
       "MarkdownSection": "type",
       "NativeBlockHandle": "type",

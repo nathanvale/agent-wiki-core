@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseNoteEditChanges, planNoteEdit } from "agent-wiki-core/notes";
 import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import { defaultNoteEditDay } from "./support/note-edit-fixtures.ts";
 import { readRecord, readString } from "./support/json.ts";
 import {
   createNoteCli,
@@ -408,6 +409,7 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
         familyTableText,
         commandOwnedSections: [],
         changes: parsed.changes,
+        day: defaultNoteEditDay,
       });
 
     const missingRecordId = planSummaryEdit(

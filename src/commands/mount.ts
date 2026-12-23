@@ -264,6 +264,7 @@ function noteWriteCommandsFor<const Cli extends string>(
     }),
     noteEditPlanFor(cli, {
       noteSurface: options.noteSurface,
+      calendar: options.calendars.family,
       ...(options.commandOwnedSections === undefined
         ? {}
         : { commandOwnedSections: options.commandOwnedSections }),
@@ -271,6 +272,7 @@ function noteWriteCommandsFor<const Cli extends string>(
     noteEditApplyFor(cli, {
       state,
       noteSurface: options.noteSurface,
+      calendar: options.calendars.family,
       environment: options.environment,
       ...(options.commandOwnedSections === undefined
         ? {}

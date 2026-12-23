@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseBlockMarker } from "../../../block-marker/rules.ts";
 import type {
   HeaderValue,
   SectionHeading,
 } from "../../../note-surface/rules.ts";
+import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import {
   hasOpenHtmlComment,
   isValidSingleEditLine,
@@ -11,7 +13,7 @@ import {
 import type { SectionEditRefusalReason } from "../section/rules.ts";
 import { hasRepair, refusalLine } from "../../../shared/refusal-line.ts";
 
-export const noteFingerprintSchema = z
+const noteFingerprintSchema = z
   .string()
   .regex(/^[0-9a-f]{64}$/)
   .brand<"NoteFingerprint">();
@@ -215,6 +217,9 @@ export type NoteEditSectionChange =
 export const recordIdHeaderFieldKey: HeaderFieldKey =
   headerFieldKeySchema.parse("record_id");
 
+export const updatedHeaderFieldKey: HeaderFieldKey =
+  headerFieldKeySchema.parse("updated");
+
 export type NoteEditRefusalReason =
   | "header-parse-invalid"
   | "header-write-repeated"
@@ -233,6 +238,7 @@ export type NoteEditPlanInput = {
   readonly archetypeTableText?: string;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly changes: NoteEditChanges;
+  readonly day: LocalDay;
 };
 
 export type NoteEditPlanOutcome =
@@ -320,6 +326,11 @@ export function ensureRepairText(
 export function parseNoteFingerprint(value: unknown): NoteFingerprint | null {
   const parsed = noteFingerprintSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+export function sha256NoteFingerprint(bytes: Uint8Array): NoteFingerprint {
+  const hex = createHash("sha256").update(bytes).digest("hex");
+  return noteFingerprintSchema.parse(hex);
 }
 
 export function parseNoteEditChanges(

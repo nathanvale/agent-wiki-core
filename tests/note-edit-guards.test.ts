@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { planNoteEdit } from "agent-wiki-core/notes";
 import { renderHeaderField } from "../src/note-contract/header-text/renderings/rules.ts";
 import {
+  defaultNoteEditDay,
   noteEditUtf8,
   parseValidNoteEditChanges,
   planSectionEdit,
@@ -162,6 +163,7 @@ describe("note edit guard regressions", () => {
       changes: parseValidNoteEditChanges({
         headerWrites: [{ name: "serves", value: deepBrackets }],
       }),
+      day: defaultNoteEditDay,
     });
     expect(outcome.kind).toBe("ready");
     if (outcome.kind === "ready") {
@@ -192,6 +194,7 @@ describe("note edit guard regressions", () => {
             },
           ],
         }),
+        day: defaultNoteEditDay,
       });
       expect(outcome.kind).toBe("refused");
       if (outcome.kind === "refused") {
@@ -216,6 +219,7 @@ describe("note edit guard regressions", () => {
           },
         ],
       }),
+      day: defaultNoteEditDay,
     });
     expect(unselected.kind).toBe("ready");
   });

@@ -10,6 +10,7 @@ import type {
   SectionHeading,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
+import type { WikiCalendar } from "../../shared/calendar/rules.ts";
 import { savedNameFor } from "../../shared/note-surface.ts";
 import { WikiReadRefusal } from "../../shared/wiki-read.ts";
 import { checkExpectedRootedFile } from "../../shared/wiki-write-expected.ts";
@@ -47,15 +48,22 @@ type NoteEditStateHandle = Pick<
   "descriptor" | "transaction"
 >;
 
+export type NoteWriteTransactionOptions = {
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly state: NoteEditStateHandle;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+  readonly fileSeam?: WikiWriteSeam;
+};
+
 export type NoteEditPlanOptions = {
   readonly noteSurface: NoteSurfaceFactory;
+  readonly calendar: WikiCalendar;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
-export type NoteEditApplyOptions = NoteEditPlanOptions & {
-  readonly state: NoteEditStateHandle;
-  readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly fileSeam?: WikiWriteSeam;
+export type NoteEditApplyOptions = NoteWriteTransactionOptions & {
+  readonly calendar: WikiCalendar;
 };
 
 type NoteEditApplyPrepared =
@@ -176,11 +184,16 @@ export async function prepareNoteEditApply(input: {
       }),
     };
   }
+  const clockOutcome = input.options.calendar.read();
+  if (!clockOutcome.ok) {
+    return { kind: "precondition", message: clockOutcome.message };
+  }
   const planned = planResolvedNoteEdit({
     wikiRoot: input.wikiRoot,
     target: target.value,
     changes: parsedChanges.value,
     commandOwnedSections: input.options.commandOwnedSections ?? [],
+    day: clockOutcome.day,
     route: "note edit apply",
   });
   if (!planned.ok) {
@@ -239,7 +252,7 @@ export async function preflightNoteWriteInTransaction(input: {
   readonly baseBytes: Uint8Array;
   readonly recordIdGrant: null;
   readonly route: "note edit" | "note record-id";
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
   readonly signal?: AbortSignal;
 }): Promise<NoteBytesPreflightStop | null>;
 export async function preflightNoteWriteInTransaction(input: {
@@ -248,7 +261,7 @@ export async function preflightNoteWriteInTransaction(input: {
   readonly baseBytes: Uint8Array;
   readonly recordIdGrant: RecordIdGrant;
   readonly route: "note edit" | "note record-id";
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
   readonly signal?: AbortSignal;
 }): Promise<NoteWritePreflightStop | null>;
 export async function preflightNoteWriteInTransaction(input: {
@@ -257,7 +270,7 @@ export async function preflightNoteWriteInTransaction(input: {
   readonly baseBytes: Uint8Array;
   readonly recordIdGrant: RecordIdGrant | null;
   readonly route: "note edit" | "note record-id";
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
   readonly signal?: AbortSignal;
 }): Promise<NoteWritePreflightStop | null> {
   const { wikiRoot, notePath, baseBytes, recordIdGrant, route, options } =
@@ -311,7 +324,7 @@ export function writeNoteBytesInTransaction(input: {
   readonly baseBytes: Uint8Array;
   readonly afterBytes: Uint8Array;
   readonly tempSuffix: string;
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
 }): void {
   writeRootedBytes(input.wikiRoot, input.notePath, input.afterBytes, {
     tempRelativePath: savedNameFor(input.notePath, input.tempSuffix),

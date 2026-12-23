@@ -235,28 +235,37 @@ function plannedValue(
   };
 }
 
-function spanEditFor(
-  header: HeaderLines,
-  field: string,
-  start: number,
-  target: HeaderValue,
-): SpanEdit | null {
+function spanEditFor(input: {
+  readonly header: HeaderLines;
+  readonly field: string;
+  readonly start: number;
+  readonly target: HeaderValue;
+  readonly quoteString: boolean;
+}): SpanEdit | null {
+  const { header, field, start, target, quoteString } = input;
   const end = spanEnd(header, start);
   if (target === null) return { end, lines: [] };
   if (Bun.deepEquals(header.fields[field], target, true)) return null;
   const old = header.headerTexts.slice(start, end);
   return {
     end,
-    lines: renderHeaderField(field, target, isBlockList(field, old)),
+    lines: renderHeaderField(
+      field,
+      target,
+      isBlockList(field, old),
+      quoteString,
+    ),
   };
 }
 
-function planEdits(
-  header: HeaderLines,
-  writes: readonly HeaderFieldWrite[],
-  planned: Readonly<Record<string, unknown>>,
-  renderings: readonly HeaderRendering[],
-): PlannedEdits | string {
+function planEdits(input: {
+  readonly header: HeaderLines;
+  readonly writes: readonly HeaderFieldWrite[];
+  readonly planned: Readonly<Record<string, unknown>>;
+  readonly renderings: readonly HeaderRendering[];
+  readonly quotedFields: ReadonlySet<string>;
+}): PlannedEdits | string {
+  const { header, writes, planned, renderings, quotedFields } = input;
   const spans = new Map<number, SpanEdit>();
   const inserts = new Map<number, InsertedField[]>();
   for (const field of writtenNames(writes)) {
@@ -266,9 +275,10 @@ function planEdits(
     const targetOutcome = plannedValue(planned, field);
     if (!targetOutcome.ok) return targetOutcome.repair;
     const target = targetOutcome.value;
+    const quoteString = quotedFields.has(field);
     const [start] = starts;
     if (start !== undefined) {
-      const edit = spanEditFor(header, field, start, target);
+      const edit = spanEditFor({ header, field, start, target, quoteString });
       if (edit !== null) spans.set(start, edit);
       continue;
     }
@@ -277,7 +287,7 @@ function planEdits(
     if (typeof at === "string") return at;
     inserts.set(at, [
       ...(inserts.get(at) ?? []),
-      { field, lines: renderHeaderField(field, target, false) },
+      { field, lines: renderHeaderField(field, target, false, quoteString) },
     ]);
   }
   return { spans, inserts };
@@ -343,16 +353,29 @@ function sameHeader(
   );
 }
 
+const noQuotedFields: ReadonlySet<string> = new Set();
+
+type WriteHeaderFieldOptions = {
+  readonly renderings?: readonly HeaderRendering[];
+  readonly quotedFields?: ReadonlySet<string>;
+};
+
 export function writeHeaderFieldText(
   text: string,
   writes: readonly HeaderFieldWrite[],
   planned: Readonly<Record<string, unknown>>,
-  renderings: readonly HeaderRendering[] = headerRenderings,
+  options?: WriteHeaderFieldOptions,
 ): HeaderTextOutcome {
   if (writes.length === 0) return { ok: true, text };
   const read = readHeaderLines(text);
   if (!read.ok) return read;
-  const edits = planEdits(read.header, writes, planned, renderings);
+  const edits = planEdits({
+    header: read.header,
+    writes,
+    planned,
+    renderings: options?.renderings ?? headerRenderings,
+    quotedFields: options?.quotedFields ?? noQuotedFields,
+  });
   if (typeof edits === "string") return { ok: false, repair: edits };
   const next = applyEdits(read.header, {
     spans: edits.spans,

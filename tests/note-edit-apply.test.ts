@@ -23,9 +23,13 @@ const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 
 describe("note edit plan and apply happy paths (S3a)", () => {
   test("plans and applies combined header + section edits via --note, passes family check, and writes clean diagnostics", async () => {
+    const fixedClockIso = "2026-12-14T12:00:00.000Z";
     const wiki = makeNoteEditWiki();
     const stateHome = newStateHome();
-    const cli = makeNoteEditCli({ stateHome });
+    const cli = makeNoteEditCli({
+      stateHome,
+      calendar: { timeZone: "UTC", clock: () => new Date(fixedClockIso) },
+    });
     const editFile = writeEditFile({
       headerWrites: [
         { name: "serves", value: "Operations" },
@@ -304,9 +308,13 @@ describe("note edit plan and apply happy paths (S3a)", () => {
   });
 
   test("real-process plain output covers plan and apply JSON fields and leaks no untouched PRIVATE_CANARY secrets", async () => {
+    const fixedClockIso = "2026-12-14T12:00:00.000Z";
     const wiki = makeNoteEditWiki();
     const stateHome = newStateHome();
-    const cli = makeNoteEditCli({ stateHome });
+    const cli = makeNoteEditCli({
+      stateHome,
+      calendar: { timeZone: "UTC", clock: () => new Date(fixedClockIso) },
+    });
     const editFile = writeEditFile({
       headerWrites: [{ name: "serves", value: "Garden" }],
       sectionLineEdits: [
@@ -335,7 +343,11 @@ describe("note edit plan and apply happy paths (S3a)", () => {
     const planFields = readPlanFingerprints(planJson.envelope.result.data);
 
     const planPlain = spawnCliPlain(consumerCliPath, planArgs, {
-      extraEnv: { XDG_STATE_HOME: stateHome, FIXTURE_WIKI_INGESTION: "on" },
+      extraEnv: {
+        XDG_STATE_HOME: stateHome,
+        FIXTURE_WIKI_INGESTION: "on",
+        FIXTURE_WIKI_FAMILY_CLOCK: fixedClockIso,
+      },
     });
     expect(planPlain.exitCode, planPlain.stderr).toBe(0);
     expectPlainCovers(planJson.envelope.result.data, planPlain.stdout, {
@@ -365,7 +377,11 @@ describe("note edit plan and apply happy paths (S3a)", () => {
       planFields.afterFingerprint,
     ];
     const applyPlain = spawnCliPlain(consumerCliPath, applyArgs, {
-      extraEnv: { XDG_STATE_HOME: stateHome, FIXTURE_WIKI_INGESTION: "on" },
+      extraEnv: {
+        XDG_STATE_HOME: stateHome,
+        FIXTURE_WIKI_INGESTION: "on",
+        FIXTURE_WIKI_FAMILY_CLOCK: fixedClockIso,
+      },
     });
     expect(applyPlain.exitCode, applyPlain.stderr).toBe(0);
     expectPlainCovers(
@@ -374,7 +390,15 @@ describe("note edit plan and apply happy paths (S3a)", () => {
         status: "updated",
         baseFingerprint: planFields.baseFingerprint,
         afterFingerprint: planFields.afterFingerprint,
-        headerChanges: [{ kind: "add", name: "serves", after: "Garden" }],
+        headerChanges: [
+          { kind: "add", name: "serves", after: "Garden" },
+          {
+            kind: "update",
+            name: "updated",
+            before: "2026-10-01",
+            after: "2026-12-14",
+          },
+        ],
         sectionChanges: [
           {
             kind: "append",

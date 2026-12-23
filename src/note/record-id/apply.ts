@@ -7,8 +7,8 @@ import {
   preflightNoteWriteInTransaction,
   writeEffect,
   writeNoteBytesInTransaction,
-  type NoteEditApplyOptions,
   type NoteWritePreflightStop,
+  type NoteWriteTransactionOptions,
 } from "../edit/transaction.ts";
 import { withRepair } from "../write.ts";
 import {
@@ -26,7 +26,7 @@ type BlockedCause =
   | "DOMAIN_NOTE_EDIT_UNAVAILABLE";
 
 type RawTransactionOutcome = Awaited<
-  ReturnType<NoteEditApplyOptions["state"]["transaction"]>
+  ReturnType<NoteWriteTransactionOptions["state"]["transaction"]>
 >;
 
 type TransactionRefusalKind = Exclude<
@@ -164,7 +164,7 @@ async function applyPlannedOutcome(input: {
     { readonly kind: "planned" }
   >;
   readonly stateContext: StateCapability<typeof writeEffect>;
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
   readonly signal: AbortSignal;
 }): Promise<RecordIdApplyReply> {
   const { replanned } = input;
@@ -355,7 +355,7 @@ export async function executeRecordIdApply(input: {
   readonly expectedFingerprint: PlanFingerprint;
   readonly replanned: RecordIdPlanOutcome;
   readonly stateContext: StateCapability<typeof writeEffect>;
-  readonly options: NoteEditApplyOptions;
+  readonly options: NoteWriteTransactionOptions;
   readonly signal: AbortSignal;
 }): Promise<RecordIdApplyReply> {
   const { replanned } = input;

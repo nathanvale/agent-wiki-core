@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
 import { orderedFamilyHeadingNames } from "../../family-table/headings/rules.ts";
 import {
   familyFieldNamesOf,
   familyTableFrom,
-  placementOf,
   type Family,
   type FamilyTable,
 } from "../../family-table/rules.ts";
@@ -15,19 +13,23 @@ import {
   parseArchetypeTable,
   type ArchetypeTable,
 } from "../../relationship/archetypes/table/rules.ts";
+import type { LocalDay } from "../../shared/local-day/rules.ts";
 import { decodeUtf8 } from "../../shared/strict-text.ts";
-import { applyHeaderEditPhase } from "./header/rules.ts";
+import {
+  applyHeaderEditPhase,
+  completeNoteEditPlan,
+  effectiveFamilyFor,
+} from "./header/rules.ts";
 import {
   ensureRepairText,
-  noteFingerprintSchema,
   parseNoteEditChanges,
   parseNoteFingerprint,
+  sha256NoteFingerprint,
   type NoteEditChangesParseOutcome,
   type NoteEditHeaderChange,
   type NoteEditPlanInput,
   type NoteEditPlanOutcome,
   type NoteEditSectionChange,
-  type NoteFingerprint,
   type SectionLineEdit,
 } from "./parse/rules.ts";
 import { isValidSingleEditLine } from "./section/line/rules.ts";
@@ -71,11 +73,6 @@ export function parseNoteEditFileText(
     throw error;
   }
   return parseNoteEditChanges(raw);
-}
-
-function sha256NoteFingerprint(bytes: Uint8Array): NoteFingerprint {
-  const hex = createHash("sha256").update(bytes).digest("hex");
-  return noteFingerprintSchema.parse(hex);
 }
 
 export function parseFamilyTableText(
@@ -205,14 +202,11 @@ function composedAllowedHeadings(input: {
   readonly familyTable: FamilyTable;
   readonly archetypeTable: ArchetypeTable | null;
 }): AllowedHeadingsOutcome {
-  const rawFamily = input.headerFields["family"];
-  const familyName =
-    typeof rawFamily === "string" && rawFamily !== "" ? rawFamily : null;
-  const placement = placementOf(
-    { path: input.notePath, family: familyName },
-    input.familyTable,
-  );
-  const family: Family | null = placement.effectiveFamily;
+  const family = effectiveFamilyFor({
+    notePath: input.notePath,
+    headerFields: input.headerFields,
+    familyTable: input.familyTable,
+  });
   if (family === null) return { ok: true, headings: [] };
   const rawVariant = input.headerFields["variant"];
   const variant =
@@ -340,32 +334,60 @@ function applySectionEditPhase(input: {
   return { ok: true, text: currentText, sectionChanges };
 }
 
+type NoteEditPlanMode =
+  | { readonly kind: "note-edit"; readonly day: LocalDay }
+  | { readonly kind: "record-id"; readonly grant: RecordIdGrant };
+
 export function planNoteEdit(input: NoteEditPlanInput): NoteEditPlanOutcome {
-  return planNoteEditWith(input, null);
+  return planNoteEditCore(input, { kind: "note-edit", day: input.day });
 }
 
 export function planNoteEditWith(
-  input: NoteEditPlanInput,
-  recordIdGrant: RecordIdGrant | null,
+  input: Omit<NoteEditPlanInput, "day">,
+  recordIdGrant: RecordIdGrant,
 ): NoteEditPlanOutcome {
-  const baseFingerprint = sha256NoteFingerprint(input.noteBytes);
+  return planNoteEditCore(input, { kind: "record-id", grant: recordIdGrant });
+}
+
+type PlanSources =
+  | {
+      readonly ok: false;
+      readonly refusal: Extract<
+        NoteEditPlanOutcome,
+        { readonly kind: "refused" }
+      >;
+    }
+  | {
+      readonly ok: true;
+      readonly baseText: string;
+      readonly familyTable: FamilyTable;
+      readonly archetypeTable: ArchetypeTable | null;
+    };
+
+function readPlanSources(input: Omit<NoteEditPlanInput, "day">): PlanSources {
   const baseText = decodeStrictUtf8(input.noteBytes);
   if (baseText === null) {
     return {
-      kind: "refused",
-      reason: "note-utf8-invalid",
-      message: refusalLine({
-        problem: "The note contains invalid UTF-8 byte sequences.",
-        repair: "save the note as valid UTF-8 and run the command again.",
-      }),
+      ok: false,
+      refusal: {
+        kind: "refused",
+        reason: "note-utf8-invalid",
+        message: refusalLine({
+          problem: "The note contains invalid UTF-8 byte sequences.",
+          repair: "save the note as valid UTF-8 and run the command again.",
+        }),
+      },
     };
   }
   const parsedFamily = parseFamilyTableText(input.familyTableText);
   if (!parsedFamily.ok) {
     return {
-      kind: "refused",
-      reason: "family-table-invalid",
-      message: parsedFamily.message,
+      ok: false,
+      refusal: {
+        kind: "refused",
+        reason: "family-table-invalid",
+        message: parsedFamily.message,
+      },
     };
   }
   const parsedArchetypes = parseOptionalArchetypeTable(
@@ -374,11 +396,30 @@ export function planNoteEditWith(
   );
   if (!parsedArchetypes.ok) {
     return {
-      kind: "refused",
-      reason: "archetype-table-invalid",
-      message: parsedArchetypes.message,
+      ok: false,
+      refusal: {
+        kind: "refused",
+        reason: "archetype-table-invalid",
+        message: parsedArchetypes.message,
+      },
     };
   }
+  return {
+    ok: true,
+    baseText,
+    familyTable: parsedFamily.table,
+    archetypeTable: parsedArchetypes.table,
+  };
+}
+
+function planNoteEditCore(
+  input: Omit<NoteEditPlanInput, "day">,
+  mode: NoteEditPlanMode,
+): NoteEditPlanOutcome {
+  const baseFingerprint = sha256NoteFingerprint(input.noteBytes);
+  const read = readPlanSources(input);
+  if (!read.ok) return read.refusal;
+  const { baseText, familyTable, archetypeTable } = read;
   const headerRead = readHeaderTextFields(baseText);
   if (!headerRead.ok) {
     return {
@@ -396,6 +437,8 @@ export function planNoteEditWith(
   let closingHeaderLine = headerRead.closingLine;
   let headerChanges: readonly NoteEditHeaderChange[] = [];
 
+  const recordIdGrant = mode.kind === "record-id" ? mode.grant : null;
+
   if (
     input.changes.kind === "header-only" ||
     input.changes.kind === "header-and-section"
@@ -405,8 +448,8 @@ export function planNoteEditWith(
       baseText: currentText,
       baseFields: currentFields,
       headerWrites: input.changes.headerWrites,
-      familyTable: parsedFamily.table,
-      archetypeTable: parsedArchetypes.table,
+      familyTable: familyTable,
+      archetypeTable: archetypeTable,
       recordIdGrant,
     });
     if (!headerPhase.ok) return headerPhase.refusal;
@@ -429,8 +472,8 @@ export function planNoteEditWith(
       startText: currentText,
       closingHeaderLine,
       headerFields: currentFields,
-      familyTable: parsedFamily.table,
-      archetypeTable: parsedArchetypes.table,
+      familyTable: familyTable,
+      archetypeTable: archetypeTable,
       commandOwnedSections: input.commandOwnedSections,
       edits: input.changes.sectionLineEdits,
     });
@@ -439,18 +482,16 @@ export function planNoteEditWith(
     sectionChanges = sectionPhase.sectionChanges;
   }
 
-  const afterBytes = new TextEncoder().encode(currentText);
-  const afterFingerprint = sha256NoteFingerprint(afterBytes);
-  if (afterFingerprint === baseFingerprint) {
-    return { kind: "unchanged", baseFingerprint, afterFingerprint };
-  }
-  return {
-    kind: "ready",
+  return completeNoteEditPlan({
+    notePath: input.notePath,
+    changes: input.changes,
+    updatedDay: mode.kind === "note-edit" ? mode.day : null,
     baseFingerprint,
-    afterFingerprint,
-    afterBytes,
-    afterText: currentText,
+    currentText,
+    currentFields,
     headerChanges,
     sectionChanges,
-  };
+    familyTable: familyTable,
+    archetypeTable: archetypeTable,
+  });
 }

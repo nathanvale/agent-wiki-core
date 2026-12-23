@@ -153,9 +153,12 @@ export function makeNoteEditWiki(
   });
 }
 
+export const defaultNoteEditClockIso = "2026-12-14T12:00:00.000Z";
+
 export function makeNoteEditCli(input?: {
   readonly stateHome?: string;
   readonly stateOnly?: boolean;
+  readonly calendar?: Parameters<typeof fixtureWiki>[0]["calendar"];
   readonly extraEnv?: Readonly<Record<string, string | undefined>>;
   readonly commandOwnedSections?: readonly string[];
   readonly noteEditFileSeam?: Parameters<
@@ -168,8 +171,13 @@ export function makeNoteEditCli(input?: {
     XDG_STATE_HOME: stateHome,
     ...(input?.extraEnv ?? {}),
   };
+  const calendar = input?.calendar ?? {
+    timeZone: "UTC",
+    clock: () => new Date(defaultNoteEditClockIso),
+  };
   return fixtureWiki({
     environment,
+    calendar,
     ...(input?.stateOnly === true ? { stateOnly: true } : { ingestion: true }),
     ...(input?.commandOwnedSections === undefined
       ? {}
@@ -281,6 +289,7 @@ export async function runAfterRenameCrashAndRecordRetry(input: {
     env: {
       XDG_STATE_HOME: stateHome,
       FIXTURE_CRASH_AT: "after-rename",
+      FIXTURE_WIKI_FAMILY_CLOCK: defaultNoteEditClockIso,
     },
   });
   const unfinishedAfterCrash = await readUnfinishedCases(cli);

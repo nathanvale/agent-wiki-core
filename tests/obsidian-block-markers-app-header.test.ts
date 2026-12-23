@@ -95,7 +95,7 @@ describe("block markers check 8: a front matter saved by Obsidian's property edi
       savedByPropertyEditor,
       writes,
       plannedFrom(savedByPropertyEditor),
-      withoutPlain,
+      { renderings: withoutPlain },
     );
     expect(outcome.ok).toBe(false);
     expect(outcome.ok ? "" : outcome.repair).toContain(
