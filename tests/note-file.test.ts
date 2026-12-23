@@ -15,7 +15,7 @@ import {
   unconfirmedNoteCli,
 } from "./support/note-create.ts";
 import { expectPlainCovers } from "./support/output-checks.ts";
-import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
+import { fixedTestDay } from "./support/seal-check.ts";
 import { root, spawnCliPlain, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
@@ -50,6 +50,8 @@ describe("note file happy paths and independent read-back", () => {
       title: "Garden Shed",
       sourcePath: "wiki/inbox/garden-shed-draft.md",
       path: "wiki/projects/garden-shed.md",
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const targetPath = join(wiki, "wiki/projects/garden-shed.md");
@@ -115,6 +117,8 @@ describe("note file happy paths and independent read-back", () => {
       sourcePath: "wiki/inbox/ada.md",
       path: "wiki/people/ada-lovelace.md",
       recordId: "person_ada_lovelace",
+      created: "2026-03-10",
+      createdFrom: "created",
     });
 
     const targetPath = join(wiki, "wiki/people/ada-lovelace.md");
@@ -173,6 +177,8 @@ describe("note file happy paths and independent read-back", () => {
       sourcePath: "wiki/inbox/ada-custom.md",
       path: "wiki/people/ada-lovelace.md",
       recordId: "person_ada_custom",
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const content = readFileSync(
@@ -221,6 +227,8 @@ describe("note file happy paths and independent read-back", () => {
       title: "River Survey",
       sourcePath: "wiki/inbox/river-survey.md",
       path: `wiki/studies/${fixedTestDay}-river-survey.md`,
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const targetPath = join(
@@ -282,6 +290,8 @@ describe("note file happy paths and independent read-back", () => {
         title: "Plain Output",
         sourcePath: "wiki/inbox/plain-output.md",
         path: "wiki/projects/plain-output.md",
+        created: fixedTestDay,
+        createdFrom: "today",
       },
       plainRun.stdout,
       { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
@@ -478,18 +488,7 @@ describe("note file crash recovery, state report and generated class", () => {
 
     expect(filedProjectPaths.size).toBe(titles.length);
     for (const checkedWiki of [projectWiki, personWiki]) {
-      const familyRun = await cli.inProcess([
-        "family",
-        "check",
-        "--wiki",
-        checkedWiki,
-      ]);
-      expect(familyRun.kind).toBe("envelope");
-      if (familyRun.kind !== "envelope") return;
-      expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
-      expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual(
-        [],
-      );
+      await expectCleanWikiChecks(cli, checkedWiki);
     }
   });
 });

@@ -24,8 +24,17 @@ import {
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 import type { RecordIdReading } from "../../shared/rules.ts";
-import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 import {
+  initialSummaryFor,
+  noteWritePlainLines,
+  ownString,
+} from "../write/rules.ts";
+import {
+  resolveUnfiledCreated,
+  type CreatedDateSource,
+} from "./created/rules.ts";
+import {
+  hasHeaderValue,
   otherHeaderKeys,
   formatFlowItem,
   formatHeaderKey,
@@ -67,6 +76,8 @@ export type NoteFilePlan = {
   readonly variant?: string;
   readonly title: string;
   readonly path: string;
+  readonly created: string;
+  readonly createdFrom: CreatedDateSource;
   readonly recordId?: RecordId;
   readonly content: string;
 };
@@ -79,17 +90,6 @@ function titleFromFileName(sourcePath: string): string {
   const slash = sourcePath.lastIndexOf("/");
   const fileName = slash === -1 ? sourcePath : sourcePath.slice(slash + 1);
   return fileName.replace(/\.md$/i, "").replaceAll(/[-_]+/g, " ").trim();
-}
-
-export function hasHeaderValue(
-  headerFields: Readonly<Record<string, unknown>>,
-  key: string,
-): boolean {
-  return (
-    Object.hasOwn(headerFields, key) &&
-    headerFields[key] !== null &&
-    headerFields[key] !== undefined
-  );
 }
 
 function resolveUnfiledTitle(
@@ -324,19 +324,8 @@ export function checkUnfiledPlacement(
   return null;
 }
 
-function resolveUnfiledCreated(
-  note: ParsedUnfiledNote,
-  fallbackDate: string,
-):
-  | { readonly ok: true; readonly created: string }
-  | { readonly ok: false; readonly message: string } {
-  if (hasHeaderValue(note.headerFields, "created") && note.created === null) {
-    return refused(
-      `Unfiled note "${note.sourcePath}" has an invalid created header field.`,
-      `set created to a real ISO date (YYYY-MM-DD) or remove it in ${note.sourcePath}, then run note file again.`,
-    );
-  }
-  return { ok: true, created: note.created ?? fallbackDate };
+function isBlankString(value: unknown): boolean {
+  return typeof value === "string" && value.trim() === "";
 }
 
 function resolveUnfiledSummary(
@@ -348,7 +337,10 @@ function resolveUnfiledSummary(
 ):
   | { readonly ok: true; readonly summary: string }
   | { readonly ok: false; readonly message: string } {
-  if (hasHeaderValue(note.headerFields, "summary")) {
+  if (
+    hasHeaderValue(note.headerFields, "summary") &&
+    !isBlankString(note.headerFields["summary"])
+  ) {
     const raw = singleLineText(note.headerFields["summary"]);
     if (raw === null) {
       return refused(
@@ -418,7 +410,7 @@ export function planNoteFile(
   const { title } = titleOutcome;
   const createdOutcome = resolveUnfiledCreated(request.note, request.date);
   if (!createdOutcome.ok) return createdOutcome;
-  const { created } = createdOutcome;
+  const { created, createdFrom } = createdOutcome;
   const path = expectedNotePath(
     { family: family.family, title, created },
     table,
@@ -479,6 +471,8 @@ export function planNoteFile(
       ...(variantName === undefined ? {} : { variant: variantName }),
       title,
       path,
+      created,
+      createdFrom,
       ...(recordIdOutcome.recordId === undefined
         ? {}
         : { recordId: recordIdOutcome.recordId }),
@@ -490,5 +484,15 @@ export function planNoteFile(
 export function noteFilePlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
-  return noteWritePlainLines(envelope, true);
+  const lines = noteWritePlainLines(envelope, true);
+  const data = envelope.result.data;
+  if (typeof data !== "object" || data === null) {
+    throw new Error("Fall back to default kernel plain output.");
+  }
+  const created = ownString(data, "created");
+  const createdFrom = ownString(data, "createdFrom");
+  if (created === undefined || createdFrom === undefined) {
+    throw new Error("Fall back to default kernel plain output.");
+  }
+  return [...lines, `Created: ${created} (from ${createdFrom})`];
 }

@@ -3,8 +3,14 @@ import { selectFamily } from "../../../family/template/rules.ts";
 import { noteNameFromTitle } from "../../../note-name/rules.ts";
 import { localDayOf } from "../../../shared/local-day/rules.ts";
 import { isRealIsoDay } from "../../../shared/rules.ts";
-import { hasHeaderValue, planNoteFile } from "../rules.ts";
+import type { CreatedDateSource } from "../created/rules.ts";
+import { hasHeaderValue } from "../header/rules.ts";
+import { planNoteFile } from "../rules.ts";
 import type { NoteFilePlan, NoteFileRequest } from "../rules.ts";
+
+function createdMayHaveUsedToday(createdFrom: CreatedDateSource): boolean {
+  return createdFrom === "today" || createdFrom === "file-name";
+}
 
 const isoDayPattern = /\d{4}-\d{2}-\d{2}/g;
 
@@ -42,26 +48,27 @@ function collectEarlierDaysFromValue(
   }
 }
 
-function existingNoteDates(
-  table: FamilyTable,
-  request: NoteFileRequest,
-  existingCreated: string | null,
-  existingHeaderFields: Readonly<Record<string, unknown>>,
-): readonly string[] {
+function existingNoteDates(input: {
+  readonly table: FamilyTable;
+  readonly request: NoteFileRequest;
+  readonly createdFrom: CreatedDateSource;
+  readonly existingCreated: string | null;
+  readonly existingHeaderFields: Readonly<Record<string, unknown>>;
+}): readonly string[] {
   const days = new Set<string>();
   if (
-    request.note.created === null &&
-    existingCreated !== null &&
-    existingCreated < request.date &&
-    isRealIsoDay(existingCreated)
+    createdMayHaveUsedToday(input.createdFrom) &&
+    input.existingCreated !== null &&
+    input.existingCreated < input.request.date &&
+    isRealIsoDay(input.existingCreated)
   ) {
-    days.add(existingCreated);
+    days.add(input.existingCreated);
   }
-  const selectedFamily = selectFamily(table, request.family);
+  const selectedFamily = selectFamily(input.table, input.request.family);
   if (selectedFamily.ok) {
     for (const field of selectedFamily.family.familyFields) {
       if (
-        hasHeaderValue(request.note.headerFields, field.name) ||
+        hasHeaderValue(input.request.note.headerFields, field.name) ||
         field.required === false ||
         field.value === undefined ||
         !field.value.includes("{{date}}")
@@ -69,8 +76,8 @@ function existingNoteDates(
         continue;
       }
       collectEarlierDaysFromValue(
-        existingHeaderFields[field.name],
-        request.date,
+        input.existingHeaderFields[field.name],
+        input.request.date,
         days,
       );
     }
@@ -113,12 +120,13 @@ export function matchExistingNoteFilePlan(input: {
   readonly existingCreated: string | null;
   readonly existingHeaderFields: Readonly<Record<string, unknown>>;
 }): NoteFilePlan {
-  const candidateDays = existingNoteDates(
-    input.table,
-    input.request,
-    input.existingCreated,
-    input.existingHeaderFields,
-  );
+  const candidateDays = existingNoteDates({
+    table: input.table,
+    request: input.request,
+    createdFrom: input.plan.createdFrom,
+    existingCreated: input.existingCreated,
+    existingHeaderFields: input.existingHeaderFields,
+  });
   for (const earlierDate of candidateDays) {
     const matched = matchPlanForEarlierDay({
       table: input.table,
@@ -137,7 +145,7 @@ export function earlierDayNoteFileFolder(
   request: NoteFileRequest,
   plan: NoteFilePlan,
 ): { readonly folder: string; readonly noteName: string } | null {
-  if (request.note.created !== null) return null;
+  if (!createdMayHaveUsedToday(plan.createdFrom)) return null;
   const selectedFamily = selectFamily(table, request.family);
   if (!selectedFamily.ok) return null;
   const noteNames = selectedFamily.family.noteNames ?? table.noteNames;
@@ -180,7 +188,6 @@ export function matchEarlierDayNoteFilePlan(input: {
   readonly candidateDay: string;
   readonly existingText: string;
 }): NoteFilePlan | null {
-  if (input.request.note.created !== null) return null;
   return matchPlanForEarlierDay({
     table: input.table,
     request: input.request,

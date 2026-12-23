@@ -39,7 +39,7 @@ export function initialSummaryFor(
   return summary;
 }
 
-function ownString(record: object, key: string): string | undefined {
+export function ownString(record: object, key: string): string | undefined {
   if (!Object.hasOwn(record, key)) return undefined;
   const value: unknown = Reflect.get(record, key);
   return typeof value === "string" ? value : undefined;

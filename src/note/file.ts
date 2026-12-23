@@ -451,8 +451,12 @@ export function noteFileFor<const Cli extends string>(
                 "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
             },
             {
-              message: `Filed ${plan.sourcePath} to ${plan.path} for family "${plan.family}".`,
-              data: noteWriteReplyData("filed", plan),
+              message: `Filed ${plan.sourcePath} to ${plan.path} for family "${plan.family}" (created ${plan.created}, from ${plan.createdFrom}).`,
+              data: {
+                ...noteWriteReplyData("filed", plan),
+                created: plan.created,
+                createdFrom: plan.createdFrom,
+              },
               transaction: proof,
             },
           ),
