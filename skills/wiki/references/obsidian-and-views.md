@@ -25,7 +25,7 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 
 - Keep relative Markdown links on (`useMarkdownLinks: true`, `newLinkFormat: "relative"`) and wikilinks off.
 - This is a tool limit, not taste: the rename tool and link check see only Markdown links, so a wiki choosing wikilinks gives up safe renames.
-- `note check` also reports any body wikilink or embed whose target leads to no file in the wiki root.
+- `note check` also reports any body wikilink or embed whose target leads to no file in the wiki root. Path targets match case-insensitively at a folder boundary anywhere in the wiki root, and `./` or `../` targets resolve against the note's own folder without leaving the wiki root.
 
 ## Moving or renaming notes
 

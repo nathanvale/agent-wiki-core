@@ -177,9 +177,16 @@ function buildCheckOutcome(options: {
 function readCheckedFileTexts(
   wikiRoot: string,
   files: readonly string[],
-): readonly { readonly filePath: string; readonly text: string }[] {
-  const checkedFiles: { readonly filePath: string; readonly text: string }[] =
-    [];
+): readonly {
+  readonly filePath: string;
+  readonly relativePath: string;
+  readonly text: string;
+}[] {
+  const checkedFiles: {
+    readonly filePath: string;
+    readonly relativePath: string;
+    readonly text: string;
+  }[] = [];
   for (const filePath of files) {
     const relativePath = relative(wikiRoot, filePath).replaceAll("\\", "/");
     let text: string | null;
@@ -192,7 +199,7 @@ function readCheckedFileTexts(
       throw error;
     }
     if (text !== null) {
-      checkedFiles.push({ filePath, text });
+      checkedFiles.push({ filePath, relativePath, text });
     }
   }
   return checkedFiles;
