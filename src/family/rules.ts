@@ -1,8 +1,8 @@
-import { placementOf } from "../family-table/rules.ts";
-import type {
-  Family,
-  FamilyField,
-  FamilyTable,
+import {
+  placementOf,
+  type Family,
+  type FamilyField,
+  type FamilyTable,
 } from "../family-table/rules.ts";
 import {
   type PrivacyLevel,
@@ -32,8 +32,12 @@ import {
   crossRecordNoteNameFindings,
   noteNameFindings,
 } from "../note-name/rules.ts";
-import { bodyOf, rawSectionsOf, sectionContent } from "../shared/rules.ts";
-import type { Note } from "../shared/rules.ts";
+import {
+  bodyOf,
+  rawSectionsOf,
+  sectionContent,
+  type Note,
+} from "../shared/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
 
 export type Check =
@@ -90,6 +94,7 @@ export type FamilyCheckOptions = CheckNoteOptions & {
 type RecordCheckOptions = FamilyCheckOptions & {
   readonly highestLevel?: PrivacyLevel;
   readonly relationshipSectionHeading?: string;
+  readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
 };
 
 export type Finding = {
@@ -144,11 +149,11 @@ function variantFindings(note: Note, family: Family | null): VariantFinding[] {
   return [];
 }
 
-function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
-  return findings.map((finding) => ({
-    ...finding,
-    check: "wiki-rule",
-  }));
+function withCheck(
+  findings: readonly WikiRuleFinding[],
+  check: Check,
+): Finding[] {
+  return findings.map((finding) => ({ ...finding, check }));
 }
 
 function checkNoteWithArchetypeFields(input: {
@@ -159,54 +164,47 @@ function checkNoteWithArchetypeFields(input: {
   readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
   readonly skipArchetypeUndeclared?: boolean;
 }): Finding[] {
-  const {
-    note,
-    table,
-    options,
-    archetypeFields,
-    fieldArchetypes,
-    skipArchetypeUndeclared,
-  } = input;
-  const placement = placementOf(note, table);
+  const placement = placementOf(input.note, input.table);
   if (placement.kind === "unfiled") return [];
 
   const findings: Finding[] = [
-    ...baseFieldFindings(note, table).map((finding) => ({
-      ...finding,
-      check: "base-fields" as const,
-    })),
-    ...headerContractFindings(
-      note,
-      placement.effectiveFamily,
-      archetypeFields,
-      {
-        ...(fieldArchetypes === undefined ? {} : { fieldArchetypes }),
-        ...(skipArchetypeUndeclared === true
-          ? { skipArchetypeUndeclared: true }
-          : {}),
-      },
-    ).map((finding) => ({
-      ...finding,
-      check: "base-fields" as const,
-    })),
-    ...headingRuleFindings(note, placement.effectiveFamily).map((finding) => ({
-      ...finding,
-      check: "heading-rule" as const,
-    })),
-    ...noteNameFindings(note, table).map((finding) => ({
-      ...finding,
-      check: "note-name" as const,
-    })),
-    ...variantFindings(note, placement.effectiveFamily).map((finding) => ({
-      ...finding,
-      check: "variant" as const,
-    })),
+    ...withCheck(baseFieldFindings(input.note, input.table), "base-fields"),
+    ...withCheck(
+      headerContractFindings(
+        input.note,
+        placement.effectiveFamily,
+        input.archetypeFields,
+        {
+          ...(input.fieldArchetypes === undefined
+            ? {}
+            : { fieldArchetypes: input.fieldArchetypes }),
+          ...(input.skipArchetypeUndeclared === true
+            ? { skipArchetypeUndeclared: true }
+            : {}),
+        },
+      ),
+      "base-fields",
+    ),
+    ...withCheck(
+      headingRuleFindings(input.note, placement.effectiveFamily),
+      "heading-rule",
+    ),
+    ...withCheck(noteNameFindings(input.note, input.table), "note-name"),
+    ...withCheck(
+      variantFindings(input.note, placement.effectiveFamily),
+      "variant",
+    ),
   ];
 
-  if (options?.noteRules !== undefined) {
+  if (input.options?.noteRules !== undefined) {
     findings.push(
-      ...tagWikiRuleFindings(
-        options.noteRules(note, placement.effectiveFamily, table),
+      ...withCheck(
+        input.options.noteRules(
+          input.note,
+          placement.effectiveFamily,
+          input.table,
+        ),
+        "wiki-rule",
       ),
     );
   }
@@ -377,57 +375,61 @@ function wrappedLinkFindingsForNoteBody(
   return [];
 }
 
+export function checkRecord(
+  note: Note,
+  table: FamilyTable,
+  options?: RecordCheckOptions,
+  archetypeTable: ArchetypeTableRead = { kind: "absent" },
+): Finding[] {
+  const placement = placementOf(note, table);
+  if (placement.kind === "unfiled") return [];
+  const archetypeCheck = noteArchetypeFindings({
+    path: note.path,
+    headerFields: note.headerFields,
+    archetypeTable,
+    highestLevel: options?.highestLevel ?? defaultWikiHighestLevel,
+    family: placement.effectiveFamily,
+  });
+  return [
+    ...checkNoteWithArchetypeFields({
+      note,
+      table,
+      ...(options === undefined ? {} : { options }),
+      archetypeFields: archetypeCheck.fields,
+      fieldArchetypes:
+        options?.fieldArchetypes ?? archetypeFieldArchetypes(archetypeTable),
+      skipArchetypeUndeclared: archetypeCheck.selectionRefused,
+    }),
+    ...archetypeCheck.findings,
+    ...wrappedLinkFindingsForNoteBody(
+      note,
+      options?.relationshipSectionHeading,
+    ),
+  ];
+}
+
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
   options?: RecordCheckOptions,
   archetypeTable: ArchetypeTableRead = { kind: "absent" },
 ): Finding[] {
-  const highestLevel = options?.highestLevel ?? defaultWikiHighestLevel;
   const tableFindings: Finding[] =
     archetypeTable.kind === "invalid"
-      ? archetypeTable.findings.map((finding) => ({
-          ...finding,
-          check: "archetype" as const,
-        }))
+      ? withCheck(archetypeTable.findings, "archetype")
       : [];
   const fieldArchetypes = archetypeFieldArchetypes(archetypeTable);
-  const perNote = records.flatMap((note) => {
-    const placement = placementOf(note, table);
-    if (placement.kind === "unfiled") return [];
-    const archetypeCheck = noteArchetypeFindings({
-      path: note.path,
-      headerFields: note.headerFields,
-      archetypeTable,
-      highestLevel,
-      family: placement.effectiveFamily,
-    });
-    return [
-      ...checkNoteWithArchetypeFields({
-        note,
-        table,
-        ...(options === undefined ? {} : { options }),
-        archetypeFields: archetypeCheck.fields,
-        fieldArchetypes,
-        skipArchetypeUndeclared: archetypeCheck.selectionRefused,
-      }),
-      ...archetypeCheck.findings,
-      ...wrappedLinkFindingsForNoteBody(
-        note,
-        options?.relationshipSectionHeading,
-      ),
-    ];
-  });
-  const crossNoteName = crossRecordNoteNameFindings(records, table).map(
-    (finding) => ({
-      ...finding,
-      check: "note-name" as const,
-    }),
+  const perNote = records.flatMap((note) =>
+    checkRecord(note, table, { ...options, fieldArchetypes }, archetypeTable),
+  );
+  const crossNoteName = withCheck(
+    crossRecordNoteNameFindings(records, table),
+    "note-name",
   );
   const crossWiki =
     options?.crossRecordRules === undefined
       ? []
-      : tagWikiRuleFindings(options.crossRecordRules(records, table));
+      : withCheck(options.crossRecordRules(records, table), "wiki-rule");
   return [...tableFindings, ...perNote, ...crossNoteName, ...crossWiki];
 }
 

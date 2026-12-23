@@ -238,6 +238,7 @@ function noteWriteCommandsFor<const Cli extends string>(
   cli: Cli,
   options: ResolvedWikiCoreOptions,
   state: WikiStateHandle,
+  familyCheck: FamilyCheckCommandOptions,
 ) {
   assertStateHandle(cli, state);
   const shared = {
@@ -256,6 +257,7 @@ function noteWriteCommandsFor<const Cli extends string>(
     }),
     noteFileFor(cli, {
       ...shared,
+      familyCheck,
       ...(options.noteFileFileSeam === undefined
         ? {}
         : { fileSeam: options.noteFileFileSeam }),
@@ -299,9 +301,10 @@ function stateOnlyCommandsFor<const Cli extends string>(
   cli: Cli,
   options: ResolvedWikiCoreOptions,
   state: WikiStateHandle,
+  familyCheck: FamilyCheckCommandOptions,
 ) {
   return [
-    ...noteWriteCommandsFor(cli, options, state),
+    ...noteWriteCommandsFor(cli, options, state, familyCheck),
     stateReportFor(cli, { state }, options.environment, options.suite),
   ] as const;
 }
@@ -310,6 +313,7 @@ function ingestionCommandsFor<const Cli extends string>(
   cli: Cli,
   options: ResolvedWikiCoreOptions,
   ingestion: IngestionOption,
+  familyCheck: FamilyCheckCommandOptions,
 ) {
   assertIngestionOption(cli, ingestion);
   const shared = {
@@ -319,7 +323,7 @@ function ingestionCommandsFor<const Cli extends string>(
     noteSurface: options.noteSurface,
   };
   return [
-    ...noteWriteCommandsFor(cli, options, ingestion.state),
+    ...noteWriteCommandsFor(cli, options, ingestion.state, familyCheck),
     ingestionBatchPlanFor(cli, {
       ...shared,
       calendar: options.calendars.ingestion,
@@ -400,10 +404,15 @@ export function wikiCoreFor<const Cli extends string>(
     if (options.state === undefined) return base;
     return [
       ...base,
-      ...stateOnlyCommandsFor(cli, resolved, options.state),
+      ...stateOnlyCommandsFor(cli, resolved, options.state, familyCheck),
     ] as const;
   }
-  const ingestion = ingestionCommandsFor(cli, resolved, options.ingestion);
+  const ingestion = ingestionCommandsFor(
+    cli,
+    resolved,
+    options.ingestion,
+    familyCheck,
+  );
   if (options.relationship === undefined) {
     return [...base, ...ingestion] as const;
   }

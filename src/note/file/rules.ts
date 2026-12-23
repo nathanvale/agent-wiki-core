@@ -24,11 +24,7 @@ import {
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 import type { RecordIdReading } from "../../shared/rules.ts";
-import {
-  initialSummaryFor,
-  noteWritePlainLines,
-  ownString,
-} from "../write/rules.ts";
+import { initialSummaryFor } from "../write/rules.ts";
 import {
   resolveUnfiledCreated,
   type CreatedDateSource,
@@ -479,20 +475,4 @@ export function planNoteFile(
       content: renderFiledContent(headerLines, rebasedBody.body),
     },
   };
-}
-
-export function noteFilePlainLines(envelope: {
-  readonly result: { readonly data: unknown };
-}): readonly string[] {
-  const lines = noteWritePlainLines(envelope, true);
-  const data = envelope.result.data;
-  if (typeof data !== "object" || data === null) {
-    throw new Error("Fall back to default kernel plain output.");
-  }
-  const created = ownString(data, "created");
-  const createdFrom = ownString(data, "createdFrom");
-  if (created === undefined || createdFrom === undefined) {
-    throw new Error("Fall back to default kernel plain output.");
-  }
-  return [...lines, `Created: ${created} (from ${createdFrom})`];
 }
