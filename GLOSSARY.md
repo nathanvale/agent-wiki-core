@@ -383,6 +383,12 @@ The base field `created`: the local day the note's content was first true, in
 the wiki's declared time zone (UTC when none is declared), as an ISO date.
 _Avoid_: creation time, date added, timestamp
 
+**Created date source**:
+Where `note file` took a note's created date from: `created` (the `created`
+header field), `date` (the `date` header field), `file-name` (a leading
+`YYYY-MM-DD` in the unfiled file's name), or `today` (the wiki calendar's
+current day). Reported as `createdFrom` in `note file` results.
+
 **Filed**:
 Said of a note that sits in a family folder or a family-free folder, not the
 unfiled folder, and so must meet the note contract.

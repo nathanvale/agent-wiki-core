@@ -3,8 +3,15 @@ import { selectFamily } from "../../../family/template/rules.ts";
 import { noteNameFromTitle } from "../../../note-name/rules.ts";
 import { localDayOf } from "../../../shared/local-day/rules.ts";
 import { isRealIsoDay } from "../../../shared/rules.ts";
-import { hasHeaderValue, planNoteFile } from "../rules.ts";
+import { resolveUnfiledCreated } from "../created/rules.ts";
+import { hasHeaderValue } from "../header/rules.ts";
+import { planNoteFile } from "../rules.ts";
 import type { NoteFilePlan, NoteFileRequest } from "../rules.ts";
+
+function createdUsesToday(request: NoteFileRequest): boolean {
+  const outcome = resolveUnfiledCreated(request.note, request.date);
+  return outcome.ok && outcome.createdFrom === "today";
+}
 
 const isoDayPattern = /\d{4}-\d{2}-\d{2}/g;
 
@@ -50,7 +57,7 @@ function existingNoteDates(
 ): readonly string[] {
   const days = new Set<string>();
   if (
-    request.note.created === null &&
+    createdUsesToday(request) &&
     existingCreated !== null &&
     existingCreated < request.date &&
     isRealIsoDay(existingCreated)
@@ -137,7 +144,7 @@ export function earlierDayNoteFileFolder(
   request: NoteFileRequest,
   plan: NoteFilePlan,
 ): { readonly folder: string; readonly noteName: string } | null {
-  if (request.note.created !== null) return null;
+  if (!createdUsesToday(request)) return null;
   const selectedFamily = selectFamily(table, request.family);
   if (!selectedFamily.ok) return null;
   const noteNames = selectedFamily.family.noteNames ?? table.noteNames;
@@ -180,7 +187,7 @@ export function matchEarlierDayNoteFilePlan(input: {
   readonly candidateDay: string;
   readonly existingText: string;
 }): NoteFilePlan | null {
-  if (input.request.note.created !== null) return null;
+  if (!createdUsesToday(input.request)) return null;
   return matchPlanForEarlierDay({
     table: input.table,
     request: input.request,

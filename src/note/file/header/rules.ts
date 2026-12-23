@@ -106,6 +106,17 @@ export function otherHeaderKeys(
   return extraKeys.toSorted(textOrder);
 }
 
+export function hasHeaderValue(
+  headerFields: Readonly<Record<string, unknown>>,
+  key: string,
+): boolean {
+  return (
+    Object.hasOwn(headerFields, key) &&
+    headerFields[key] !== null &&
+    headerFields[key] !== undefined
+  );
+}
+
 export function renderFiledContent(
   headerLines: readonly string[],
   body: string,

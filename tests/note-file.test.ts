@@ -22,14 +22,8 @@ const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 
 describe("note file happy paths and independent read-back", () => {
   test("files a headerless unfiled note to its family folder, fills required header fields, removes unfiled copy, and passes family check and note check", async () => {
-    const unfiledText = [
-      "# Garden Shed",
-      "",
-      "## Purpose",
-      "",
-      "Keep tools dry and off the garage floor.",
-      "",
-    ].join("\n");
+    const unfiledText =
+      "# Garden Shed\n\n## Purpose\n\nKeep tools dry and off the garage floor.\n";
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/garden-shed-draft.md": unfiledText },
@@ -50,6 +44,8 @@ describe("note file happy paths and independent read-back", () => {
       title: "Garden Shed",
       sourcePath: "wiki/inbox/garden-shed-draft.md",
       path: "wiki/projects/garden-shed.md",
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const targetPath = join(wiki, "wiki/projects/garden-shed.md");
@@ -115,6 +111,8 @@ describe("note file happy paths and independent read-back", () => {
       sourcePath: "wiki/inbox/ada.md",
       path: "wiki/people/ada-lovelace.md",
       recordId: "person_ada_lovelace",
+      created: "2026-03-10",
+      createdFrom: "created",
     });
 
     const targetPath = join(wiki, "wiki/people/ada-lovelace.md");
@@ -173,6 +171,8 @@ describe("note file happy paths and independent read-back", () => {
       sourcePath: "wiki/inbox/ada-custom.md",
       path: "wiki/people/ada-lovelace.md",
       recordId: "person_ada_custom",
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const content = readFileSync(
@@ -188,18 +188,8 @@ describe("note file happy paths and independent read-back", () => {
   });
 
   test("files a dated-title variant note using --variant and passes family check and note check", async () => {
-    const unfiledText = [
-      "# River Survey",
-      "",
-      "## Summary",
-      "",
-      "Measured water depth along the bend.",
-      "",
-      "## Site",
-      "",
-      "North crossing.",
-      "",
-    ].join("\n");
+    const unfiledText =
+      "# River Survey\n\n## Summary\n\nMeasured water depth along the bend.\n\n## Site\n\nNorth crossing.\n";
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/river-survey.md": unfiledText },
@@ -221,6 +211,8 @@ describe("note file happy paths and independent read-back", () => {
       title: "River Survey",
       sourcePath: "wiki/inbox/river-survey.md",
       path: `wiki/studies/${fixedTestDay}-river-survey.md`,
+      created: fixedTestDay,
+      createdFrom: "today",
     });
 
     const targetPath = join(
@@ -282,6 +274,8 @@ describe("note file happy paths and independent read-back", () => {
         title: "Plain Output",
         sourcePath: "wiki/inbox/plain-output.md",
         path: "wiki/projects/plain-output.md",
+        created: fixedTestDay,
+        createdFrom: "today",
       },
       plainRun.stdout,
       { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
