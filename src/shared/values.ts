@@ -1,7 +1,7 @@
 export { headerAliasLoopRefusal } from "../note-contract/header-text/keys/rules.ts";
 import { nonBlank } from "./rules.ts";
 
-export { dateProperty, nonBlank, unixLineEndings } from "./rules.ts";
+export { unixLineEndings } from "./rules.ts";
 
 export function fieldsOf(value: unknown): Record<string, unknown> | null {
   const isMap =
