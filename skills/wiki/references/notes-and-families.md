@@ -199,7 +199,7 @@ Publish the checklist in the shared folder.
 
 - A research note is a snapshot that answers one question as of its created date.
 - When the answer changes, file a later research note that replaces it, then mark the earlier note with `replaced_by` through `note edit plan` and `note edit apply` as a `replaced_by`-only edit.
-- Edit a research note after filing only for typos, broken links, or marking it with `replaced_by` through `note edit` after filing the later note.
+- Edit a research note after filing only for typos, broken links, or marking it with `replaced_by` through `note edit plan` and `note edit apply` after filing the later note.
 - The shipped research example declares `Question`, `Answer`, `Findings`, and `Evidence` as required headings and `Open questions` as optional, with optional variant headings (`Options compared`, `Method`, `Follow-up`, `Deadlines`, `Getting there`, `Requirements`, `Options`, `Who it affects`). These headings are shipped as an example, not a core rule.
 
 ### Worked example: holiday shape

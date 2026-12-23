@@ -9,7 +9,11 @@ import { writerRefusalReason } from "../../../note-contract/header-write/writer/
 import type { RecordIdGrant } from "../../../note-name/record-id-grant/rules.ts";
 import { replacedByFinding } from "../../../note-name/rules.ts";
 import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
-import type { LocalDay } from "../../../shared/local-day/rules.ts";
+import {
+  localDayOf,
+  parseTimeZoneName,
+  type LocalDay,
+} from "../../../shared/local-day/rules.ts";
 import { isRealIsoDay, type Note } from "../../../shared/rules.ts";
 import {
   ensureRepairText,
@@ -183,10 +187,12 @@ function checkIdentityHeaderWrites(input: {
   return null;
 }
 
+const utcZone = parseTimeZoneName("UTC");
+
 function createdDayFromField(value: unknown): string | null {
   if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return null;
-    const day = value.toISOString().slice(0, 10);
+    if (Number.isNaN(value.getTime()) || utcZone === null) return null;
+    const day = localDayOf(value, utcZone);
     return isRealIsoDay(day) ? day : null;
   }
   return typeof value === "string" && isRealIsoDay(value) ? value : null;

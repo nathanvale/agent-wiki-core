@@ -198,7 +198,7 @@ test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 a
     /mark the earlier note with `replaced_by` through `note edit plan` and `note edit apply`/i,
   );
   expect(reference).toMatch(
-    /typos.*broken links.*marking it with `replaced_by` through `note edit`/i,
+    /typos.*broken links.*marking it with `replaced_by` through `note edit plan` and `note edit apply`/i,
   );
   expect(reference).not.toMatch(/`replaced_by`.*by hand/i);
 
