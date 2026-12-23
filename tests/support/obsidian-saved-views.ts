@@ -129,6 +129,55 @@ export function viewNamesOf(
   return names;
 }
 
+export const replacedByFilterLineOracle = '!file.hasProperty("replaced_by")';
+
+export function olderThanViewNamesOf(
+  view: Record<string, unknown>,
+  fileName: string,
+): string[] {
+  return viewNamesOf(view, fileName).filter((name) =>
+    name.toLowerCase().includes("older than"),
+  );
+}
+
+function andFiltersOf(record: Record<string, unknown> | null): string[] {
+  const rawFilters = asRecord(record?.["filters"]);
+  const rawAnd = rawFilters?.["and"];
+  if (!Array.isArray(rawAnd)) return [];
+  const filters: string[] = [];
+  for (const item of rawAnd) {
+    if (typeof item === "string") filters.push(item);
+  }
+  return filters;
+}
+
+export function missingReplacedByFilterFindingsFor(
+  view: Record<string, unknown>,
+  label: string,
+): string[] {
+  const rawViews = view["views"];
+  if (!Array.isArray(rawViews)) {
+    return [`${label}: missing views array`];
+  }
+  const findings: string[] = [];
+  for (const entry of rawViews) {
+    const record = asRecord(entry);
+    const name = record?.["name"];
+    if (
+      typeof name !== "string" ||
+      !name.toLowerCase().includes("older than")
+    ) {
+      continue;
+    }
+    if (!andFiltersOf(record).includes(replacedByFilterLineOracle)) {
+      findings.push(
+        `${label}: view "${name}" is missing ${replacedByFilterLineOracle} in filters.and`,
+      );
+    }
+  }
+  return findings;
+}
+
 function normalizeFolder(folder: string): string {
   return folder.endsWith("/") ? folder : `${folder}/`;
 }

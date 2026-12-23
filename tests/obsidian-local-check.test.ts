@@ -267,6 +267,8 @@ describe("obsidian local check pure rules", () => {
       "wiki/research/r2.md",
       "wiki/research/r3.md",
       "wiki/research/r4.md",
+      "wiki/research/replaced-research-earlier.md",
+      "wiki/research/replaced-research-stale.md",
     ]);
     expect(byKey.get("saved-views/research.base :: Current answers")).toEqual([
       "wiki/research/r1.md",
@@ -275,12 +277,19 @@ describe("obsidian local check pure rules", () => {
     ]);
     expect(byKey.get("saved-views/research.base :: Superseded")).toEqual([
       "wiki/research/r3.md",
+      "wiki/research/replaced-research-earlier.md",
+      "wiki/research/replaced-research-stale.md",
     ]);
     expect(
       byKey.get(
         "saved-views/research.base :: Holiday research older than 30 days",
       ),
     ).toEqual(["wiki/research/r2.md"]);
+    expect(
+      byKey.get(
+        "saved-views/research.base :: Product research older than a year",
+      ),
+    ).toEqual([]);
   });
 
   test("reports git status -z drift naming every changed file including files inside a new folder", () => {

@@ -44,6 +44,8 @@ const expectedNotePathsOracle: readonly string[] = [
   "wiki/research/r2.md",
   "wiki/research/r3.md",
   "wiki/research/r4.md",
+  "wiki/research/replaced-research-earlier.md",
+  "wiki/research/replaced-research-stale.md",
 ];
 
 const capturedNewButtonNotePath = join(
@@ -124,7 +126,7 @@ describe("obsidian fixture wiki", () => {
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(familyCheck.notes).toBe(7);
+      expect(familyCheck.notes).toBe(expectedNotePathsOracle.length);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);
@@ -171,7 +173,7 @@ describe("obsidian fixture wiki", () => {
         runCoreCli(["family", "check", "--wiki", folder]),
       );
       expect(familyCheck.exitCode, familyCheck.message).toBe(0);
-      expect(familyCheck.notes).toBe(7);
+      expect(familyCheck.notes).toBe(expectedNotePathsOracle.length);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);
