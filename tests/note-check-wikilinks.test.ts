@@ -14,18 +14,14 @@ import {
   readPlanFingerprints,
   writeEditFile,
 } from "./support/note-edit-cli.ts";
-import { readDiagnosticsEvents, runNoteCheck } from "./support/note-check.ts";
+import {
+  noteDoc,
+  readDiagnosticsEvents,
+  runNoteCheck,
+} from "./support/note-check.ts";
 import { testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
 const threeCommandTimeout = testTimeoutForCommands(3);
-
-function noteDoc(title: string, body: string, extraHeader = ""): string {
-  const header =
-    extraHeader === ""
-      ? `title: "${title}"`
-      : `title: "${title}"\n${extraHeader}`;
-  return `---\n${header}\n---\n\n# ${title}\n\n${body}\n`;
-}
 
 describe("note check dead wikilinks", () => {
   test("gate fixture reports only the body dead wikilink and ignores the code span and header field", () => {

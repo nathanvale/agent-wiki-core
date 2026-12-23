@@ -1,16 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readDiagnosticsEvents, runNoteCheck } from "./support/note-check.ts";
+import {
+  noteDoc,
+  readDiagnosticsEvents,
+  runNoteCheck,
+} from "./support/note-check.ts";
 import { testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
 const twoCommandTimeout = testTimeoutForCommands(2);
-
-function noteDoc(title: string, body: string, extraHeader = ""): string {
-  const header =
-    extraHeader === ""
-      ? `title: "${title}"`
-      : `title: "${title}"\n${extraHeader}`;
-  return `---\n${header}\n---\n\n# ${title}\n\n${body}\n`;
-}
 
 function titleCase(value: string): string {
   return value.length === 0
@@ -197,7 +193,14 @@ describe("note check wikilink path resolution", () => {
     "property check across generated wikilink forms: live forms pass and dead forms report exact counts",
     () => {
       const liveTokens = generateWikilinkTokens(
-        ["rex", "kettle", "garden-shed"],
+        [
+          "rex",
+          "kettle",
+          "garden-shed",
+          "people/rex",
+          "../people/rex",
+          "./kettle",
+        ],
         [
           (value) => value.toLowerCase(),
           (value) => value.toUpperCase(),
@@ -205,7 +208,13 @@ describe("note check wikilink path resolution", () => {
         ],
       );
       const deadTokens = generateWikilinkTokens(
-        ["missing-dog", "lost-kettle"],
+        [
+          "missing-dog",
+          "lost-kettle",
+          "ople/rex",
+          "../../../people/rex",
+          "../people/missing-dog",
+        ],
         [(value) => value],
       );
 
