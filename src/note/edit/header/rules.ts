@@ -7,14 +7,13 @@ import { writeHeaderFieldText } from "../../../note-contract/header-text/rules.t
 import { planHeaderFieldWrites } from "../../../note-contract/header-write/rules.ts";
 import { writerRefusalReason } from "../../../note-contract/header-write/writer/rules.ts";
 import type { RecordIdGrant } from "../../../note-name/record-id-grant/rules.ts";
-import { replacedByFinding } from "../../../note-name/rules.ts";
-import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
 import {
-  localDayOf,
-  parseTimeZoneName,
-  type LocalDay,
-} from "../../../shared/local-day/rules.ts";
-import { isRealIsoDay, type Note } from "../../../shared/rules.ts";
+  replacedByFinding,
+  type ReplacedByFindingReason,
+} from "../../../note-name/replaced-by/rules.ts";
+import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
+import type { LocalDay } from "../../../shared/local-day/rules.ts";
+import { dateProperty, nonBlank, type Note } from "../../../shared/rules.ts";
 import {
   ensureRepairText,
   replacedByHeaderFieldKey,
@@ -25,6 +24,7 @@ import {
   type NoteEditHeaderChange,
   type NoteEditHeaderWrite,
   type NoteEditPlanOutcome,
+  type NoteEditRoute,
   type NoteEditSectionChange,
   type NoteFingerprint,
 } from "../parse/rules.ts";
@@ -74,8 +74,27 @@ function isGrantedInitialRecordIdWrite(input: {
   return input.writes.filter((item) => item.name === "record_id").length === 1;
 }
 
-const replacedByUnresolvedRepair =
-  "file the later note first (with a valid created date on or after this note's created date and a unique filed note name), set replaced_by to that note's file name, and run the command again.";
+function replacedByUnresolvedRepair(
+  reason: ReplacedByFindingReason,
+  route: NoteEditRoute,
+): string {
+  switch (reason) {
+    case "missing":
+      return `file the later note if it is not filed yet, set replaced_by to that filed note's file name, and run ${route} again.`;
+    case "multiple":
+      return `give the later filed note a unique file name (do not file it again), set replaced_by to that file name, and run ${route} again.`;
+    case "self":
+      return `set replaced_by to the later filed note's file name (do not file it again if it is already filed), and run ${route} again.`;
+    case "missing-created":
+      return `add a valid ISO created date (YYYY-MM-DD) to whichever note lacks one (do not file the later note again), then run ${route} again.`;
+    case "earlier":
+      return `set replaced_by to a filed note whose created date is on or after this note's created date (do not file an already-filed note again), and run ${route} again.`;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
 
 function isReplacedByOnlyEdit(changes: NoteEditChanges): boolean {
   return (
@@ -89,6 +108,7 @@ function checkReplacedByWrite(input: {
   readonly write: NoteEditHeaderWrite;
   readonly changes: NoteEditChanges;
   readonly filedRecords: readonly Note[] | undefined;
+  readonly route: NoteEditRoute;
 }):
   | { readonly kind: "allow" }
   | {
@@ -109,8 +129,7 @@ function checkReplacedByWrite(input: {
         message: refusalLine({
           problem:
             'Header field "replaced_by" cannot be combined with other header writes or section edits.',
-          repair:
-            'make the "replaced_by" change on its own without any other header writes or section line edits, and run the command again.',
+          repair: `make the "replaced_by" change on its own without any other header writes or section line edits, and run ${input.route} again.`,
         }),
       },
     };
@@ -124,8 +143,7 @@ function checkReplacedByWrite(input: {
         message: refusalLine({
           problem:
             'Header field "replaced_by" cannot be cleared with null through note edit.',
-          repair:
-            'set "replaced_by" to the later filed note file name, or remove "replaced_by" from headerWrites.',
+          repair: `set "replaced_by" to the later filed note file name, or remove "replaced_by" from headerWrites, then run ${input.route} again.`,
         }),
       },
     };
@@ -140,6 +158,7 @@ function checkIdentityHeaderWrites(input: {
   readonly writes: readonly NoteEditHeaderWrite[];
   readonly recordIdGrant: RecordIdGrant | null;
   readonly filedRecords: readonly Note[] | undefined;
+  readonly route: NoteEditRoute;
 }): Extract<NoteEditPlanOutcome, { readonly kind: "refused" }> | null {
   for (const write of input.writes) {
     if (!immutableIdentityFields.has(write.name)) continue;
@@ -159,6 +178,7 @@ function checkIdentityHeaderWrites(input: {
         write,
         changes: input.changes,
         filedRecords: input.filedRecords,
+        route: input.route,
       });
       if (outcome.kind === "allow") continue;
       if (outcome.kind === "refused") return outcome.refusal;
@@ -187,33 +207,19 @@ function checkIdentityHeaderWrites(input: {
   return null;
 }
 
-const utcZone = parseTimeZoneName("UTC");
-
-function createdDayFromField(value: unknown): string | null {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime()) || utcZone === null) return null;
-    const day = localDayOf(value, utcZone);
-    return isRealIsoDay(day) ? day : null;
-  }
-  return typeof value === "string" && isRealIsoDay(value) ? value : null;
-}
-
-function nonBlankStringFromField(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? value : null;
-}
-
 function checkReplacedByNote(input: {
   readonly notePath: string;
   readonly fields: Readonly<Record<string, unknown>>;
   readonly filedRecords: readonly Note[];
   readonly familyTable: FamilyTable;
+  readonly route: NoteEditRoute;
 }): Extract<NoteEditPlanOutcome, { readonly kind: "refused" }> | null {
   const finding = replacedByFinding({
     source: {
       path: input.notePath,
-      family: nonBlankStringFromField(input.fields["family"]),
-      created: createdDayFromField(input.fields["created"]),
-      replacedBy: nonBlankStringFromField(input.fields["replaced_by"]),
+      family: nonBlank(input.fields["family"]),
+      created: dateProperty(input.fields["created"]),
+      replacedBy: nonBlank(input.fields["replaced_by"]),
     },
     records: input.filedRecords,
     table: input.familyTable,
@@ -224,7 +230,7 @@ function checkReplacedByNote(input: {
     reason: "header-contract-refused",
     message: refusalLine({
       problem: finding.detail,
-      repair: replacedByUnresolvedRepair,
+      repair: replacedByUnresolvedRepair(finding.reason, input.route),
     }),
   };
 }
@@ -239,6 +245,7 @@ export function applyHeaderEditPhase(input: {
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordIdGrant: RecordIdGrant | null;
   readonly filedRecords?: readonly Note[] | undefined;
+  readonly route?: NoteEditRoute | undefined;
   readonly quotedFields?: ReadonlySet<string>;
 }):
   | {
@@ -254,6 +261,7 @@ export function applyHeaderEditPhase(input: {
         { readonly kind: "refused" }
       >;
     } {
+  const route: NoteEditRoute = input.route ?? "note edit plan";
   const repeatedRefusal = checkRepeatedHeaderWrites(input.headerWrites);
   if (repeatedRefusal !== null) return { ok: false, refusal: repeatedRefusal };
   const identityRefusal = checkIdentityHeaderWrites({
@@ -263,6 +271,7 @@ export function applyHeaderEditPhase(input: {
     writes: input.headerWrites,
     recordIdGrant: input.recordIdGrant,
     filedRecords: input.filedRecords,
+    route,
   });
   if (identityRefusal !== null) return { ok: false, refusal: identityRefusal };
   const planned = planHeaderFieldWrites({
@@ -314,6 +323,7 @@ export function applyHeaderEditPhase(input: {
       fields: planned.headerFields,
       filedRecords: input.filedRecords,
       familyTable: input.familyTable,
+      route,
     });
     if (replacedByRefusal !== null) {
       return { ok: false, refusal: replacedByRefusal };

@@ -20,7 +20,6 @@ import {
   laterSeedNote,
   makeFixedResearchCli,
   makeResearchWiki,
-  replacedByUnresolvedRepair,
   researchTableText,
 } from "./support/note-edit-replaced-by.ts";
 
@@ -213,7 +212,7 @@ describe("note edit replaced_by allowance (#524)", () => {
     expect(applied.exitCode, applied.envelope.message).toBe(3);
     expect(applied.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(applied.envelope.message).toBe(
-      `replaced_by target "2026-05-12-compost-bins-revisited.md" does not match any filed note. Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "2026-05-12-compost-bins-revisited.md" does not match any filed note. Repair: file the later note if it is not filed yet, set replaced_by to that filed note\'s file name, and run note edit apply again.',
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,

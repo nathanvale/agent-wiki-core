@@ -3,9 +3,11 @@ import type { FamilyTable } from "../family-table/rules.ts";
 import type { RecordId } from "../note-surface/rules.ts";
 import {
   decodeEntities,
+  fileNameOf,
   headerPattern,
   unixLineEndings,
 } from "../shared/rules.ts";
+import { replacedByFindingFor } from "./replaced-by/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
@@ -57,11 +59,6 @@ const savedNameOverheadBytes = 41;
 
 export const noteNameByteLimit =
   posixFileNameByteLimit - savedNameOverheadBytes;
-
-function fileNameOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash === -1 ? path : path.slice(slash + 1);
-}
 
 export function checkNoteNameBytes(
   fileNameOrPath: string,
@@ -333,89 +330,6 @@ function sharedNoteNameFindings(
   return findings;
 }
 
-function recordMissingCreated(
-  note: Pick<Note, "path" | "created">,
-  table: FamilyTable,
-  missingPaths: Set<string>,
-): void {
-  if (!table.createdRequired && note.created === null) {
-    missingPaths.add(note.path);
-  }
-}
-
-function replacedByFindingFor(
-  source: Pick<Note, "path" | "created" | "replacedBy">,
-  matches: readonly Pick<Note, "path" | "created">[],
-  table: FamilyTable,
-  missingCreatedPaths: Set<string>,
-): NoteNameFinding | null {
-  const targetName = source.replacedBy ?? "";
-  if (matches.length === 0) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" does not match any filed note.`,
-    };
-  }
-  if (matches.length > 1) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" matches multiple filed notes.`,
-    };
-  }
-  const target = matches[0];
-  if (target === undefined || target.path === source.path) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" cannot point to the note itself.`,
-    };
-  }
-  if (source.created === null || target.created === null) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    recordMissingCreated(target, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" cannot be ordered without created dates on both notes.`,
-    };
-  }
-  if (target.created < source.created) {
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" (${target.created}) is earlier than this note (${source.created}).`,
-    };
-  }
-  return null;
-}
-
-export function replacedByFinding(input: {
-  readonly source: Pick<Note, "path" | "family" | "created" | "replacedBy">;
-  readonly records: readonly Note[];
-  readonly table: FamilyTable;
-}): NoteNameFinding | null {
-  if (input.source.replacedBy === null) return null;
-  const targetKey = input.source.replacedBy.toLowerCase();
-  const matches: Pick<Note, "path" | "created">[] = input.records.filter(
-    (note) =>
-      note.path !== input.source.path &&
-      placementOf(note, input.table).kind !== "unfiled" &&
-      fileNameOf(note.path).toLowerCase() === targetKey,
-  );
-  if (
-    placementOf(input.source, input.table).kind !== "unfiled" &&
-    fileNameOf(input.source.path).toLowerCase() === targetKey
-  ) {
-    matches.push(input.source);
-  }
-  return replacedByFindingFor(input.source, matches, input.table, new Set());
-}
-
 export function sharedNoteNamePath(
   records: readonly Note[],
   table: FamilyTable,
@@ -475,7 +389,13 @@ export function crossRecordNoteNameFindings(
       table,
       missingCreatedPaths,
     );
-    if (finding !== null) findings.push(finding);
+    if (finding !== null) {
+      findings.push({
+        path: finding.path,
+        kind: finding.kind,
+        detail: finding.detail,
+      });
+    }
   }
 
   for (const path of missingCreatedPaths) {

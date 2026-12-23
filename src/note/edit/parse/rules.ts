@@ -235,6 +235,8 @@ export type NoteEditRefusalReason =
   | "note-utf8-invalid"
   | SectionEditRefusalReason;
 
+export type NoteEditRoute = "note edit plan" | "note edit apply";
+
 export type NoteEditPlanInput = {
   readonly notePath: string;
   readonly noteBytes: Uint8Array;
@@ -244,6 +246,7 @@ export type NoteEditPlanInput = {
   readonly changes: NoteEditChanges;
   readonly day: LocalDay;
   readonly filedRecords?: readonly Note[];
+  readonly route?: NoteEditRoute;
 };
 
 export type NoteEditPlanOutcome =

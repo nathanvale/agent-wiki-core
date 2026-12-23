@@ -27,7 +27,7 @@ import {
   resolveRootedRelativePath,
 } from "../../shared/wiki-write.ts";
 import { withRepair } from "../write.ts";
-import { replacedByHeaderFieldKey } from "./parse/rules.ts";
+import { replacedByHeaderFieldKey, type NoteEditRoute } from "./parse/rules.ts";
 import {
   parseNoteEditFileText,
   parseNoteFingerprint,
@@ -52,8 +52,6 @@ function refused(
 }
 
 export const noteEditNoteLimitBytes = 4 * 1024 * 1024;
-
-type NoteEditRoute = "note edit plan" | "note edit apply";
 
 export type NoteEditAddress =
   | { readonly kind: "note"; readonly rawNote: string }
@@ -409,6 +407,7 @@ export function planResolvedNoteEdit(input: {
     commandOwnedSections: input.commandOwnedSections,
     changes: input.changes,
     day: input.day,
+    route: input.route,
     ...(filedRecords === undefined ? {} : { filedRecords }),
   });
   if (planned.kind === "refused") {

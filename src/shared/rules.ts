@@ -74,9 +74,28 @@ export function isRealIsoDay(value: string): boolean {
   );
 }
 
+export function nonBlank(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+export function dateProperty(value: unknown): string | null {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const day = value.toISOString().slice(0, 10);
+    return isRealIsoDay(day) ? day : null;
+  }
+  const text = nonBlank(value);
+  return text !== null && isRealIsoDay(text) ? text : null;
+}
+
 export function folderOf(path: string): string | null {
   const parts = path.split("/");
   return parts.length > 2 ? `${parts.slice(0, 2).join("/")}/` : null;
+}
+
+export function fileNameOf(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? path : path.slice(slash + 1);
 }
 
 export function bodyOf(note: { readonly text: string }): string {

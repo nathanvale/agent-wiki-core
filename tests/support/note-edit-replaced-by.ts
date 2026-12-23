@@ -155,9 +155,6 @@ export const undatedTargetNote = [
   "",
 ].join("\n");
 
-export const replacedByUnresolvedRepair =
-  "file the later note first (with a valid created date on or after this note's created date and a unique filed note name), set replaced_by to that note's file name, and run the command again.";
-
 export function makeResearchWiki(
   notes: Readonly<Record<string, string>> = {
     [earlierNotePath]: earlierSeedNote,

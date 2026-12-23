@@ -453,6 +453,7 @@ function planNoteEditCore(
       archetypeTable,
       recordIdGrant,
       filedRecords: input.filedRecords,
+      route: input.route,
     });
     if (!headerPhase.ok) return headerPhase.refusal;
     currentText = headerPhase.text;

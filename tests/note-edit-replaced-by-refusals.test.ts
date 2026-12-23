@@ -13,7 +13,6 @@ import {
   noCreatedTargetPath,
   olderTargetNote,
   olderTargetPath,
-  replacedByUnresolvedRepair,
   sharedFreePath,
   sharedNoteName,
   undatedTargetNote,
@@ -44,7 +43,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     expect(planned.exitCode, planned.envelope.message).toBe(3);
     expect(planned.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(planned.envelope.message).toBe(
-      `replaced_by target "2026-05-12-missing-note.md" does not match any filed note. Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "2026-05-12-missing-note.md" does not match any filed note. Repair: file the later note if it is not filed yet, set replaced_by to that filed note\'s file name, and run note edit plan again.',
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
@@ -77,7 +76,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     expect(planned.exitCode, planned.envelope.message).toBe(3);
     expect(planned.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(planned.envelope.message).toBe(
-      `replaced_by target "${sharedNoteName}" matches multiple filed notes. Repair: ${replacedByUnresolvedRepair}`,
+      `replaced_by target "${sharedNoteName}" matches multiple filed notes. Repair: give the later filed note a unique file name (do not file it again), set replaced_by to that file name, and run note edit plan again.`,
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
@@ -108,7 +107,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     expect(planned.exitCode, planned.envelope.message).toBe(3);
     expect(planned.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(planned.envelope.message).toBe(
-      `replaced_by target "2026-04-01-compost-bins.md" cannot point to the note itself. Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "2026-04-01-compost-bins.md" cannot point to the note itself. Repair: set replaced_by to the later filed note\'s file name (do not file it again if it is already filed), and run note edit plan again.',
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
@@ -143,7 +142,7 @@ describe("note edit replaced_by refusals (#524)", () => {
       3,
     );
     expect(missingSourcePlan.envelope.message).toBe(
-      `replaced_by target "2026-05-12-compost-bins-revisited.md" cannot be ordered without created dates on both notes. Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "2026-05-12-compost-bins-revisited.md" cannot be ordered without created dates on both notes. Repair: add a valid ISO created date (YYYY-MM-DD) to whichever note lacks one (do not file the later note again), then run note edit plan again.',
     );
     expect(readFileSync(join(wikiMissingSource, earlierNotePath), "utf8")).toBe(
       earlierNoteWithoutCreated,
@@ -173,7 +172,7 @@ describe("note edit replaced_by refusals (#524)", () => {
       3,
     );
     expect(missingTargetPlan.envelope.message).toBe(
-      `replaced_by target "compost-undated.md" cannot be ordered without created dates on both notes. Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "compost-undated.md" cannot be ordered without created dates on both notes. Repair: add a valid ISO created date (YYYY-MM-DD) to whichever note lacks one (do not file the later note again), then run note edit plan again.',
     );
     expect(readFileSync(join(wikiMissingTarget, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
@@ -207,7 +206,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     expect(planned.exitCode, planned.envelope.message).toBe(3);
     expect(planned.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(planned.envelope.message).toBe(
-      `replaced_by target "2026-03-01-compost-early.md" (2026-03-01) is earlier than this note (2026-04-01). Repair: ${replacedByUnresolvedRepair}`,
+      'replaced_by target "2026-03-01-compost-early.md" (2026-03-01) is earlier than this note (2026-04-01). Repair: set replaced_by to a filed note whose created date is on or after this note\'s created date (do not file an already-filed note again), and run note edit plan again.',
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
@@ -218,7 +217,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     const wiki = makeResearchWiki();
     const cli = makeFixedResearchCli();
     const expectedMessage =
-      'Header field "replaced_by" cannot be combined with other header writes or section edits. Repair: make the "replaced_by" change on its own without any other header writes or section line edits, and run the command again.';
+      'Header field "replaced_by" cannot be combined with other header writes or section edits. Repair: make the "replaced_by" change on its own without any other header writes or section line edits, and run note edit plan again.';
 
     const mixedHeaderFile = writeEditFile({
       headerWrites: [
@@ -300,7 +299,7 @@ describe("note edit replaced_by refusals (#524)", () => {
     if (planned.kind !== "envelope") return;
     expect(planned.exitCode, planned.envelope.message).toBe(3);
     expect(planned.envelope.message).toBe(
-      'Header field "replaced_by" cannot be cleared with null through note edit. Repair: set "replaced_by" to the later filed note file name, or remove "replaced_by" from headerWrites.',
+      'Header field "replaced_by" cannot be cleared with null through note edit. Repair: set "replaced_by" to the later filed note file name, or remove "replaced_by" from headerWrites, then run note edit plan again.',
     );
     expect(readFileSync(join(wiki, earlierNotePath), "utf8")).toBe(
       earlierSeedNote,
