@@ -48,29 +48,29 @@ function collectEarlierDaysFromValue(
   }
 }
 
-function existingNoteDates(
-  table: FamilyTable,
-  request: NoteFileRequest,
-  createdFrom: CreatedDateSource,
-  existingCreated: string | null,
-  existingHeaderFields: Readonly<Record<string, unknown>>,
-): {
+function existingNoteDates(input: {
+  readonly table: FamilyTable;
+  readonly request: NoteFileRequest;
+  readonly createdFrom: CreatedDateSource;
+  readonly existingCreated: string | null;
+  readonly existingHeaderFields: Readonly<Record<string, unknown>>;
+}): {
   readonly createdDay: string | null;
   readonly familyFieldDays: readonly string[];
 } {
   const createdDay =
-    createdMayHaveUsedToday(createdFrom) &&
-    existingCreated !== null &&
-    existingCreated < request.date &&
-    isRealIsoDay(existingCreated)
-      ? existingCreated
+    createdMayHaveUsedToday(input.createdFrom) &&
+    input.existingCreated !== null &&
+    input.existingCreated < input.request.date &&
+    isRealIsoDay(input.existingCreated)
+      ? input.existingCreated
       : null;
   const days = new Set<string>();
-  const selectedFamily = selectFamily(table, request.family);
+  const selectedFamily = selectFamily(input.table, input.request.family);
   if (selectedFamily.ok) {
     for (const field of selectedFamily.family.familyFields) {
       if (
-        hasHeaderValue(request.note.headerFields, field.name) ||
+        hasHeaderValue(input.request.note.headerFields, field.name) ||
         field.required === false ||
         field.value === undefined ||
         !field.value.includes("{{date}}")
@@ -78,8 +78,8 @@ function existingNoteDates(
         continue;
       }
       collectEarlierDaysFromValue(
-        existingHeaderFields[field.name],
-        request.date,
+        input.existingHeaderFields[field.name],
+        input.request.date,
         days,
       );
     }
@@ -125,13 +125,13 @@ export function matchExistingNoteFilePlan(input: {
   readonly existingCreated: string | null;
   readonly existingHeaderFields: Readonly<Record<string, unknown>>;
 }): NoteFilePlan {
-  const { createdDay, familyFieldDays } = existingNoteDates(
-    input.table,
-    input.request,
-    input.plan.createdFrom,
-    input.existingCreated,
-    input.existingHeaderFields,
-  );
+  const { createdDay, familyFieldDays } = existingNoteDates({
+    table: input.table,
+    request: input.request,
+    createdFrom: input.plan.createdFrom,
+    existingCreated: input.existingCreated,
+    existingHeaderFields: input.existingHeaderFields,
+  });
   if (createdDay !== null) {
     const matched = matchPlanForEarlierDay({
       table: input.table,
