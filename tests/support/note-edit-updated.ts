@@ -25,7 +25,6 @@ export const updatedTestTable = {
           name: "updated",
           value: '"{{date}}"',
           valueType: "date",
-          required: false,
         },
       ],
       headings: [
@@ -69,7 +68,7 @@ export const shedSeedNote = [
   "",
 ].join("\n");
 
-export const kettleSeedNote = [
+const kettleSeedNote = [
   "---",
   "family: kettle",
   'title: "Copper Kettle"',
@@ -150,6 +149,91 @@ export function runNoteEditPlan(
     editFile,
   ]);
 }
+
+export const updatedClassCases: readonly {
+  readonly notePath: string;
+  readonly noteText: string;
+  readonly declaresUpdated: boolean;
+  readonly rawEdit: Record<string, unknown>;
+}[] = [
+  {
+    notePath: shedNotePath,
+    noteText: shedSeedNote,
+    declaresUpdated: true,
+    rawEdit: { headerWrites: [{ name: "status", value: "archived" }] },
+  },
+  {
+    notePath: shedNotePath,
+    noteText: shedSeedNote,
+    declaresUpdated: true,
+    rawEdit: {
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Tightened bolts.",
+        },
+      ],
+    },
+  },
+  {
+    notePath: shedNotePath,
+    noteText: shedSeedNote,
+    declaresUpdated: true,
+    rawEdit: {
+      headerWrites: [{ name: "status", value: "archived" }],
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Closed for winter.",
+        },
+      ],
+    },
+  },
+  {
+    notePath: kettleNotePath,
+    noteText: kettleSeedNote,
+    declaresUpdated: false,
+    rawEdit: { headerWrites: [{ name: "status", value: "archived" }] },
+  },
+  {
+    notePath: kettleNotePath,
+    noteText: kettleSeedNote,
+    declaresUpdated: false,
+    rawEdit: {
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Polished handle.",
+        },
+      ],
+    },
+  },
+  {
+    notePath: "wiki/free/shed-checklist.md",
+    noteText: [
+      "---",
+      'title: "Shed Checklist"',
+      'summary: "Seasonal jobs for the shed."',
+      'created: "2026-06-03"',
+      "tags: [example-wiki]",
+      "---",
+      "",
+      "## Overview",
+      "",
+      "- Sweep floor.",
+      "",
+    ].join("\n"),
+    declaresUpdated: false,
+    rawEdit: {
+      headerWrites: [
+        { name: "summary", value: "Updated seasonal jobs for the shed." },
+      ],
+    },
+  },
+];
 
 export function runNoteEditApply(
   cli: TestCli,

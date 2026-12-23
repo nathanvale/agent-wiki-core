@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { checkRecordId } from "agent-wiki-core/note-name";
 import {
+  localDayOf,
   obsidianNoteSurface,
   parseNoteEditChanges,
   planNoteEdit,
@@ -27,6 +28,7 @@ import {
 
 const familyTableText = JSON.stringify(recordIdTestTable);
 const encoder = new TextEncoder();
+const fixedDay = localDayOf("2026-12-14T12:00:00.000Z", "UTC");
 
 describe("C6: repeated header field names refuse in planNoteEdit", () => {
   test("refuses repeated summary, title, and record_id from parseNoteEditChanges and hand-built changes", () => {
@@ -53,6 +55,7 @@ describe("C6: repeated header field names refuse in planNoteEdit", () => {
         familyTableText,
         commandOwnedSections: [],
         changes: parsed.changes,
+        day: fixedDay,
       });
       expect(parsedOutcome.kind, `parsed repeated ${field} must refuse`).toBe(
         "refused",
@@ -77,6 +80,7 @@ describe("C6: repeated header field names refuse in planNoteEdit", () => {
         familyTableText,
         commandOwnedSections: [],
         changes: handBuilt,
+        day: fixedDay,
       });
       expect(handOutcome.kind, `hand-built repeated ${field} must refuse`).toBe(
         "refused",
@@ -98,6 +102,7 @@ describe("C6: repeated header field names refuse in planNoteEdit", () => {
       familyTableText,
       commandOwnedSections: [],
       changes: singleSummary.changes,
+      day: fixedDay,
     });
     expect(positive.kind).toBe("ready");
   });

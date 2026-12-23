@@ -6,6 +6,7 @@ import {
   parseHeader,
   parseNoteEditChanges,
   planNoteEdit,
+  type LocalDay,
 } from "agent-wiki-core/notes";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readRecord, readString } from "./support/json.ts";
@@ -15,21 +16,21 @@ import {
   writeEditFile,
 } from "./support/note-edit-cli.ts";
 import {
-  kettleNotePath,
-  kettleSeedNote,
   makeFixedClockCli,
   makeUpdatedWiki,
+  readHeaderChanges,
   runNoteEditApply,
   runNoteEditPlan,
   shedNotePath,
   shedRecordIdNotePath,
   shedSeedNote,
   shedWithoutRecordIdNote,
+  updatedClassCases,
   updatedTestTable,
 } from "./support/note-edit-updated.ts";
 
 describe("note edit automatic updated guards (agent-wiki-cli#320)", () => {
-  test("refuses apply across midnight with the re-plan repair, while an already-landed retry on the next day succeeds", async () => {
+  test("refuses apply across midnight with the after-fingerprint mismatch repair and writes nothing", async () => {
     let currentInstant = new Date("2026-10-18T23:59:00.000Z");
     const wiki = makeUpdatedWiki();
     const cli = makeNoteEditCli({
@@ -68,52 +69,281 @@ describe("note edit automatic updated guards (agent-wiki-cli#320)", () => {
       applyAfterMidnight.envelope.message,
     ).toBe(3);
     expect(applyAfterMidnight.envelope.message).toContain(
+      "Planned after-fingerprint",
+    );
+    expect(applyAfterMidnight.envelope.message).toContain(
+      "does not match --after-fingerprint",
+    );
+    expect(applyAfterMidnight.envelope.message).toContain(
       "run note edit plan again",
     );
     expect(readFileSync(join(wiki, shedNotePath), "utf8")).toBe(shedSeedNote);
+  });
 
-    const planDayTwo = await runNoteEditPlan(cli, wiki, shedNotePath, editFile);
-    expect(planDayTwo.kind).toBe("envelope");
-    if (planDayTwo.kind !== "envelope") return;
-    const dayTwoFields = readPlanFingerprints(planDayTwo.envelope.result.data);
-
-    const applyDayTwo = await runNoteEditApply(
-      cli,
-      wiki,
-      shedNotePath,
-      editFile,
-      dayTwoFields.baseFingerprint,
-      dayTwoFields.afterFingerprint,
-    );
-    expect(applyDayTwo.kind).toBe("envelope");
-    if (applyDayTwo.kind !== "envelope") return;
-    expect(applyDayTwo.exitCode, applyDayTwo.envelope.message).toBe(0);
-    expect(
-      parseHeader(readFileSync(join(wiki, shedNotePath), "utf8")).properties[
-        "updated"
+  test("allows an already-landed apply retry on the next day without rewriting updated", async () => {
+    let currentInstant = new Date("2026-10-18T23:59:00.000Z");
+    const wiki = makeUpdatedWiki();
+    const cli = makeNoteEditCli({
+      stateHome: newStateHome(),
+      calendar: { timeZone: "UTC", clock: () => currentInstant },
+    });
+    const editFile = writeEditFile({
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Painted the shed door.",
+        },
       ],
-    ).toBe("2026-10-19");
+    });
 
-    currentInstant = new Date("2026-10-20T08:00:00.000Z");
-    const retryDayThree = await runNoteEditApply(
+    const planDayOne = await runNoteEditPlan(cli, wiki, shedNotePath, editFile);
+    expect(planDayOne.kind).toBe("envelope");
+    if (planDayOne.kind !== "envelope") return;
+    expect(planDayOne.exitCode, planDayOne.envelope.message).toBe(0);
+    const dayOneFields = readPlanFingerprints(planDayOne.envelope.result.data);
+
+    const applyDayOne = await runNoteEditApply(
       cli,
       wiki,
       shedNotePath,
       editFile,
-      dayTwoFields.baseFingerprint,
-      dayTwoFields.afterFingerprint,
+      dayOneFields.baseFingerprint,
+      dayOneFields.afterFingerprint,
     );
-    expect(retryDayThree.kind).toBe("envelope");
-    if (retryDayThree.kind !== "envelope") return;
-    expect(retryDayThree.exitCode, retryDayThree.envelope.message).toBe(0);
+    expect(applyDayOne.kind).toBe("envelope");
+    if (applyDayOne.kind !== "envelope") return;
+    expect(applyDayOne.exitCode, applyDayOne.envelope.message).toBe(0);
+
+    currentInstant = new Date("2026-10-19T08:00:00.000Z");
+    const retryDayTwo = await runNoteEditApply(
+      cli,
+      wiki,
+      shedNotePath,
+      editFile,
+      dayOneFields.baseFingerprint,
+      dayOneFields.afterFingerprint,
+    );
+    expect(retryDayTwo.kind).toBe("envelope");
+    if (retryDayTwo.kind !== "envelope") return;
+    expect(retryDayTwo.exitCode, retryDayTwo.envelope.message).toBe(0);
     expect(
-      readRecord(retryDayThree.envelope.result.data, "retry data")["status"],
+      readRecord(retryDayTwo.envelope.result.data, "retry data")["status"],
     ).toBe("unchanged");
     expect(
       parseHeader(readFileSync(join(wiki, shedNotePath), "utf8")).properties[
         "updated"
       ],
-    ).toBe("2026-10-19");
+    ).toBe("2026-10-18");
+  });
+
+  test("skips the automatic updated write when the existing updated line is unwritable, while explicit updated writes still refuse", async () => {
+    const unwritableForms = [
+      { label: "single-quoted", lines: ["updated: '2026-06-03'"] },
+      {
+        label: "trailing-comment",
+        lines: ['updated: "2026-06-03" # last touched'],
+      },
+      {
+        label: "repeated-key",
+        lines: ['updated: "2026-06-03"', 'updated: "2026-06-04"'],
+      },
+    ] as const;
+
+    for (const form of unwritableForms) {
+      const noteText = shedSeedNote.replace(
+        'updated: "2026-06-03"',
+        form.lines.join("\n"),
+      );
+      const wiki = makeUpdatedWiki({ [shedNotePath]: noteText });
+      const cli = makeFixedClockCli("2026-10-18T09:30:00.000Z");
+
+      const sectionEditFile = writeEditFile({
+        sectionLineEdits: [
+          {
+            kind: "append",
+            section: "Overview",
+            line: `- Checked ${form.label} roof nails.`,
+          },
+        ],
+      });
+      const planned = await runNoteEditPlan(
+        cli,
+        wiki,
+        shedNotePath,
+        sectionEditFile,
+      );
+      expect(planned.kind, form.label).toBe("envelope");
+      if (planned.kind !== "envelope") return;
+      expect(
+        planned.exitCode,
+        `${form.label}: ${planned.envelope.message}`,
+      ).toBe(0);
+      expect(
+        readHeaderChanges(planned.envelope.result.data),
+        form.label,
+      ).toEqual([]);
+      const planFields = readPlanFingerprints(planned.envelope.result.data);
+
+      const applied = await runNoteEditApply(
+        cli,
+        wiki,
+        shedNotePath,
+        sectionEditFile,
+        planFields.baseFingerprint,
+        planFields.afterFingerprint,
+      );
+      expect(applied.kind, form.label).toBe("envelope");
+      if (applied.kind !== "envelope") return;
+      expect(
+        applied.exitCode,
+        `${form.label}: ${applied.envelope.message}`,
+      ).toBe(0);
+      const afterDisk = readFileSync(join(wiki, shedNotePath), "utf8");
+      expect(afterDisk, form.label).toContain(form.lines.join("\n"));
+      expect(afterDisk, form.label).toContain(
+        `- Checked ${form.label} roof nails.`,
+      );
+
+      const explicitEditFile = writeEditFile({
+        headerWrites: [{ name: "updated", value: "2026-10-18" }],
+      });
+      const explicitPlan = await runNoteEditPlan(
+        cli,
+        wiki,
+        shedNotePath,
+        explicitEditFile,
+      );
+      expect(explicitPlan.kind, `${form.label} explicit`).toBe("envelope");
+      if (explicitPlan.kind !== "envelope") return;
+      expect(
+        explicitPlan.exitCode,
+        `${form.label}: ${explicitPlan.envelope.message}`,
+      ).toBe(3);
+      expect(readFileSync(join(wiki, shedNotePath), "utf8"), form.label).toBe(
+        afterDisk,
+      );
+    }
+  });
+
+  test("skips the automatic updated write without refusal when updated has a non-owner writer", () => {
+    const commandOwnedTable = {
+      ...updatedTestTable,
+      families: updatedTestTable.families.map((entry) =>
+        entry.family === "shed"
+          ? {
+              ...entry,
+              familyFields: entry.familyFields.map((field) =>
+                field.name === "updated"
+                  ? { ...field, writer: "chapter apply" }
+                  : field,
+              ),
+            }
+          : entry,
+      ),
+    };
+    const parsed = parseNoteEditChanges({
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Replaced a roof shingle.",
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const day: LocalDay = localDayOf("2026-10-18T12:00:00.000Z", "UTC");
+    const planned = planNoteEdit({
+      notePath: shedNotePath,
+      noteBytes: new TextEncoder().encode(shedSeedNote),
+      familyTableText: JSON.stringify(commandOwnedTable),
+      commandOwnedSections: [],
+      changes: parsed.changes,
+      day,
+    });
+    expect(planned.kind).toBe("ready");
+    if (planned.kind !== "ready") return;
+    expect(planned.headerChanges).toEqual([]);
+    expect(planned.afterText).toContain('updated: "2026-06-03"');
+    expect(planned.afterText).toContain("- Replaced a roof shingle.");
+  });
+
+  test("refuses note edit plan with the calendar message and writes nothing when plan's calendar fails", async () => {
+    const wiki = makeUpdatedWiki();
+    const cli = makeNoteEditCli({
+      stateHome: newStateHome(),
+      calendar: {
+        timeZone: "UTC",
+        clock: () => new Date(Number.NaN),
+      },
+    });
+    const editFile = writeEditFile({
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Checked hinges.",
+        },
+      ],
+    });
+
+    const planned = await runNoteEditPlan(cli, wiki, shedNotePath, editFile);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    expect(planned.exitCode, planned.envelope.message).toBe(3);
+    expect(planned.envelope.message).toContain(
+      "The configured clock returned an invalid instant.",
+    );
+    expect(readFileSync(join(wiki, shedNotePath), "utf8")).toBe(shedSeedNote);
+  });
+
+  test("refuses note edit apply with the calendar message and writes nothing when apply's calendar fails", async () => {
+    let failClock = false;
+    const wiki = makeUpdatedWiki();
+    const cli = makeNoteEditCli({
+      stateHome: newStateHome(),
+      calendar: {
+        timeZone: "UTC",
+        clock: () =>
+          failClock
+            ? new Date(Number.NaN)
+            : new Date("2026-10-18T09:30:00.000Z"),
+      },
+    });
+    const editFile = writeEditFile({
+      sectionLineEdits: [
+        {
+          kind: "append",
+          section: "Overview",
+          line: "- Checked hinges.",
+        },
+      ],
+    });
+
+    const planned = await runNoteEditPlan(cli, wiki, shedNotePath, editFile);
+    expect(planned.kind).toBe("envelope");
+    if (planned.kind !== "envelope") return;
+    expect(planned.exitCode, planned.envelope.message).toBe(0);
+    const planFields = readPlanFingerprints(planned.envelope.result.data);
+
+    failClock = true;
+    const applied = await runNoteEditApply(
+      cli,
+      wiki,
+      shedNotePath,
+      editFile,
+      planFields.baseFingerprint,
+      planFields.afterFingerprint,
+    );
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind !== "envelope") return;
+    expect(applied.exitCode, applied.envelope.message).toBe(3);
+    expect(applied.envelope.message).toContain(
+      "The configured clock returned an invalid instant.",
+    );
+    expect(readFileSync(join(wiki, shedNotePath), "utf8")).toBe(shedSeedNote);
   });
 
   test("note record-id apply does not write updated", async () => {
@@ -163,96 +393,12 @@ describe("note edit automatic updated guards (agent-wiki-cli#320)", () => {
     expect(properties["updated"]).toBe("2026-06-03");
   });
 
-  test("sets updated across the class of declared families, edit kinds, and local days", () => {
+  test("sets double-quoted updated across the class of declared families, edit kinds, and local days", () => {
     const days = ["2026-01-01", "2026-07-15", "2026-12-31"] as const;
-    const cases: readonly {
-      readonly notePath: string;
-      readonly noteText: string;
-      readonly declaresUpdated: boolean;
-      readonly rawEdit: Record<string, unknown>;
-    }[] = [
-      {
-        notePath: shedNotePath,
-        noteText: shedSeedNote,
-        declaresUpdated: true,
-        rawEdit: { headerWrites: [{ name: "status", value: "archived" }] },
-      },
-      {
-        notePath: shedNotePath,
-        noteText: shedSeedNote,
-        declaresUpdated: true,
-        rawEdit: {
-          sectionLineEdits: [
-            {
-              kind: "append",
-              section: "Overview",
-              line: "- Tightened bolts.",
-            },
-          ],
-        },
-      },
-      {
-        notePath: shedNotePath,
-        noteText: shedSeedNote,
-        declaresUpdated: true,
-        rawEdit: {
-          headerWrites: [{ name: "status", value: "archived" }],
-          sectionLineEdits: [
-            {
-              kind: "append",
-              section: "Overview",
-              line: "- Closed for winter.",
-            },
-          ],
-        },
-      },
-      {
-        notePath: kettleNotePath,
-        noteText: kettleSeedNote,
-        declaresUpdated: false,
-        rawEdit: { headerWrites: [{ name: "status", value: "archived" }] },
-      },
-      {
-        notePath: kettleNotePath,
-        noteText: kettleSeedNote,
-        declaresUpdated: false,
-        rawEdit: {
-          sectionLineEdits: [
-            {
-              kind: "append",
-              section: "Overview",
-              line: "- Polished handle.",
-            },
-          ],
-        },
-      },
-      {
-        notePath: "wiki/free/shed-checklist.md",
-        noteText: [
-          "---",
-          'title: "Shed Checklist"',
-          'summary: "Seasonal jobs for the shed."',
-          'created: "2026-06-03"',
-          "tags: [example-wiki]",
-          "---",
-          "",
-          "## Overview",
-          "",
-          "- Sweep floor.",
-          "",
-        ].join("\n"),
-        declaresUpdated: false,
-        rawEdit: {
-          headerWrites: [
-            { name: "summary", value: "Updated seasonal jobs for the shed." },
-          ],
-        },
-      },
-    ];
 
     for (const dayText of days) {
-      const day = localDayOf(`${dayText}T12:00:00.000Z`, "UTC");
-      for (const entry of cases) {
+      const day: LocalDay = localDayOf(`${dayText}T12:00:00.000Z`, "UTC");
+      for (const entry of updatedClassCases) {
         const parsed = parseNoteEditChanges(entry.rawEdit);
         expect(parsed.ok).toBe(true);
         if (!parsed.ok) return;
@@ -268,6 +414,7 @@ describe("note edit automatic updated guards (agent-wiki-cli#320)", () => {
         if (planned.kind !== "ready") return;
         const afterProperties = parseHeader(planned.afterText).properties;
         if (entry.declaresUpdated) {
+          expect(planned.afterText).toContain(`updated: "${dayText}"`);
           expect(afterProperties["updated"]).toBe(dayText);
           expect(
             planned.headerChanges.some(

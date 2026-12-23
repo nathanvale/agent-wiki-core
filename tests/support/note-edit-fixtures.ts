@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import {
+  localDayOf,
   parseNoteEditChanges,
   planNoteEdit,
+  type LocalDay,
   type NoteEditChanges,
   type NoteEditPlanOutcome,
   type SectionHeading,
@@ -186,6 +188,11 @@ export const bomCrlfNoEofNote = [
   "- Existing line.",
 ].join("\r\n");
 
+export const defaultNoteEditDay: LocalDay = localDayOf(
+  "2026-12-14T12:00:00.000Z",
+  "UTC",
+);
+
 export function planSectionEdit(input: {
   readonly notePath: string;
   readonly noteText: string;
@@ -208,6 +215,7 @@ export function planSectionEdit(input: {
         : { headerWrites: input.headerWrites }),
       sectionLineEdits: input.sectionLineEdits,
     }),
+    day: defaultNoteEditDay,
   });
 }
 

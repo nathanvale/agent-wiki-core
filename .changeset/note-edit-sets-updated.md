@@ -1,7 +1,7 @@
 ---
-"agent-wiki-core": minor
+"agent-wiki-core": major
 ---
 
-`note edit plan` and `note edit apply` now set the `updated` header field to the wiki calendar's local day when an edit changes the note and the note's family declares an owner-writable `updated` field, unless the edit file writes `updated` itself. `NoteEditPlanInput` gains an optional `day?: LocalDay` field. `note record-id apply` continues to leave `updated` unchanged (agent-wiki-cli#320).
+`planNoteEdit` now requires `day: LocalDay` on `NoteEditPlanInput` (with `LocalDay` exported from `agent-wiki-core/notes` beside `localDayOf`), and `note edit plan` and `note edit apply` now set the `updated` header field to the wiki calendar's local day as a double-quoted `"YYYY-MM-DD"` string when an edit changes the note and the note's family declares an owner-writable `updated` field, unless the edit file writes `updated` itself. `note record-id apply` continues to leave `updated` unchanged (agent-wiki-cli#320).
 
-Action: consumer save commands that call `planNoteEdit` directly must pass `day` (a `LocalDay`, such as from `localDayOf(now, timeZone)` on `agent-wiki-core/notes`) to receive the automatic `updated` date write.
+Action: a consumer save command that re-plans with `planNoteEdit` must pass the same wiki-calendar day its plan used (for example from `localDayOf`), or its re-plan will not match the plan's after-fingerprint.

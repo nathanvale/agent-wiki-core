@@ -15,6 +15,7 @@ import { planHeaderFieldWrites } from "../src/note-contract/header-write/rules.t
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
+  defaultNoteEditDay,
   noteEditSha256Hex as sha256Hex,
   noteEditUtf8 as utf8,
   parseValidNoteEditChanges as mustParseChanges,
@@ -105,6 +106,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
           { name: "note_limit_text", value: "5" },
         ],
       }),
+      day: defaultNoteEditDay,
     });
     expect(outcome.kind).toBe("ready");
     if (outcome.kind !== "ready") return;
@@ -155,12 +157,14 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       changes: mustParseChanges({
         headerWrites: [{ name: "serves", value: null }],
       }),
+      day: defaultNoteEditDay,
     });
     expect(removed.kind).toBe("ready");
     if (removed.kind !== "ready") return;
     expect(removed.afterText).not.toContain("serves:");
     expect<readonly unknown[]>(removed.headerChanges).toEqual([
       { name: "serves", kind: "remove", before: "Home" },
+      { name: "updated", kind: "add", after: "2026-12-14" },
     ]);
 
     const noop = planNoteEdit({
@@ -174,6 +178,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
           { name: "active_project_limit", value: 3 },
         ],
       }),
+      day: defaultNoteEditDay,
     });
     expect(noop.kind).toBe("unchanged");
     if (noop.kind !== "unchanged") return;
@@ -191,6 +196,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
         changes: mustParseChanges({
           headerWrites: [{ name: field, value: "owner-attempt" }],
         }),
+        day: defaultNoteEditDay,
       });
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") continue;
@@ -220,6 +226,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
         familyTableText: paraFamilyTableText,
         commandOwnedSections: [],
         changes: mustParseChanges({ headerWrites: [write] }),
+        day: defaultNoteEditDay,
       });
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") continue;
@@ -263,6 +270,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
         changes: mustParseChanges({
           headerWrites: [{ name: item.field, value: item.next }],
         }),
+        day: defaultNoteEditDay,
       });
       if (
         outcome.kind !== "refused" ||
@@ -289,6 +297,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
         familyTableText: paraFamilyTableText,
         commandOwnedSections: [],
         changes: mustParseChanges({ headerWrites: [write] }),
+        day: defaultNoteEditDay,
       });
       expect(outcome.kind).toBe("refused");
       if (outcome.kind !== "refused") continue;
@@ -339,6 +348,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       familyTableText: paraFamilyTableText,
       commandOwnedSections: [],
       changes: validChanges,
+      day: defaultNoteEditDay,
     });
     expect(badUtf8.kind).toBe("refused");
     if (badUtf8.kind === "refused") {
@@ -352,6 +362,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       familyTableText: "{not json",
       commandOwnedSections: [],
       changes: validChanges,
+      day: defaultNoteEditDay,
     });
     expect(badFamily.kind).toBe("refused");
     if (badFamily.kind === "refused") {
@@ -366,6 +377,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       archetypeTableText: "",
       commandOwnedSections: [],
       changes: validChanges,
+      day: defaultNoteEditDay,
     });
     expect(emptyArchetype.kind).toBe("refused");
     if (emptyArchetype.kind === "refused") {
@@ -379,6 +391,7 @@ describe("S1: owner-confirmed header edits and 4B header scalars", () => {
       familyTableText: paraFamilyTableText,
       commandOwnedSections: [],
       changes: validChanges,
+      day: defaultNoteEditDay,
     });
     expect(noHeader.kind).toBe("refused");
     if (noHeader.kind === "refused") {

@@ -178,12 +178,15 @@ export function renderHeaderField(
   field: string,
   value: string | number | boolean | readonly string[],
   asBlockList: boolean,
+  quoteString = false,
 ): readonly string[] {
   if (typeof value === "boolean" || typeof value === "number") {
     return [`${field}: ${String(value)}`];
   }
   if (typeof value === "string") {
-    return [`${field}: ${writtenItem(value, "scalar")}`];
+    return [
+      `${field}: ${quoteString ? JSON.stringify(value) : writtenItem(value, "scalar")}`,
+    ];
   }
   if (asBlockList && value.length > 0) {
     return [

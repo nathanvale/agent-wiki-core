@@ -11,6 +11,7 @@ import {
   snapshotWikiFiles,
 } from "./support/note-create.ts";
 import {
+  defaultNoteEditClockIso,
   makeNoteEditCli,
   makeNoteEditWiki,
   projectSeedNote,
@@ -400,6 +401,7 @@ describe("note edit CLI single-condition refusals (S3b)", () => {
       env: {
         XDG_STATE_HOME: stateHome,
         FIXTURE_PAUSE_AT: "before-transaction",
+        FIXTURE_WIKI_FAMILY_CLOCK: defaultNoteEditClockIso,
       },
       barrier: "paused before transaction",
     });

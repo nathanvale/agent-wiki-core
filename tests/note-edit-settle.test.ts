@@ -12,6 +12,7 @@ import {
   readUnfinishedCases,
 } from "./support/note-create.ts";
 import {
+  defaultNoteEditClockIso,
   makeNoteEditCli,
   makeNoteEditWiki,
   personSeedNote,
@@ -67,6 +68,7 @@ describe("note edit crash recovery, staleness, and TOCTOU guards (S3c)", () => {
       env: {
         XDG_STATE_HOME: stateHome,
         FIXTURE_CRASH_AT: "before-rename",
+        FIXTURE_WIKI_FAMILY_CLOCK: defaultNoteEditClockIso,
       },
     });
     expect(crashed.kind).toBe("signalled");
@@ -149,6 +151,7 @@ describe("note edit crash recovery, staleness, and TOCTOU guards (S3c)", () => {
       env: {
         XDG_STATE_HOME: stateHome,
         FIXTURE_PAUSE_AT: "in-transaction",
+        FIXTURE_WIKI_FAMILY_CLOCK: defaultNoteEditClockIso,
       },
       barrier: "paused in transaction",
     });
@@ -271,6 +274,7 @@ describe("note edit crash recovery, staleness, and TOCTOU guards (S3c)", () => {
       env: {
         XDG_STATE_HOME: stateHome,
         FIXTURE_CRASH_AT: "before-rename",
+        FIXTURE_WIKI_FAMILY_CLOCK: defaultNoteEditClockIso,
       },
     });
     expect(crashed.kind).toBe("signalled");

@@ -1,8 +1,14 @@
-import { placementOf, type FamilyTable } from "../../../family-table/rules.ts";
+import {
+  placementOf,
+  type Family,
+  type FamilyTable,
+} from "../../../family-table/rules.ts";
 import { writeHeaderFieldText } from "../../../note-contract/header-text/rules.ts";
 import { planHeaderFieldWrites } from "../../../note-contract/header-write/rules.ts";
+import { writerRefusalReason } from "../../../note-contract/header-write/writer/rules.ts";
 import type { RecordIdGrant } from "../../../note-name/record-id-grant/rules.ts";
 import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
+import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import {
   ensureRepairText,
   sha256NoteFingerprint,
@@ -11,7 +17,6 @@ import {
   type NoteEditChanges,
   type NoteEditHeaderChange,
   type NoteEditHeaderWrite,
-  type NoteEditPlanInput,
   type NoteEditPlanOutcome,
   type NoteEditSectionChange,
   type NoteFingerprint,
@@ -113,6 +118,7 @@ export function applyHeaderEditPhase(input: {
   readonly familyTable: FamilyTable;
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordIdGrant: RecordIdGrant | null;
+  readonly quotedFields?: ReadonlySet<string>;
 }):
   | {
       readonly ok: true;
@@ -162,6 +168,9 @@ export function applyHeaderEditPhase(input: {
     input.baseText,
     input.headerWrites,
     planned.headerFields,
+    input.quotedFields === undefined
+      ? undefined
+      : { quotedFields: input.quotedFields },
   );
   if (!written.ok) {
     return {
@@ -188,6 +197,24 @@ export function applyHeaderEditPhase(input: {
   };
 }
 
+const updatedQuotedFields: ReadonlySet<string> = new Set([
+  updatedHeaderFieldKey,
+]);
+
+export function effectiveFamilyFor(input: {
+  readonly notePath: string;
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly familyTable: FamilyTable;
+}): Family | null {
+  const rawFamily = input.headerFields["family"];
+  const familyName =
+    typeof rawFamily === "string" && rawFamily !== "" ? rawFamily : null;
+  return placementOf(
+    { path: input.notePath, family: familyName },
+    input.familyTable,
+  ).effectiveFamily;
+}
+
 function callerWritesUpdated(changes: NoteEditChanges): boolean {
   if (changes.kind === "section-only") return false;
   return changes.headerWrites.some(
@@ -200,25 +227,24 @@ function familyDeclaresWritableUpdated(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly familyTable: FamilyTable;
 }): boolean {
-  const rawFamily = input.headerFields["family"];
-  const familyName =
-    typeof rawFamily === "string" && rawFamily !== "" ? rawFamily : null;
-  const family = placementOf(
-    { path: input.notePath, family: familyName },
-    input.familyTable,
-  ).effectiveFamily;
+  const family = effectiveFamilyFor(input);
   if (family === null) return false;
   const field = family.familyFields.find(
     (entry) => entry.name === updatedHeaderFieldKey,
   );
+  if (field === undefined) return false;
   return (
-    field !== undefined &&
-    (field.writer === undefined || field.writer === "owner")
+    writerRefusalReason({
+      descriptor: field,
+      writer: { kind: "owner-confirmed" },
+    }) === null
   );
 }
 
 export function completeNoteEditPlan(input: {
-  readonly planInput: NoteEditPlanInput;
+  readonly notePath: string;
+  readonly changes: NoteEditChanges;
+  readonly updatedDay: LocalDay | null;
   readonly baseFingerprint: NoteFingerprint;
   readonly currentText: string;
   readonly currentFields: Readonly<Record<string, unknown>>;
@@ -226,7 +252,6 @@ export function completeNoteEditPlan(input: {
   readonly sectionChanges: readonly NoteEditSectionChange[];
   readonly familyTable: FamilyTable;
   readonly archetypeTable: ArchetypeTable | null;
-  readonly recordIdGrant: RecordIdGrant | null;
 }): NoteEditPlanOutcome {
   let text = input.currentText;
   let headerChanges = input.headerChanges;
@@ -240,28 +265,29 @@ export function completeNoteEditPlan(input: {
     };
   }
   if (
-    input.planInput.day !== undefined &&
-    input.recordIdGrant === null &&
-    !callerWritesUpdated(input.planInput.changes) &&
+    input.updatedDay !== null &&
+    !callerWritesUpdated(input.changes) &&
     familyDeclaresWritableUpdated({
-      notePath: input.planInput.notePath,
+      notePath: input.notePath,
       headerFields: input.currentFields,
       familyTable: input.familyTable,
     })
   ) {
     const updatedPhase = applyHeaderEditPhase({
-      notePath: input.planInput.notePath,
+      notePath: input.notePath,
       baseText: text,
       baseFields: input.currentFields,
-      headerWrites: [
-        { name: updatedHeaderFieldKey, value: input.planInput.day },
-      ],
+      headerWrites: [{ name: updatedHeaderFieldKey, value: input.updatedDay }],
       familyTable: input.familyTable,
       archetypeTable: input.archetypeTable,
       recordIdGrant: null,
+      quotedFields: updatedQuotedFields,
     });
-    if (!updatedPhase.ok) return updatedPhase.refusal;
-    if (updatedPhase.text !== text) {
+    if (!updatedPhase.ok) {
+      if (updatedPhase.refusal.reason !== "header-format-refused") {
+        return updatedPhase.refusal;
+      }
+    } else if (updatedPhase.text !== text) {
       text = updatedPhase.text;
       headerChanges = [...headerChanges, ...updatedPhase.headerChanges];
       afterBytes = new TextEncoder().encode(text);

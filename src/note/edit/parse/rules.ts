@@ -238,7 +238,7 @@ export type NoteEditPlanInput = {
   readonly archetypeTableText?: string;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly changes: NoteEditChanges;
-  readonly day?: LocalDay;
+  readonly day: LocalDay;
 };
 
 export type NoteEditPlanOutcome =

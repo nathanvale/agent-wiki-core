@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseNoteEditChanges, planNoteEdit } from "agent-wiki-core/notes";
+import {
+  localDayOf,
+  parseNoteEditChanges,
+  planNoteEdit,
+} from "agent-wiki-core/notes";
 import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { readRecord, readString } from "./support/json.ts";
@@ -401,6 +405,7 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
 
+    const fixedDay = localDayOf("2026-12-14T12:00:00.000Z", "UTC");
     const planSummaryEdit = (noteText: string) =>
       planNoteEdit({
         notePath: "wiki/areas/example.md",
@@ -408,6 +413,7 @@ describe("note edit plan on backfilled vs un-backfilled area note after flip", (
         familyTableText,
         commandOwnedSections: [],
         changes: parsed.changes,
+        day: fixedDay,
       });
 
     const missingRecordId = planSummaryEdit(
