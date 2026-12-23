@@ -237,4 +237,29 @@ describe("note file body edges", () => {
       ].join("\n"),
     );
   });
+
+  test("keeps a leading title line above the opening heading", async () => {
+    const { wiki, run } = await fileNote({
+      table: markedPersonTable,
+      record: "wiki/inbox/nora-titled.md",
+      text: "# Nora Titled\n\nNora runs the corner bakery.\n",
+      family: "person",
+    });
+
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(readFileSync(join(wiki, "wiki/people/nora-titled.md"), "utf8")).toBe(
+      [
+        ...filedHeader("person", "Nora Titled"),
+        `updated: "${fixedTestDay}"`,
+        "---",
+        "",
+        "# Nora Titled",
+        "",
+        "## Context",
+        "",
+        "Nora runs the corner bakery.",
+        "",
+      ].join("\n"),
+    );
+  });
 });

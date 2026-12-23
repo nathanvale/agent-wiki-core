@@ -31,12 +31,19 @@ function findMarkedHeading(
   );
 }
 
+const titleLinePattern = /^# \S/;
+
 function wrapPlainTextBody(body: string, headingName: string): string {
   const cleaned = trimBlankEdgeLines(body);
   if (cleaned === "") return body;
   const lines = cleaned.split("\n");
   const spans = markdownSectionSpans(lines, 0, 2);
   if (spans.length > 0) return body;
+  const [firstLine, ...restLines] = lines;
+  if (firstLine !== undefined && titleLinePattern.test(firstLine)) {
+    const text = trimBlankEdgeLines(restLines.join("\n"));
+    return text === "" ? body : `${firstLine}\n\n## ${headingName}\n\n${text}`;
+  }
   return `## ${headingName}\n\n${cleaned}`;
 }
 
