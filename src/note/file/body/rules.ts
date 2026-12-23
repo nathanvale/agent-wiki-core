@@ -16,7 +16,9 @@ type PrepareFiledBodyOutcome =
 
 type MarkdownSectionSpan = ReturnType<typeof markdownSectionSpans>[number];
 
-const levelOneHeadingPattern = /^# .+$/;
+function isLevelOneHeading(line: string): boolean {
+  return line.startsWith("# ") && line.slice(2).trim() !== "";
+}
 
 function wrapPlainTextBody(body: string, headingName: string): string {
   const cleaned = body.replace(/^\n+/, "").replace(/\n+$/, "");
@@ -25,10 +27,7 @@ function wrapPlainTextBody(body: string, headingName: string): string {
   const spans = markdownSectionSpans(lines, 0, 2);
   if (spans.length > 0) return body;
   const firstLine = lines[0] ?? "";
-  if (
-    nextFence(null, firstLine) === null &&
-    levelOneHeadingPattern.test(firstLine)
-  ) {
+  if (nextFence(null, firstLine) === null && isLevelOneHeading(firstLine)) {
     const rest = lines.slice(1).join("\n").replace(/^\n+/, "");
     if (rest === "") return body;
     return `${firstLine}\n\n## ${headingName}\n\n${rest}`;
@@ -177,7 +176,7 @@ function resolveSourceTarget(
       ok: false,
       message: refusalLine({
         problem: `Family "${family.family}" marks no sourceLines heading in family-table.json.`,
-        repair: `mark one heading with "sourceLines": true on family "${family.family}" in family-table.json or run note file without --source.`,
+        repair: `mark one heading with "sourceLines": true on family "${family.family}" in family-table.json, or omit --source and run note file again.`,
       }),
     };
   }
