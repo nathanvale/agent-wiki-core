@@ -54,18 +54,16 @@ function existingNoteDates(input: {
   readonly createdFrom: CreatedDateSource;
   readonly existingCreated: string | null;
   readonly existingHeaderFields: Readonly<Record<string, unknown>>;
-}): {
-  readonly createdDay: string | null;
-  readonly familyFieldDays: readonly string[];
-} {
-  const createdDay =
+}): readonly string[] {
+  const days = new Set<string>();
+  if (
     createdMayHaveUsedToday(input.createdFrom) &&
     input.existingCreated !== null &&
     input.existingCreated < input.request.date &&
     isRealIsoDay(input.existingCreated)
-      ? input.existingCreated
-      : null;
-  const days = new Set<string>();
+  ) {
+    days.add(input.existingCreated);
+  }
   const selectedFamily = selectFamily(input.table, input.request.family);
   if (selectedFamily.ok) {
     for (const field of selectedFamily.family.familyFields) {
@@ -84,7 +82,7 @@ function existingNoteDates(input: {
       );
     }
   }
-  return { createdDay, familyFieldDays: [...days] };
+  return [...days];
 }
 
 function matchPlanForEarlierDay(input: {
@@ -93,7 +91,6 @@ function matchPlanForEarlierDay(input: {
   readonly expectedPath: string;
   readonly earlierDate: string;
   readonly existingText: string;
-  readonly allowedCreatedFrom: "today" | "any";
 }): NoteFilePlan | null {
   if (
     input.earlierDate >= input.request.date ||
@@ -107,8 +104,6 @@ function matchPlanForEarlierDay(input: {
   });
   if (
     earlierPlanned.ok &&
-    (input.allowedCreatedFrom === "any" ||
-      earlierPlanned.plan.createdFrom === "today") &&
     earlierPlanned.plan.path === input.expectedPath &&
     earlierPlanned.plan.content === input.existingText
   ) {
@@ -125,32 +120,20 @@ export function matchExistingNoteFilePlan(input: {
   readonly existingCreated: string | null;
   readonly existingHeaderFields: Readonly<Record<string, unknown>>;
 }): NoteFilePlan {
-  const { createdDay, familyFieldDays } = existingNoteDates({
+  const candidateDays = existingNoteDates({
     table: input.table,
     request: input.request,
     createdFrom: input.plan.createdFrom,
     existingCreated: input.existingCreated,
     existingHeaderFields: input.existingHeaderFields,
   });
-  if (createdDay !== null) {
-    const matched = matchPlanForEarlierDay({
-      table: input.table,
-      request: input.request,
-      expectedPath: input.plan.path,
-      earlierDate: createdDay,
-      existingText: input.existingText,
-      allowedCreatedFrom: "today",
-    });
-    if (matched !== null) return matched;
-  }
-  for (const earlierDate of familyFieldDays) {
+  for (const earlierDate of candidateDays) {
     const matched = matchPlanForEarlierDay({
       table: input.table,
       request: input.request,
       expectedPath: input.plan.path,
       earlierDate,
       existingText: input.existingText,
-      allowedCreatedFrom: "any",
     });
     if (matched !== null) return matched;
   }
@@ -211,6 +194,5 @@ export function matchEarlierDayNoteFilePlan(input: {
     expectedPath: input.candidatePath,
     earlierDate: input.candidateDay,
     existingText: input.existingText,
-    allowedCreatedFrom: "today",
   });
 }
