@@ -321,18 +321,16 @@ own heading rule, whose headings are all optional.
 _Avoid_: heading template, outline
 
 **Plain-text heading**:
-The one heading a family or variant marks with `plainText: true` in the family
-table to receive the body of a plain unfiled note that has no level-two heading
-of its own during `note file`.
+The heading a family or variant marks `plainText: true` to receive a plain
+unfiled note's body during `note file`.
 
 **Source-lines heading**:
-The one heading a family or variant marks with `sourceLines: true` in the
-family table to receive a source line written by `note file --source`.
+The heading a family or variant marks `sourceLines: true` to receive the source
+line `note file --source` writes.
 
 **Source line**:
-A single-line bullet (`- <text>`) that `note file --source` writes under a
-family's or variant's source-lines heading to record where an unfiled note came
-from.
+The bullet (`- <text>`) `note file --source` writes under the source-lines
+heading to record where an unfiled note came from.
 
 **Base tag**:
 The tag every record carries.
@@ -473,9 +471,8 @@ system root.
 _Avoid_: broken link (the target can exist on this machine), external link
 
 **Wikilink**:
-An Obsidian double-bracket link (`[[target]]`) or embed (`![[target]]`) in a
-note or family template body. `note check` reports one whose target leads to
-no file in the wiki root.
+An Obsidian `[[target]]` link or `![[target]]` embed in a note or template
+body. `note check` reports one that leads to no file in the wiki root.
 
 **Record check**:
 Every rule about one record on its own: its folder, family, tags, headings,
