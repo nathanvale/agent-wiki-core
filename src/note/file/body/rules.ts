@@ -1,7 +1,10 @@
 import { orderedFamilyHeadingNames } from "../../../family-table/headings/rules.ts";
 import type { Family, Variant } from "../../../family-table/rules.ts";
 import { refusalLine } from "../../../shared/refusal-line.ts";
-import { markdownSectionSpans } from "../../../shared/rules.ts";
+import {
+  isMarkdownTitleLine,
+  markdownSectionSpans,
+} from "../../../shared/rules.ts";
 
 type PrepareFiledBodyInput = {
   readonly body: string;
@@ -31,8 +34,6 @@ function findMarkedHeading(
   );
 }
 
-const titleLinePattern = /^# \S/;
-
 function wrapPlainTextBody(body: string, headingName: string): string {
   const cleaned = trimBlankEdgeLines(body);
   if (cleaned === "") return body;
@@ -40,7 +41,7 @@ function wrapPlainTextBody(body: string, headingName: string): string {
   const spans = markdownSectionSpans(lines, 0, 2);
   if (spans.length > 0) return body;
   const [firstLine, ...restLines] = lines;
-  if (firstLine !== undefined && titleLinePattern.test(firstLine)) {
+  if (firstLine !== undefined && isMarkdownTitleLine(firstLine)) {
     const text = trimBlankEdgeLines(restLines.join("\n"));
     return text === "" ? body : `${firstLine}\n\n## ${headingName}\n\n${text}`;
   }
