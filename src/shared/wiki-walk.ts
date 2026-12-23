@@ -178,3 +178,33 @@ export function walkWikiFiles(
   }
   return { kind: "listed", files: walk.files };
 }
+
+const skippedWikiRootDirectories = new Set(["node_modules"]);
+
+function collectRootFiles(
+  wikiRoot: string,
+  folder: string,
+  files: string[],
+): void {
+  for (const name of readdirSync(folder)) {
+    if (name.startsWith(".") || skippedWikiRootDirectories.has(name)) continue;
+    const fullPath = join(folder, name);
+    const info = statIfPresent(() =>
+      lstatSync(fullPath, { throwIfNoEntry: false }),
+    );
+    if (info === undefined || info.isSymbolicLink()) continue;
+    if (info.isDirectory()) {
+      collectRootFiles(wikiRoot, fullPath, files);
+      continue;
+    }
+    if (info.isFile()) {
+      files.push(relative(wikiRoot, fullPath).replaceAll("\\", "/"));
+    }
+  }
+}
+
+export function listWikiRootFilePaths(wikiRoot: string): readonly string[] {
+  const files: string[] = [];
+  collectRootFiles(wikiRoot, wikiRoot, files);
+  return files;
+}

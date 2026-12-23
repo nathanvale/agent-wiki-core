@@ -83,6 +83,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Note check | `src/note/` | routes `note check`, `note create`, `note file`, `noteCheckFor`, `noteCreateFor`, `noteFileFor`, `DOMAIN_NOTES_*`, `DOMAIN_NOTE_CREATE_*`, `DOMAIN_NOTE_FILE_*` |
+| Wikilink | `src/note/wikilink-check.ts` | `deadWikilinkFindings`, `wikilinkRuleCode` |
 | Created date source | `src/note/file/created/rules.ts` | `CreatedDateSource`, `resolveUnfiledCreated`, result field `createdFrom` |
 | Note edit | `src/note/edit/` | `planNoteEdit`, `parseNoteEditChanges`, `parseNoteFingerprint`, `NoteEdit*`, `SectionLineEdit`, `NoteFingerprint` on `./notes` |
 | Consumer guard | `src/consumer-guard/` | `installFindings` |

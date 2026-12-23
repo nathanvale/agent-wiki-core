@@ -1,6 +1,7 @@
 import { readHeaderFieldSpans } from "../note-contract/header-text/keys/rules.ts";
 import { isRecordId } from "../note-name/rules.ts";
 import {
+  bodyStartLineAfterHeader,
   headerPattern,
   markdownSectionSpans,
   nextFence,
@@ -256,6 +257,25 @@ function isEscapedPunctuation(line: string, cursor: number): boolean {
   );
 }
 
+function stepEscapedOrCodeSpan(
+  line: string,
+  cursor: number,
+  preserveCodeWidth: boolean,
+): { readonly nextCursor: number; readonly text: string } | null {
+  if (isEscapedPunctuation(line, cursor)) {
+    return { nextCursor: cursor + 2, text: line.slice(cursor, cursor + 2) };
+  }
+  if (line[cursor] === "`") {
+    const step = inlineCodeSpanStep(line, cursor);
+    const text =
+      preserveCodeWidth && step.literal === ""
+        ? " ".repeat(step.nextCursor - cursor)
+        : step.literal;
+    return { nextCursor: step.nextCursor, text };
+  }
+  return null;
+}
+
 function stripInlineCodeAndComments(
   line: string,
   initiallyInComment: boolean,
@@ -273,15 +293,10 @@ function stripInlineCodeAndComments(
       inComment = false;
       continue;
     }
-    if (isEscapedPunctuation(line, cursor)) {
-      output += line.slice(cursor, cursor + 2);
-      cursor += 2;
-      continue;
-    }
-    if (line[cursor] === "`") {
-      const step = inlineCodeSpanStep(line, cursor);
-      output += step.literal;
-      cursor = step.nextCursor;
+    const token = stepEscapedOrCodeSpan(line, cursor, false);
+    if (token !== null) {
+      output += token.text;
+      cursor = token.nextCursor;
       continue;
     }
     if (line.startsWith("<!--", cursor)) {
@@ -386,4 +401,46 @@ export function sectionsOf(note: {
   readonly text: string;
 }): Map<string, string> {
   return splitSectionBodies(note.text, (heading) => heading.toLowerCase());
+}
+
+type BodyLine = {
+  readonly line: number;
+  readonly text: string;
+};
+
+function maskInlineCodeSpans(line: string): string {
+  let cursor = 0;
+  let output = "";
+  while (cursor < line.length) {
+    const token = stepEscapedOrCodeSpan(line, cursor, true);
+    if (token !== null) {
+      output += token.text;
+      cursor = token.nextCursor;
+      continue;
+    }
+    output += line[cursor] ?? "";
+    cursor += 1;
+  }
+  return output;
+}
+
+export function bodyLinesWithoutCode(text: string): readonly BodyLine[] {
+  const normalizedText = unixLineEndings(text.replace(/^\uFEFF/, ""));
+  const startLine = bodyStartLineAfterHeader(normalizedText);
+  const lines = normalizedText.split("\n");
+  const result: BodyLine[] = [];
+  let fence: string | null = null;
+  for (let index = startLine; index < lines.length; index += 1) {
+    const current = lines[index] ?? "";
+    const updatedFence = nextFence(fence, current);
+    if (fence !== null || updatedFence !== null) {
+      fence = updatedFence;
+      continue;
+    }
+    result.push({
+      line: index + 1,
+      text: maskInlineCodeSpans(current),
+    });
+  }
+  return result;
 }
