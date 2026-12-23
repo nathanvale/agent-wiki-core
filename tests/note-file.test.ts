@@ -22,14 +22,8 @@ const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 
 describe("note file happy paths and independent read-back", () => {
   test("files a headerless unfiled note to its family folder, fills required header fields, removes unfiled copy, and passes family check and note check", async () => {
-    const unfiledText = [
-      "# Garden Shed",
-      "",
-      "## Purpose",
-      "",
-      "Keep tools dry and off the garage floor.",
-      "",
-    ].join("\n");
+    const unfiledText =
+      "# Garden Shed\n\n## Purpose\n\nKeep tools dry and off the garage floor.\n";
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/garden-shed-draft.md": unfiledText },
@@ -52,6 +46,7 @@ describe("note file happy paths and independent read-back", () => {
       path: "wiki/projects/garden-shed.md",
       created: fixedTestDay,
       createdFrom: "today",
+      findings: [],
     });
 
     const targetPath = join(wiki, "wiki/projects/garden-shed.md");
@@ -119,6 +114,7 @@ describe("note file happy paths and independent read-back", () => {
       recordId: "person_ada_lovelace",
       created: "2026-03-10",
       createdFrom: "created",
+      findings: [],
     });
 
     const targetPath = join(wiki, "wiki/people/ada-lovelace.md");
@@ -146,17 +142,8 @@ describe("note file happy paths and independent read-back", () => {
   });
 
   test("preserves an existing valid record_id on an unfiled person note", async () => {
-    const unfiledText = [
-      "---",
-      'title: "Ada Lovelace"',
-      "record_id: person_ada_custom",
-      "---",
-      "",
-      "## My notes",
-      "",
-      "Custom record ID preserved.",
-      "",
-    ].join("\n");
+    const unfiledText =
+      '---\ntitle: "Ada Lovelace"\nrecord_id: person_ada_custom\n---\n\n## My notes\n\nCustom record ID preserved.\n';
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: { "wiki/inbox/ada-custom.md": unfiledText },
@@ -179,6 +166,7 @@ describe("note file happy paths and independent read-back", () => {
       recordId: "person_ada_custom",
       created: fixedTestDay,
       createdFrom: "today",
+      findings: [],
     });
 
     const content = readFileSync(
@@ -229,6 +217,7 @@ describe("note file happy paths and independent read-back", () => {
       path: `wiki/studies/${fixedTestDay}-river-survey.md`,
       created: fixedTestDay,
       createdFrom: "today",
+      findings: [],
     });
 
     const targetPath = join(
@@ -292,9 +281,16 @@ describe("note file happy paths and independent read-back", () => {
         path: "wiki/projects/plain-output.md",
         created: fixedTestDay,
         createdFrom: "today",
+        findings: [],
       },
       plainRun.stdout,
-      { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
+      {
+        allowPlainLines: [
+          /^Diagnostics: .+\.jsonl$/,
+          /^Findings: 0 \(cross-note checks need family check\)$/,
+        ],
+        allowPlainValues: ["0"],
+      },
     );
     expect(existsSync(join(wiki, "wiki/inbox/plain-output.md"))).toBe(false);
 

@@ -12,7 +12,7 @@ Run `note create --wiki <root> --family <name> [--variant <name>] --title <text>
 
 ## Filing an unfiled note
 
-Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
+Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. Its result lists the findings `family check` will report on the filed note, and the owner fixes them before treating the note as filed. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
 
 ## Editing an existing note
 
@@ -20,7 +20,7 @@ Use the two-step plan and apply flow to change header fields or unsealed section
 
 1. Run `note edit example` to print valid `--edit-file` JSON text to stdout together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
 2. Write the intended `headerWrites` and/or `sectionLineEdits` to a UTF-8 JSON file, then run `note edit plan --wiki <root> --note <path> --edit-file <file>` (or pass `--record <record_id>` instead of `--note <path>`). `--note` and `--record` are mutually exclusive: use `--note` for any filed note addressed by wiki-relative path, or `--record` when addressing a note by its `record_id`. `note edit plan` writes nothing and returns `baseFingerprint`, `afterFingerprint`, and the planned changes.
-3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
+3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). A consumer wiki may mount its own save command in place of `note edit apply` (for example "note edit commit"), and the agent uses the one the wiki mounts. Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
 
 Worked `--edit-file` JSON example (showing `headerWrites` plus `append` omitting `createIfMissing`, `append` with `createIfMissing: false`, `replace`, and `remove`):
 

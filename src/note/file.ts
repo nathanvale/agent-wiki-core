@@ -29,10 +29,15 @@ import {
   matchExistingNoteFilePlan,
 } from "./file/match/rules.ts";
 import {
-  checkUnfiledPlacement,
   noteFilePlainLines,
-  planNoteFile,
-} from "./file/rules.ts";
+  noteFileReplyBody,
+  withFiledNoteFindings,
+} from "./file/findings.ts";
+import type {
+  NoteFileRecordCheckOptions,
+  PreparedNoteFilePlan,
+} from "./file/findings.ts";
+import { checkUnfiledPlacement, planNoteFile } from "./file/rules.ts";
 import type { NoteFilePlan, NoteFileRequest } from "./file/rules.ts";
 import { noteFileStations } from "./file/stations.ts";
 import {
@@ -40,7 +45,6 @@ import {
   existingPathRefusal,
   familyOption,
   noteWriteRefusalBody,
-  noteWriteReplyData,
   runNoteWriteCommand,
   runNoteWriteStep,
   unknownPathRefusal,
@@ -53,6 +57,10 @@ import type {
   NoteWriteRefusalKind,
 } from "./write.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
+
+type NoteFileOptions = NoteWriteOptions & {
+  readonly familyCheck?: NoteFileRecordCheckOptions;
+};
 
 const writeEffect = "note.file";
 const routeName = "note file" as const;
@@ -258,8 +266,8 @@ async function prepareNoteFile(
     readonly "--family": string;
     readonly "--variant"?: string;
   },
-  options: NoteWriteOptions,
-): Promise<NoteWritePrepareOutcome<NoteFilePlan>> {
+  options: NoteFileOptions,
+): Promise<NoteWritePrepareOutcome<PreparedNoteFilePlan>> {
   const loaded = readFamilyTable(wikiRoot);
   if (!loaded.ok) {
     return {
@@ -325,16 +333,20 @@ async function prepareNoteFile(
   const planned = initialPlan.ok
     ? matchExistingTargetPlan(wikiRoot, loaded.table, request, initialPlan.plan)
     : initialPlan;
-  return checkNoteWritePlan({
-    wikiRoot,
-    table: loaded.table,
-    planned,
-    options,
-    route: routeName,
-    titleRepair: "change the note title",
-    sharedNameRepair: (existingPath) =>
-      `rename ${existingPath} or change the note title`,
-  });
+  return withFiledNoteFindings(
+    await checkNoteWritePlan({
+      wikiRoot,
+      table: loaded.table,
+      planned,
+      options,
+      route: routeName,
+      titleRepair: "change the note title",
+      sharedNameRepair: (existingPath) =>
+        `rename ${existingPath} or change the note title`,
+    }),
+    loaded.table,
+    options.familyCheck,
+  );
 }
 
 function runFileTransaction(
@@ -409,7 +421,7 @@ function runFileTransaction(
 
 export function noteFileFor<const Cli extends string>(
   cli: Cli,
-  options: NoteWriteOptions,
+  options: NoteFileOptions,
 ) {
   const identity: `${Cli}.note.file` = `${cli}.note.file`;
 
@@ -450,15 +462,7 @@ export function noteFileFor<const Cli extends string>(
               causeCode:
                 "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
             },
-            {
-              message: `Filed ${plan.sourcePath} to ${plan.path} for family "${plan.family}" (created ${plan.created}, from ${plan.createdFrom}).`,
-              data: {
-                ...noteWriteReplyData("filed", plan),
-                created: plan.created,
-                createdFrom: plan.createdFrom,
-              },
-              transaction: proof,
-            },
+            noteFileReplyBody(plan, proof),
           ),
         onUnconfirmed: (plan, proof) =>
           context.result(

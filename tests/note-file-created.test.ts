@@ -219,9 +219,16 @@ describe("note file created date resolution and reporting (#517)", () => {
         path: "wiki/projects/garden-shed.md",
         created: "2024-01-02",
         createdFrom: "file-name",
+        findings: [],
       },
       plainRun.stdout,
-      { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
+      {
+        allowPlainLines: [
+          /^Diagnostics: .+\.jsonl$/,
+          /^Findings: 0 \(cross-note checks need family check\)$/,
+        ],
+        allowPlainValues: ["0"],
+      },
     );
   });
 
