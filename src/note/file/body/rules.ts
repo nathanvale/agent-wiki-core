@@ -26,8 +26,8 @@ function findMarkedHeading(
   key: "plainText" | "sourceLines",
 ): string | undefined {
   return (
-    variant?.headings.find((heading) => heading[key] === true)?.name ??
-    family.headings.find((heading) => heading[key] === true)?.name
+    family.headings.find((heading) => heading[key] === true)?.name ??
+    variant?.headings.find((heading) => heading[key] === true)?.name
   );
 }
 

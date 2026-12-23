@@ -190,4 +190,33 @@ describe("family table heading plainText and sourceLines flags", () => {
       "Sources",
     );
   });
+
+  test("accepts two headings that set plainText and sourceLines to false", () => {
+    const table = {
+      families: [
+        {
+          family: "study",
+          folder: "wiki/studies/",
+          headings: [
+            {
+              name: "Context",
+              optional: false,
+              plainText: false,
+              sourceLines: false,
+            },
+            {
+              name: "Evidence",
+              optional: false,
+              plainText: false,
+              sourceLines: false,
+            },
+          ],
+        },
+      ],
+    };
+    const wiki = familyWikiFixture({ table });
+    const run = runCoreCli(["family", "list", "--wiki", wiki]);
+
+    expect(run.exitCode, run.envelope.message).toBe(0);
+  });
 });
