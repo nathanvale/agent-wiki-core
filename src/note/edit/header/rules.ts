@@ -283,11 +283,7 @@ export function completeNoteEditPlan(input: {
       recordIdGrant: null,
       quotedFields: updatedQuotedFields,
     });
-    if (!updatedPhase.ok) {
-      if (updatedPhase.refusal.reason !== "header-format-refused") {
-        return updatedPhase.refusal;
-      }
-    } else if (updatedPhase.text !== text) {
+    if (updatedPhase.ok && updatedPhase.text !== text) {
       text = updatedPhase.text;
       headerChanges = [...headerChanges, ...updatedPhase.headerChanges];
       afterBytes = new TextEncoder().encode(text);
