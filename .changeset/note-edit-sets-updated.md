@@ -7,3 +7,5 @@
 The automatic `updated` write is skipped, never refused, when the note's header or the family's `updated` declaration cannot take it.
 
 Action: a consumer save command that re-plans with `planNoteEdit` must pass the same wiki-calendar day its plan used (for example from `localDayOf`), or its re-plan will not match the plan's after-fingerprint.
+
+Tests removed: tests/note-edit-header.test.ts 1: the lone-surrogate header test moved unchanged to tests/note-edit-header-text.test.ts, to keep both files under 500 lines.
