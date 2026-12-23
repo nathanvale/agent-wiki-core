@@ -20,7 +20,7 @@ Use the two-step plan and apply flow to change header fields or unsealed section
 
 1. Run `note edit example` to print valid `--edit-file` JSON text to stdout together with its schema identifier and schema path (`examples/note-edit/edit-file.schema.json`).
 2. Write the intended `headerWrites` and/or `sectionLineEdits` to a UTF-8 JSON file, then run `note edit plan --wiki <root> --note <path> --edit-file <file>` (or pass `--record <record_id>` instead of `--note <path>`). `--note` and `--record` are mutually exclusive: use `--note` for any filed note addressed by wiki-relative path, or `--record` when addressing a note by its `record_id`. `note edit plan` writes nothing and returns `baseFingerprint`, `afterFingerprint`, and the planned changes. When the edit changes the note and the note's family declares an `updated` field, `note edit plan` and `note edit apply` also set `updated` to the wiki calendar's day unless the edit file sets `updated` itself.
-3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). A consumer wiki may mount its own save command in place of `note edit apply`; use the one the wiki mounts. Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`, `replaced_by`) or command-owned sections. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
+3. Confirm the planned changes with the wiki owner, then run `note edit apply --wiki <root> --note <path> --edit-file <file> --base-fingerprint <hex> --after-fingerprint <hex>` (or `--record <record_id>`). A consumer wiki may mount its own save command in place of `note edit apply`; use the one the wiki mounts. Passing both `--base-fingerprint` and `--after-fingerprint` from the plan prevents concurrent or drifted writes. `note edit apply` refuses unattended runs and refuses edits to identity fields (`title`, `record_id`, `family`, `variant`) or command-owned sections. A `replaced_by`-only header edit is accepted once the target note is filed, unique, and not earlier than the note being marked; it leaves `updated` unchanged and refuses mixing `replaced_by` with any other change. Run `family check` and `note check` afterward to confirm the edited note meets the note contract.
 
 Worked `--edit-file` JSON example (showing `headerWrites` plus `append` omitting `createIfMissing`, `append` with `createIfMissing: false`, `replace`, and `remove`):
 
@@ -198,8 +198,8 @@ Publish the checklist in the shared folder.
 ## Research notes
 
 - A research note is a snapshot that answers one question as of its created date.
-- When the answer changes, file a later research note that replaces it; `note edit plan` and `note edit apply` refuse `replaced_by` as an identity field, so set `replaced_by` by hand in the earlier note's file for now.
-- Edit a research note after filing only for typos, broken links, or setting `replaced_by` by hand in the file.
+- When the answer changes, file a later research note that replaces it, then mark the earlier note with `replaced_by` through `note edit plan` and `note edit apply` as a `replaced_by`-only edit.
+- Edit a research note after filing only for typos, broken links, or marking it with `replaced_by` through `note edit` after filing the later note.
 - The shipped research example declares `Question`, `Answer`, `Findings`, and `Evidence` as required headings and `Open questions` as optional, with optional variant headings (`Options compared`, `Method`, `Follow-up`, `Deadlines`, `Getting there`, `Requirements`, `Options`, `Who it affects`). These headings are shipped as an example, not a core rule.
 
 ### Worked example: holiday shape

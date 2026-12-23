@@ -447,10 +447,12 @@ function planNoteEditCore(
       notePath: input.notePath,
       baseText: currentText,
       baseFields: currentFields,
+      changes: input.changes,
       headerWrites: input.changes.headerWrites,
-      familyTable: familyTable,
-      archetypeTable: archetypeTable,
+      familyTable,
+      archetypeTable,
       recordIdGrant,
+      filedRecords: input.filedRecords,
     });
     if (!headerPhase.ok) return headerPhase.refusal;
     currentText = headerPhase.text;

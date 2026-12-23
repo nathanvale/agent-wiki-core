@@ -334,7 +334,7 @@ function sharedNoteNameFindings(
 }
 
 function recordMissingCreated(
-  note: Note,
+  note: Pick<Note, "path" | "created">,
   table: FamilyTable,
   missingPaths: Set<string>,
 ): void {
@@ -344,8 +344,8 @@ function recordMissingCreated(
 }
 
 function replacedByFindingFor(
-  source: Note,
-  matches: readonly Note[],
+  source: Pick<Note, "path" | "created" | "replacedBy">,
+  matches: readonly Pick<Note, "path" | "created">[],
   table: FamilyTable,
   missingCreatedPaths: Set<string>,
 ): NoteNameFinding | null {
@@ -392,6 +392,28 @@ function replacedByFindingFor(
     };
   }
   return null;
+}
+
+export function replacedByFinding(input: {
+  readonly source: Pick<Note, "path" | "family" | "created" | "replacedBy">;
+  readonly records: readonly Note[];
+  readonly table: FamilyTable;
+}): NoteNameFinding | null {
+  if (input.source.replacedBy === null) return null;
+  const targetKey = input.source.replacedBy.toLowerCase();
+  const matches: Pick<Note, "path" | "created">[] = input.records.filter(
+    (note) =>
+      note.path !== input.source.path &&
+      placementOf(note, input.table).kind !== "unfiled" &&
+      fileNameOf(note.path).toLowerCase() === targetKey,
+  );
+  if (
+    placementOf(input.source, input.table).kind !== "unfiled" &&
+    fileNameOf(input.source.path).toLowerCase() === targetKey
+  ) {
+    matches.push(input.source);
+  }
+  return replacedByFindingFor(input.source, matches, input.table, new Set());
 }
 
 export function sharedNoteNamePath(

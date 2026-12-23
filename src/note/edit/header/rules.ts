@@ -7,10 +7,13 @@ import { writeHeaderFieldText } from "../../../note-contract/header-text/rules.t
 import { planHeaderFieldWrites } from "../../../note-contract/header-write/rules.ts";
 import { writerRefusalReason } from "../../../note-contract/header-write/writer/rules.ts";
 import type { RecordIdGrant } from "../../../note-name/record-id-grant/rules.ts";
+import { replacedByFinding } from "../../../note-name/rules.ts";
 import type { ArchetypeTable } from "../../../relationship/archetypes/table/rules.ts";
 import type { LocalDay } from "../../../shared/local-day/rules.ts";
+import { isRealIsoDay, type Note } from "../../../shared/rules.ts";
 import {
   ensureRepairText,
+  replacedByHeaderFieldKey,
   sha256NoteFingerprint,
   summarizeHeaderChanges,
   updatedHeaderFieldKey,
@@ -67,11 +70,72 @@ function isGrantedInitialRecordIdWrite(input: {
   return input.writes.filter((item) => item.name === "record_id").length === 1;
 }
 
+const replacedByUnresolvedRepair =
+  "file the later note first (with a valid created date on or after this note's created date and a unique filed note name), set replaced_by to that note's file name, and run the command again.";
+
+function isReplacedByOnlyEdit(changes: NoteEditChanges): boolean {
+  return (
+    changes.kind === "header-only" &&
+    changes.headerWrites.length === 1 &&
+    changes.headerWrites[0].name === replacedByHeaderFieldKey
+  );
+}
+
+function checkReplacedByWrite(input: {
+  readonly write: NoteEditHeaderWrite;
+  readonly changes: NoteEditChanges;
+  readonly filedRecords: readonly Note[] | undefined;
+}):
+  | { readonly kind: "allow" }
+  | {
+      readonly kind: "refused";
+      readonly refusal: Extract<
+        NoteEditPlanOutcome,
+        { readonly kind: "refused" }
+      >;
+    }
+  | { readonly kind: "immutable" } {
+  if (input.filedRecords === undefined) return { kind: "immutable" };
+  if (!isReplacedByOnlyEdit(input.changes)) {
+    return {
+      kind: "refused",
+      refusal: {
+        kind: "refused",
+        reason: "header-identity-immutable",
+        message: refusalLine({
+          problem:
+            'Header field "replaced_by" cannot be combined with other header writes or section edits.',
+          repair:
+            'make the "replaced_by" change on its own without any other header writes or section line edits, and run the command again.',
+        }),
+      },
+    };
+  }
+  if (input.write.value === null) {
+    return {
+      kind: "refused",
+      refusal: {
+        kind: "refused",
+        reason: "header-identity-immutable",
+        message: refusalLine({
+          problem:
+            'Header field "replaced_by" cannot be cleared with null through note edit.',
+          repair:
+            'set "replaced_by" to the later filed note file name, or remove "replaced_by" from headerWrites.',
+        }),
+      },
+    };
+  }
+  return { kind: "allow" };
+}
+
 function checkIdentityHeaderWrites(input: {
   readonly notePath: string;
   readonly baseFields: Readonly<Record<string, unknown>>;
+  readonly changes: NoteEditChanges;
   readonly writes: readonly NoteEditHeaderWrite[];
   readonly recordIdGrant: RecordIdGrant | null;
+  readonly filedRecords: readonly Note[] | undefined;
 }): Extract<NoteEditPlanOutcome, { readonly kind: "refused" }> | null {
   for (const write of input.writes) {
     if (!immutableIdentityFields.has(write.name)) continue;
@@ -85,6 +149,15 @@ function checkIdentityHeaderWrites(input: {
       })
     ) {
       continue;
+    }
+    if (write.name === replacedByHeaderFieldKey) {
+      const outcome = checkReplacedByWrite({
+        write,
+        changes: input.changes,
+        filedRecords: input.filedRecords,
+      });
+      if (outcome.kind === "allow") continue;
+      if (outcome.kind === "refused") return outcome.refusal;
     }
     if (write.name === "title") {
       return {
@@ -110,14 +183,56 @@ function checkIdentityHeaderWrites(input: {
   return null;
 }
 
+function createdDayFromField(value: unknown): string | null {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const day = value.toISOString().slice(0, 10);
+    return isRealIsoDay(day) ? day : null;
+  }
+  return typeof value === "string" && isRealIsoDay(value) ? value : null;
+}
+
+function nonBlankStringFromField(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+function checkReplacedByNote(input: {
+  readonly notePath: string;
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly filedRecords: readonly Note[];
+  readonly familyTable: FamilyTable;
+}): Extract<NoteEditPlanOutcome, { readonly kind: "refused" }> | null {
+  const finding = replacedByFinding({
+    source: {
+      path: input.notePath,
+      family: nonBlankStringFromField(input.fields["family"]),
+      created: createdDayFromField(input.fields["created"]),
+      replacedBy: nonBlankStringFromField(input.fields["replaced_by"]),
+    },
+    records: input.filedRecords,
+    table: input.familyTable,
+  });
+  if (finding === null) return null;
+  return {
+    kind: "refused",
+    reason: "header-contract-refused",
+    message: refusalLine({
+      problem: finding.detail,
+      repair: replacedByUnresolvedRepair,
+    }),
+  };
+}
+
 export function applyHeaderEditPhase(input: {
   readonly notePath: string;
   readonly baseText: string;
   readonly baseFields: Readonly<Record<string, unknown>>;
+  readonly changes: NoteEditChanges;
   readonly headerWrites: readonly NoteEditHeaderWrite[];
   readonly familyTable: FamilyTable;
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordIdGrant: RecordIdGrant | null;
+  readonly filedRecords?: readonly Note[] | undefined;
   readonly quotedFields?: ReadonlySet<string>;
 }):
   | {
@@ -138,8 +253,10 @@ export function applyHeaderEditPhase(input: {
   const identityRefusal = checkIdentityHeaderWrites({
     notePath: input.notePath,
     baseFields: input.baseFields,
+    changes: input.changes,
     writes: input.headerWrites,
     recordIdGrant: input.recordIdGrant,
+    filedRecords: input.filedRecords,
   });
   if (identityRefusal !== null) return { ok: false, refusal: identityRefusal };
   const planned = planHeaderFieldWrites({
@@ -184,6 +301,17 @@ export function applyHeaderEditPhase(input: {
         ),
       },
     };
+  }
+  if (input.filedRecords !== undefined && isReplacedByOnlyEdit(input.changes)) {
+    const replacedByRefusal = checkReplacedByNote({
+      notePath: input.notePath,
+      fields: planned.headerFields,
+      filedRecords: input.filedRecords,
+      familyTable: input.familyTable,
+    });
+    if (replacedByRefusal !== null) {
+      return { ok: false, refusal: replacedByRefusal };
+    }
   }
   return {
     ok: true,
@@ -266,6 +394,7 @@ export function completeNoteEditPlan(input: {
   }
   if (
     input.updatedDay !== null &&
+    !isReplacedByOnlyEdit(input.changes) &&
     !callerWritesUpdated(input.changes) &&
     familyDeclaresWritableUpdated({
       notePath: input.notePath,
@@ -277,6 +406,7 @@ export function completeNoteEditPlan(input: {
       notePath: input.notePath,
       baseText: text,
       baseFields: input.currentFields,
+      changes: input.changes,
       headerWrites: [{ name: updatedHeaderFieldKey, value: input.updatedDay }],
       familyTable: input.familyTable,
       archetypeTable: input.archetypeTable,
