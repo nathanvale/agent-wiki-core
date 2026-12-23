@@ -132,10 +132,10 @@ describe("note file findings parity with family check", () => {
     expect(filedFindings[1]?.detail).toContain("undeclared");
     expect(run.envelope.message).toContain("2 findings");
     expect(run.envelope.message.toLowerCase()).toContain(
-      "cross-note checks need family check",
+      "cross-note and item store checks need family check",
     );
     expect(run.envelope.message.toLowerCase()).toContain(
-      "fix the header, then run family check",
+      "fix the findings, then run family check",
     );
   });
 
@@ -165,7 +165,7 @@ describe("note file findings parity with family check", () => {
     expect(readNoteFileFindings(run.envelope.result.data)).toEqual([]);
     expect(run.envelope.message).toContain("0 findings");
     expect(run.envelope.message.toLowerCase()).toContain(
-      "cross-note checks need family check",
+      "cross-note and item store checks need family check",
     );
   });
 
@@ -248,11 +248,13 @@ describe("note file findings parity with family check", () => {
 
     expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toContain(
-      "Findings: 2 (cross-note checks need family check)",
+      "Findings: 2 (cross-note and item store checks need family check)",
     );
     expect(plainRun.stdout).toContain("unapproved-tag");
     expect(plainRun.stdout).toContain("undeclared");
-    expect(plainRun.stdout).toContain("Fix the header, then run family check.");
+    expect(plainRun.stdout).toContain(
+      "Fix the findings, then run family check.",
+    );
     const jsonFindings = [
       {
         path: "wiki/projects/brass-kettle.md",
@@ -283,8 +285,8 @@ describe("note file findings parity with family check", () => {
       {
         allowPlainLines: [
           /^Diagnostics: .+\.jsonl$/,
-          /^Findings: 2 \(cross-note checks need family check\)$/,
-          /^Fix the header, then run family check\.$/,
+          /^Findings: 2 \(cross-note and item store checks need family check\)$/,
+          /^Fix the findings, then run family check\.$/,
         ],
         allowPlainValues: ["2"],
       },

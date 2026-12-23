@@ -287,7 +287,7 @@ describe("note file happy paths and independent read-back", () => {
       {
         allowPlainLines: [
           /^Diagnostics: .+\.jsonl$/,
-          /^Findings: 0 \(cross-note checks need family check\)$/,
+          /^Findings: 0 \(cross-note and item store checks need family check\)$/,
         ],
         allowPlainValues: ["0"],
       },

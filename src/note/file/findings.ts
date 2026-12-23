@@ -100,10 +100,10 @@ export function noteFileReplyBody<Proof>(
 function noteFileReplyMessage(plan: PreparedNoteFilePlan): string {
   const prefix = `Filed ${plan.sourcePath} to ${plan.path} for family "${plan.family}" (created ${plan.created}, from ${plan.createdFrom})`;
   if (plan.findings.length === 0) {
-    return `${prefix} with 0 findings. Cross-note checks need family check.`;
+    return `${prefix} with 0 findings. Cross-note and item store checks need family check.`;
   }
   const findingNoun = plan.findings.length === 1 ? "finding" : "findings";
-  return `${prefix} with ${String(plan.findings.length)} ${findingNoun}; cross-note checks need family check. Fix the header, then run family check.`;
+  return `${prefix} with ${String(plan.findings.length)} ${findingNoun}; cross-note and item store checks need family check. Fix the findings, then run family check.`;
 }
 
 function parsePlainFindingLine(raw: unknown): string | null {
@@ -152,10 +152,10 @@ export function noteFilePlainLines(envelope: {
   return [
     ...lines,
     `Created: ${created} (from ${createdFrom})`,
-    `Findings: ${String(rawFindings.length)} (cross-note checks need family check)`,
+    `Findings: ${String(rawFindings.length)} (cross-note and item store checks need family check)`,
     ...findingLines,
     ...(rawFindings.length === 0
       ? []
-      : ["Fix the header, then run family check."]),
+      : ["Fix the findings, then run family check."]),
   ];
 }

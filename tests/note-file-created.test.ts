@@ -225,7 +225,7 @@ describe("note file created date resolution and reporting (#517)", () => {
       {
         allowPlainLines: [
           /^Diagnostics: .+\.jsonl$/,
-          /^Findings: 0 \(cross-note checks need family check\)$/,
+          /^Findings: 0 \(cross-note and item store checks need family check\)$/,
         ],
         allowPlainValues: ["0"],
       },
