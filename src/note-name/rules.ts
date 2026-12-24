@@ -3,9 +3,11 @@ import type { FamilyTable } from "../family-table/rules.ts";
 import type { RecordId } from "../note-surface/rules.ts";
 import {
   decodeEntities,
+  fileNameOf,
   headerPattern,
   unixLineEndings,
 } from "../shared/rules.ts";
+import { replacedByFindingFor } from "./replaced-by/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { refusalLine } from "../shared/refusal-line.ts";
@@ -57,11 +59,6 @@ const savedNameOverheadBytes = 41;
 
 export const noteNameByteLimit =
   posixFileNameByteLimit - savedNameOverheadBytes;
-
-function fileNameOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash === -1 ? path : path.slice(slash + 1);
-}
 
 export function checkNoteNameBytes(
   fileNameOrPath: string,
@@ -333,67 +330,6 @@ function sharedNoteNameFindings(
   return findings;
 }
 
-function recordMissingCreated(
-  note: Note,
-  table: FamilyTable,
-  missingPaths: Set<string>,
-): void {
-  if (!table.createdRequired && note.created === null) {
-    missingPaths.add(note.path);
-  }
-}
-
-function replacedByFindingFor(
-  source: Note,
-  matches: readonly Note[],
-  table: FamilyTable,
-  missingCreatedPaths: Set<string>,
-): NoteNameFinding | null {
-  const targetName = source.replacedBy ?? "";
-  if (matches.length === 0) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" does not match any filed note.`,
-    };
-  }
-  if (matches.length > 1) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" matches multiple filed notes.`,
-    };
-  }
-  const target = matches[0];
-  if (target === undefined || target.path === source.path) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" cannot point to the note itself.`,
-    };
-  }
-  if (source.created === null || target.created === null) {
-    recordMissingCreated(source, table, missingCreatedPaths);
-    recordMissingCreated(target, table, missingCreatedPaths);
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" cannot be ordered without created dates on both notes.`,
-    };
-  }
-  if (target.created < source.created) {
-    return {
-      path: source.path,
-      kind: "replaced-by-unresolved",
-      detail: `replaced_by target "${targetName}" (${target.created}) is earlier than this note (${source.created}).`,
-    };
-  }
-  return null;
-}
-
 export function sharedNoteNamePath(
   records: readonly Note[],
   table: FamilyTable,
@@ -453,7 +389,13 @@ export function crossRecordNoteNameFindings(
       table,
       missingCreatedPaths,
     );
-    if (finding !== null) findings.push(finding);
+    if (finding !== null) {
+      findings.push({
+        path: finding.path,
+        kind: finding.kind,
+        detail: finding.detail,
+      });
+    }
   }
 
   for (const path of missingCreatedPaths) {

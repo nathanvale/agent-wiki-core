@@ -2,17 +2,17 @@ import { readHeaderFieldSpans } from "../note-contract/header-text/keys/rules.ts
 import { isRecordId } from "../note-name/rules.ts";
 import {
   bodyStartLineAfterHeader,
+  dateProperty,
   headerPattern,
   markdownSectionSpans,
   nextFence,
+  nonBlank,
   headerStartPattern,
 } from "./rules.ts";
 import type { baseFields, Note, RecordIdReading } from "./rules.ts";
 import {
-  dateProperty,
   fieldsOf,
   headerAliasLoopRefusal,
-  nonBlank,
   texts,
   unixLineEndings,
 } from "./values.ts";

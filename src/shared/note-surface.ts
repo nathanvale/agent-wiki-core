@@ -22,10 +22,16 @@ import {
   readArchetypeTable,
   readFamilyTable,
 } from "./family-table.ts";
+import { readRecords } from "./markdown-files.ts";
+import type { Note } from "./rules.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 import { hasRepair, refusalLine } from "./refusal-line.ts";
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
+
+export function wikiRecordsFor(wikiRoot: string): readonly Note[] {
+  return readRecords(wikiRoot);
+}
 
 export function savedNameFor(
   relativePath: string,

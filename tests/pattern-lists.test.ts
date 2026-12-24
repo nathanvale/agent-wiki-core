@@ -71,10 +71,7 @@ const catchBindingPatternList: readonly string[] = [];
 
 const refusalRepairPatternList: readonly string[] = [];
 
-const zoneFreeDatesPatternList: readonly string[] = [
-  "src/shared/rules.ts",
-  "src/shared/values.ts",
-];
+const zoneFreeDatesPatternList: readonly string[] = ["src/shared/rules.ts"];
 
 const oneBlockOrderOwnerEntries: readonly string[] = [
   "src/relationship/section/rules.ts",

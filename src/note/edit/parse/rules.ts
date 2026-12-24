@@ -6,6 +6,7 @@ import type {
   SectionHeading,
 } from "../../../note-surface/rules.ts";
 import type { LocalDay } from "../../../shared/local-day/rules.ts";
+import type { Note } from "../../../shared/rules.ts";
 import {
   hasOpenHtmlComment,
   isValidSingleEditLine,
@@ -220,6 +221,9 @@ export const recordIdHeaderFieldKey: HeaderFieldKey =
 export const updatedHeaderFieldKey: HeaderFieldKey =
   headerFieldKeySchema.parse("updated");
 
+export const replacedByHeaderFieldKey: HeaderFieldKey =
+  headerFieldKeySchema.parse("replaced_by");
+
 export type NoteEditRefusalReason =
   | "header-parse-invalid"
   | "header-write-repeated"
@@ -231,6 +235,8 @@ export type NoteEditRefusalReason =
   | "note-utf8-invalid"
   | SectionEditRefusalReason;
 
+export type NoteEditRoute = "note edit plan" | "note edit apply";
+
 export type NoteEditPlanInput = {
   readonly notePath: string;
   readonly noteBytes: Uint8Array;
@@ -239,6 +245,8 @@ export type NoteEditPlanInput = {
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly changes: NoteEditChanges;
   readonly day: LocalDay;
+  readonly filedRecords?: readonly Note[];
+  readonly route?: NoteEditRoute;
 };
 
 export type NoteEditPlanOutcome =

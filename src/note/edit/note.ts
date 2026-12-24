@@ -13,6 +13,8 @@ import {
   readBoundedInputUtf8File,
 } from "../../shared/bounded-file.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
+import { wikiRecordsFor } from "../../shared/note-surface.ts";
+import type { Note } from "../../shared/rules.ts";
 import {
   listWikiFiledRecords,
   resolveFiledRecord,
@@ -25,6 +27,7 @@ import {
   resolveRootedRelativePath,
 } from "../../shared/wiki-write.ts";
 import { withRepair } from "../write.ts";
+import { replacedByHeaderFieldKey, type NoteEditRoute } from "./parse/rules.ts";
 import {
   parseNoteEditFileText,
   parseNoteFingerprint,
@@ -49,8 +52,6 @@ function refused(
 }
 
 export const noteEditNoteLimitBytes = 4 * 1024 * 1024;
-
-type NoteEditRoute = "note edit plan" | "note edit apply";
 
 export type NoteEditAddress =
   | { readonly kind: "note"; readonly rawNote: string }
@@ -359,6 +360,13 @@ export function readNoteEditFileChanges(
   return { ok: true, value: parsedChanges.changes };
 }
 
+function changesWriteReplacedBy(changes: NoteEditChanges): boolean {
+  if (changes.kind === "section-only") return false;
+  return changes.headerWrites.some(
+    (write) => write.name === replacedByHeaderFieldKey,
+  );
+}
+
 export function planResolvedNoteEdit(input: {
   readonly wikiRoot: string;
   readonly target: ResolvedNoteEditNote;
@@ -372,6 +380,23 @@ export function planResolvedNoteEdit(input: {
     route: input.route,
   });
   if (!archetypeText.ok) return archetypeText;
+  let filedRecords: readonly Note[] | undefined;
+  if (changesWriteReplacedBy(input.changes)) {
+    try {
+      filedRecords = wikiRecordsFor(input.wikiRoot);
+    } catch (error) {
+      if (error instanceof WikiReadRefusal) {
+        return {
+          ok: false,
+          message: withRepair(
+            error.message,
+            `fix the unreadable note or symbolic link under the wiki root and run ${input.route} again.`,
+          ),
+        };
+      }
+      throw error;
+    }
+  }
   const planned = planNoteEdit({
     notePath: input.target.notePath,
     noteBytes: input.target.noteBytes,
@@ -382,6 +407,8 @@ export function planResolvedNoteEdit(input: {
     commandOwnedSections: input.commandOwnedSections,
     changes: input.changes,
     day: input.day,
+    route: input.route,
+    ...(filedRecords === undefined ? {} : { filedRecords }),
   });
   if (planned.kind === "refused") {
     return { ok: false, message: planned.message };
