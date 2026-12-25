@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -53,10 +59,12 @@ test.concurrent(
     if (first === undefined || second === undefined)
       throw new Error("Two group report paths were expected.");
     rmSync(second);
+    rmSync(join(folder, ".test-results/junit.xml"));
     const lost = await runTestGroups(folder, "--join=1");
     expect(lost.output).toContain("Test group 2 left no complete report");
     expect(lost.output).toContain("ran in no test group: filler-");
     expect(lost.exitCode, lost.output).toBe(1);
+    expect(existsSync(join(folder, ".test-results/junit.xml"))).toBe(false);
 
     copyFileSync(first, second);
     const doubled = await runTestGroups(folder, "--join=1");

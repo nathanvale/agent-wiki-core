@@ -1,10 +1,4 @@
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
@@ -194,11 +188,9 @@ function joinParts(cwd: string, parts: number): number {
   const problems = groups.flatMap(
     (group) => groupProblem(folder, group, ran) ?? [],
   );
-  const present = new Set(readdirSync(folder));
-  const paths = groups
-    .filter((group) => present.has(`group-${group}.xml`))
-    .map((group) => reportPath(folder, group));
-  writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
+  const paths = groups.map((group) => reportPath(folder, group));
+  if (paths.every((path) => readTestRunReportAt(path).kind !== "unreadable"))
+    writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
   const missed = testFilesIn(cwd)
     .filter((path) => !ran.has(path))
     .toSorted();
