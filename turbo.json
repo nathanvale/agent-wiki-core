@@ -49,6 +49,8 @@
         "scripts/verify-*.ts",
         "scripts/process-runner.ts",
         "scripts/git-environment.ts",
+        "scripts/refusal-entry.ts",
+        "scripts/strict-text.ts",
         ".rumdl.toml",
         "examples/**",
         "package.json",
