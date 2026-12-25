@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { startChild } from "../scripts/process-runner.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { runBunScriptAsync } from "./support/wiki.ts";
 
 const testGroups = resolve(import.meta.dir, "../scripts/test-groups.ts");
 const testRunFolder = resolve(import.meta.dir, "support/test-run-folder.ts");
@@ -11,13 +12,9 @@ const fillerFiles = 4;
 const testMilliseconds = 60_000;
 
 async function runTestGroups(cwd: string, arg: string) {
-  const run = await startChild([process.execPath, testGroups, arg], {
-    cwd,
-    env: process.env,
-    graceMilliseconds: 1_000,
-  }).finished;
+  const run = await runBunScriptAsync(testGroups, [arg], { cwd });
   return {
-    exitCode: run.kind === "exited" ? run.exitCode : run.kind,
+    exitCode: exitCodeOf(run, `test-groups ${arg}`),
     output: run.stdout + run.stderr,
   };
 }
