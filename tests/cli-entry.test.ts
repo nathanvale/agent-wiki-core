@@ -116,6 +116,7 @@ const entryPointRuns: readonly EntryPointRun[] = [
   },
 ];
 
+const testGroupsPreload = "scripts/test-end-wait.ts";
 const testRunnerSettings = z.object({
   test: z.object({ preload: z.array(z.string()) }),
 });
@@ -130,7 +131,11 @@ function testRunnerPreloads(): ReadonlySet<string> {
       `bunfig.toml has no [test] preload list of strings: ${parsed.error.message}. Repair: restore the preload list, then rerun bun run test tests/cli-entry.test.ts.`,
     );
   }
-  return new Set(parsed.data.test.preload.map((entry) => resolve(root, entry)));
+  return new Set(
+    [...parsed.data.test.preload, testGroupsPreload].map((entry) =>
+      resolve(root, entry),
+    ),
+  );
 }
 
 function sourceFiles(): readonly string[] {
