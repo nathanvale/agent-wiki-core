@@ -13,8 +13,8 @@ const docs = refusalDocsUrl({ page: "test-run" });
 const groupCount = 4;
 const stopMilliseconds = 5_000;
 const testRun = join(import.meta.dir, "test-run.ts");
-const lateFailureWait = fileURLToPath(
-  new URL("./late-failure-wait.ts", import.meta.url),
+const testEndWait = fileURLToPath(
+  new URL("./test-end-wait.ts", import.meta.url),
 );
 const runTimes = join(import.meta.dir, "../tests/test-run-times.json");
 const testFiles = new Bun.Glob(
@@ -39,7 +39,7 @@ function startGroup(cwd: string, folder: string, group: number) {
       testRun,
       `--shard=${group}/${groupCount}`,
       `--timings=${runTimes}`,
-      `--preload=${lateFailureWait}`,
+      `--preload=${testEndWait}`,
       `--coverage-dir=${join(cwd, ".coverage", `group-${group}`)}`,
       "--reporter=junit",
       `--reporter-outfile=${reportPath(folder, group)}`,
