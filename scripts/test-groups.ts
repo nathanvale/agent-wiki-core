@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
 import { decodeStrict } from "./strict-text.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
@@ -42,12 +41,13 @@ function testFilesIn(cwd: string): readonly string[] {
 
 function writeRunTimes(cwd: string, folder: string): void {
   const recorded: unknown = JSON.parse(reportText(recordedRunTimes));
-  const { files } = z
-    .object({ files: z.record(z.string(), z.number()) })
-    .parse(recorded);
+  const files: unknown = Reflect.get(Object(recorded), "files");
   const everyFile: Record<string, number> = {};
-  for (const file of testFilesIn(cwd))
-    everyFile[file] = files[file] ?? unrecordedFileMilliseconds;
+  for (const file of testFilesIn(cwd)) {
+    const found: unknown = Reflect.get(Object(files), file);
+    everyFile[file] =
+      typeof found === "number" ? found : unrecordedFileMilliseconds;
+  }
   writeFileSync(
     join(folder, "run-times.json"),
     JSON.stringify({ version: 1, files: everyFile }),
