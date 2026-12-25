@@ -54,7 +54,6 @@ test.concurrent(
       throw new Error("Two group report paths were expected.");
     const secondReport = readFileSync(second, "utf8");
     rmSync(second);
-    rmSync(join(folder, ".test-results/junit.xml"));
     const lost = await runTestGroups(folder, "--join=1");
     expect(lost.output).toContain("Test group 2 left no complete report");
     expect(lost.output).toContain("ran in no test group: filler-");

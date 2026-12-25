@@ -211,6 +211,8 @@ function joinedReport(paths: readonly string[]): string {
 
 function joinParts(cwd: string, parts: number): number {
   const folder = join(cwd, hostedCheckTestResultsFolder);
+  const joined = join(folder, "junit.xml");
+  rmSync(joined, { force: true });
   const groups = numbersTo(parts * groupsPerPart);
   const ran = new Map<string, number>();
   const problems = groups.flatMap(
@@ -236,8 +238,7 @@ function joinParts(cwd: string, parts: number): number {
     0,
   );
   const everyFileOnce = missed.length === 0 && filesListed === ran.size;
-  if (everyFileOnce)
-    writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
+  if (everyFileOnce) writeFileSync(joined, joinedReport(paths));
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   if (problems.length > 0) return 1;
   process.stdout.write(
