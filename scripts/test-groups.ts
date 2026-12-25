@@ -24,7 +24,7 @@ const testFiles = new Bun.Glob(
 const rootPattern = /<testsuites\b([^>]*)>([\s\S]*)<\/testsuites>/;
 const totals = ["tests", "assertions", "failures", "skipped", "time"] as const;
 const usage =
-  "Usage: bun scripts/test-groups.ts --part=<part>/<parts> | --join=<parts>\n";
+  "bun scripts/test-groups.ts --part=<part>/<parts> | --join=<parts>";
 
 type GroupRun = {
   readonly group: number;
@@ -57,15 +57,34 @@ function reportText(path: string): string {
   );
 }
 
-function writeRunTimes(cwd: string, folder: string): void {
+function recordedFileTimes(): ReadonlyMap<string, number> {
   const recorded: unknown = JSON.parse(reportText(recordedRunTimes));
   const files: unknown = Reflect.get(Object(recorded), "files");
-  const everyFile: Record<string, number> = {};
-  for (const file of testFilesIn(cwd)) {
-    const found: unknown = Reflect.get(Object(files), file);
-    everyFile[file] =
-      typeof found === "number" ? found : unrecordedFileMilliseconds;
-  }
+  const entries =
+    typeof files === "object" && files !== null ? Object.entries(files) : [];
+  const times = new Map(
+    entries.flatMap(([file, time]) =>
+      typeof time === "number" ? [[file, time] as const] : [],
+    ),
+  );
+  if (times.size > 0 && times.size === entries.length) return times;
+  throw new Error(
+    refusalLine({
+      cause: `${recordedRunTimes} does not give each file it lists a number of milliseconds`,
+      repair: "restore that file, then run the test groups again",
+      docs,
+    }),
+  );
+}
+
+function writeRunTimes(cwd: string, folder: string): void {
+  const recorded = recordedFileTimes();
+  const everyFile = Object.fromEntries(
+    testFilesIn(cwd).map((file) => [
+      file,
+      recorded.get(file) ?? unrecordedFileMilliseconds,
+    ]),
+  );
   writeFileSync(
     join(folder, "run-times.json"),
     JSON.stringify({ version: 1, files: everyFile }),
@@ -94,8 +113,14 @@ function startGroup(
   const run = async (): Promise<GroupRun> => {
     const ended = await child.finished;
     const output = ended.stdout + ended.stderr;
-    return ended.kind === "stream-error"
-      ? { group, passed: false, output: output + streamErrorMessage(ended) }
+    if (ended.kind === "stream-error")
+      return {
+        group,
+        passed: false,
+        output: output + streamErrorMessage(ended),
+      };
+    return ended.incompleteStreams
+      ? { group, passed: false, output: `${output}\nIts output was cut short.` }
       : { group, passed: ended.exitCode === 0, output };
   };
   return { stop: child.stop, run: run() };
@@ -188,9 +213,6 @@ function joinParts(cwd: string, parts: number): number {
   const problems = groups.flatMap(
     (group) => groupProblem(folder, group, ran) ?? [],
   );
-  const paths = groups.map((group) => reportPath(folder, group));
-  if (paths.every((path) => readTestRunReportAt(path).kind !== "unreadable"))
-    writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
   const missed = testFilesIn(cwd)
     .filter((path) => !ran.has(path))
     .toSorted();
@@ -203,6 +225,16 @@ function joinParts(cwd: string, parts: number): number {
         docs,
       }),
     );
+  const paths = groups.map((group) => reportPath(folder, group));
+  const reports = paths.map((path) => readTestRunReportAt(path));
+  const filesListed = reports.reduce(
+    (sum, report) =>
+      report.kind === "unreadable" ? Number.NaN : sum + report.files.length,
+    0,
+  );
+  const everyFileOnce = missed.length === 0 && filesListed === ran.size;
+  if (everyFileOnce)
+    writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   if (problems.length > 0) return 1;
   process.stdout.write(
@@ -219,7 +251,13 @@ async function runTestGroups(args: readonly string[]): Promise<number> {
     return await runPart(cwd, Number(part), Number(parts));
   const joined = /^--join=([1-9]\d?)$/.exec(args.join(" "))?.[1];
   if (joined !== undefined) return joinParts(cwd, Number(joined));
-  process.stderr.write(usage);
+  process.stderr.write(
+    `${refusalLine({
+      cause: `"${args.join(" ")}" names no part to run and no parts to join`,
+      repair: `run ${usage}, with <part> no higher than <parts>`,
+      docs,
+    })}\n`,
+  );
   return 2;
 }
 

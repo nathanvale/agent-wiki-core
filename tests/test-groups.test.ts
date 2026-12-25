@@ -1,11 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { exitCodeOf } from "./support/fixture-process.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -66,12 +60,17 @@ test.concurrent(
     expect(lost.exitCode, lost.output).toBe(1);
     expect(existsSync(join(folder, ".test-results/junit.xml"))).toBe(false);
 
-    copyFileSync(first, second);
+    const none = await runTestGroups(folder, "--part=2/1");
+    expect(none.output).toContain("names no part to run");
+    expect(none.exitCode, none.output).toBe(2);
+
+    writeFileSync(second, report);
     const doubled = await runTestGroups(folder, "--join=1");
     expect(doubled.output).toContain(
       "Test group 2 ran files another group ran too: filler-",
     );
     expect(doubled.exitCode, doubled.output).toBe(1);
+    expect(existsSync(join(folder, ".test-results/junit.xml"))).toBe(false);
   },
   testMilliseconds,
 );

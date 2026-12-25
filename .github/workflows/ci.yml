@@ -68,22 +68,22 @@ jobs:
           fi
           bun run check:branch
       - name: Wait for the test jobs of this attempt
-        if: ${{ !cancelled() }}
+        id: tests
         env:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/test-parts.ts wait 3
       - name: Download each test job's reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         uses: actions/download-artifact@v4
         with:
           pattern: test-part-*
           path: .test-results
           merge-multiple: true
       - name: Join the reports and check that every test file ran once
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: bun scripts/test-groups.ts --join=3
       - name: Upload JUnit test report
-        if: always()
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: test-results

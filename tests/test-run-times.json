@@ -62,6 +62,8 @@
     "tests/relationship-plan-apply-check.test.ts": 3643,
     "tests/rhythm-status-problems-process.test.ts": 5919,
     "tests/table-settings.test.ts": 5795,
+    "tests/test-groups.test.ts": 6100,
+    "tests/test-parts.test.ts": 20400,
     "tests/unattended-chapter-apply.test.ts": 2629,
     "tests/unattended-weekly-log-apply.test.ts": 8929,
     "tests/wiki-highest-level-cli.test.ts": 2528,

@@ -6,7 +6,15 @@ const pollMilliseconds = 5_000;
 const waitMilliseconds = 20 * 60_000;
 const requestMilliseconds = 15_000;
 const failedReadsLimit = 5;
-const usage = "Usage: bun scripts/test-parts.ts wait <parts> | with-check\n";
+const usage = "bun scripts/test-parts.ts wait <parts> | with-check";
+const statuses = new Set([
+  "completed",
+  "in_progress",
+  "pending",
+  "queued",
+  "requested",
+  "waiting",
+]);
 
 type WorkflowJob = {
   readonly name: string;
@@ -59,12 +67,20 @@ async function readAttempt(path: string): Promise<unknown> {
 async function jobsOfThisAttempt(): Promise<readonly WorkflowJob[]> {
   const jobs = field(await readAttempt("/jobs?per_page=100"), "jobs");
   if (!Array.isArray(jobs)) throw new Error("GitHub listed no jobs");
-  return jobs.map((job: unknown) => ({
-    name: textField(job, "name"),
-    completed: textField(job, "status") === "completed",
-    conclusion: textField(job, "conclusion"),
-    startedAt: Date.parse(textField(job, "started_at")),
-  }));
+  return jobs.map((job: unknown) => {
+    const name = textField(job, "name");
+    const status = textField(job, "status");
+    if (name === "" || !statuses.has(status))
+      throw new Error(
+        `GitHub gave job "${name}" the unknown state "${status}"`,
+      );
+    return {
+      name,
+      completed: status === "completed",
+      conclusion: textField(job, "conclusion"),
+      startedAt: Date.parse(textField(job, "started_at")),
+    };
+  });
 }
 
 async function everyPartPassed(parts: number): Promise<Found> {
@@ -73,9 +89,12 @@ async function everyPartPassed(parts: number): Promise<Found> {
     { length: parts },
     (_, index) => `test (${index + 1})`,
   );
-  const ended = names.map((name) =>
-    jobs.find((job) => job.name === name && job.completed),
-  );
+  const ended = names.map((name) => {
+    const listed = jobs.filter((job) => job.name === name);
+    return listed.find((job) => !job.completed) === undefined
+      ? (listed.find((job) => job.conclusion !== "success") ?? listed[0])
+      : undefined;
+  });
   const running = names.filter((_, index) => ended[index] === undefined);
   if (running.length > 0) return { kind: "waiting", on: running.join(", ") };
   const failed = ended.flatMap((job) =>
@@ -149,7 +168,13 @@ async function runTestParts(args: readonly string[]): Promise<number> {
   if (parts !== undefined)
     return await settled(() => everyPartPassed(Number(parts)));
   if (args.join(" ") === "with-check") return await settled(checkRunsToo);
-  process.stderr.write(usage);
+  process.stderr.write(
+    `${refusalLine({
+      cause: `"${args.join(" ")}" is not something test-parts can do`,
+      repair: `run ${usage}, with <parts> from 1 to 99`,
+      docs,
+    })}\n`,
+  );
   return 2;
 }
 

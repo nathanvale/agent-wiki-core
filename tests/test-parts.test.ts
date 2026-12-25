@@ -12,7 +12,7 @@ const attemptPath = "/repos/owner/name/actions/runs/7/attempts/2";
 
 type Job = {
   readonly name: string;
-  readonly status: "queued" | "in_progress" | "completed";
+  readonly status: "queued" | "in_progress" | "completed" | "";
   readonly conclusion: string | null;
   readonly started_at: string;
 };
@@ -76,7 +76,11 @@ test.concurrent(
       [
         [ended("test (1)", "success")],
         "error",
-        [ended("test (1)", "success"), going("test (2)")],
+        [
+          ended("test (1)", "success"),
+          ended("test (2)", "success", beforeAttempt),
+          going("test (2)"),
+        ],
         [ended("test (1)", "success"), ended("test (2)", "success")],
       ],
     );
@@ -118,6 +122,19 @@ test.concurrent(
       [[going("test (1)"), ended("check", "success", beforeAttempt)]],
     );
     expect(run.output).toContain("was rerun without check");
+    expect(run.exitCode, run.output).toBe(1);
+  },
+  testMilliseconds,
+);
+
+test.concurrent(
+  "with-check refuses when GitHub gives check no known state",
+  async () => {
+    const run = await runAgainst(
+      ["with-check"],
+      [[{ ...going("check"), status: "" }]],
+    );
+    expect(run.output).toContain('gave job "check" the unknown state');
     expect(run.exitCode, run.output).toBe(1);
   },
   testMilliseconds,
