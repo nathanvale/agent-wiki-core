@@ -1,14 +1,8 @@
 name: Hosted check
 
 on:
-  workflow_dispatch:
-    inputs:
-      variant:
-        required: true
-      groups:
-        default: "4"
-      wait_static:
-        default: "no"
+  push:
+    branches: ["proto/**"]
 
 permissions:
   contents: read
@@ -18,10 +12,13 @@ env:
 
 jobs:
   one:
-    if: inputs.variant == 'one'
-    name: one ${{ inputs.groups }}
+    name: one ${{ matrix.g }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        g: [3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +30,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: All together
         env:
-          N: ${{ inputs.groups }}
+          N: ${{ matrix.g }}
         run: |
           nproc
           bun run build
@@ -51,11 +48,10 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: r-${{ inputs.groups }}
+          name: r-${{ matrix.g }}
           path: ${{ runner.temp }}/r
   many:
-    if: inputs.variant == 'many'
-    name: many ${{ matrix.i }}/${{ inputs.groups }}
+    name: many ${{ matrix.i }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -76,10 +72,13 @@ jobs:
           bun scripts/test-run.ts --shard="${{ matrix.i }}/6" --timings=tests/test-run-times.json
           times
   scenarios:
-    if: inputs.variant == 'scenarios'
-    name: scenarios ${{ inputs.groups }}
+    name: scenarios ${{ matrix.g }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        g: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,7 +89,7 @@ jobs:
           cache: false
       - run: bun install --frozen-lockfile
       - env:
-          N: ${{ inputs.groups }}
+          N: ${{ matrix.g }}
         run: |
           for i in $(seq 0 $((N-1))); do
             d="$RUNNER_TEMP/s$i"; mkdir -p "$d/scenarios"
