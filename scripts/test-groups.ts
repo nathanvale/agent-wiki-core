@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
 import { decodeStrict } from "./strict-text.ts";
 import { refusalDocsUrl, refusalLine, runEntry } from "./refusal-entry.ts";
@@ -16,7 +17,8 @@ const testRun = join(import.meta.dir, "test-run.ts");
 const testEndWait = fileURLToPath(
   new URL("./test-end-wait.ts", import.meta.url),
 );
-const runTimes = join(import.meta.dir, "../tests/test-run-times.json");
+const recordedRunTimes = join(import.meta.dir, "../tests/test-run-times.json");
+const unrecordedFileMilliseconds = 600;
 const testFiles = new Bun.Glob(
   "**/*{.,_}{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
 );
@@ -32,13 +34,33 @@ type GroupRun = {
 const reportPath = (folder: string, group: number) =>
   join(folder, `group-${group}.xml`);
 
+function testFilesIn(cwd: string): readonly string[] {
+  return [...testFiles.scanSync({ cwd, onlyFiles: true })].filter(
+    (path) => !path.split("/").includes("node_modules"),
+  );
+}
+
+function writeRunTimes(cwd: string, folder: string): void {
+  const recorded: unknown = JSON.parse(reportText(recordedRunTimes));
+  const { files } = z
+    .object({ files: z.record(z.string(), z.number()) })
+    .parse(recorded);
+  const everyFile: Record<string, number> = {};
+  for (const file of testFilesIn(cwd))
+    everyFile[file] = files[file] ?? unrecordedFileMilliseconds;
+  writeFileSync(
+    join(folder, "run-times.json"),
+    JSON.stringify({ version: 1, files: everyFile }),
+  );
+}
+
 function startGroup(cwd: string, folder: string, group: number) {
   const child = startChild(
     [
       process.execPath,
       testRun,
       `--shard=${group}/${groupCount}`,
-      `--timings=${runTimes}`,
+      `--timings=${join(folder, "run-times.json")}`,
       `--preload=${testEndWait}`,
       `--coverage-dir=${join(cwd, ".coverage", `group-${group}`)}`,
       "--reporter=junit",
@@ -91,8 +113,7 @@ function filesNoGroupRan(
   cwd: string,
   ran: ReadonlyMap<string, number>,
 ): readonly string[] {
-  return [...testFiles.scanSync({ cwd, onlyFiles: true })]
-    .filter((path) => !path.split("/").includes("node_modules"))
+  return testFilesIn(cwd)
     .filter((path) => !ran.has(path))
     .toSorted();
 }
@@ -132,6 +153,7 @@ async function runTestGroups(): Promise<number> {
   const folder = join(cwd, hostedCheckTestResultsFolder);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
+  writeRunTimes(cwd, folder);
   const groups = Array.from({ length: groupCount }, (_, index) =>
     startGroup(cwd, folder, index + 1),
   );
