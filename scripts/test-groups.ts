@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startChild, streamErrorMessage } from "./process-runner.ts";
@@ -10,7 +16,7 @@ import {
 } from "../tests/support/test-run-report.ts";
 
 const docs = refusalDocsUrl({ page: "test-run" });
-const groupCount = 4;
+const groupsPerPart = 2;
 const stopMilliseconds = 5_000;
 const testRun = join(import.meta.dir, "test-run.ts");
 const testEndWait = fileURLToPath(
@@ -23,6 +29,8 @@ const testFiles = new Bun.Glob(
 );
 const rootPattern = /<testsuites\b([^>]*)>([\s\S]*)<\/testsuites>/;
 const totals = ["tests", "assertions", "failures", "skipped", "time"] as const;
+const usage =
+  "Usage: bun scripts/test-groups.ts --part=<part>/<parts> | --join=<parts>\n";
 
 type GroupRun = {
   readonly group: number;
@@ -33,9 +41,25 @@ type GroupRun = {
 const reportPath = (folder: string, group: number) =>
   join(folder, `group-${group}.xml`);
 
+const numbersTo = (last: number) =>
+  Array.from({ length: last }, (_, index) => index + 1);
+
 function testFilesIn(cwd: string): readonly string[] {
   return [...testFiles.scanSync({ cwd, onlyFiles: true })].filter(
     (path) => !path.split("/").includes("node_modules"),
+  );
+}
+
+function reportText(path: string): string {
+  const decoded = decodeStrict(readFileSync(path));
+  if (decoded.kind === "ok") return decoded.text;
+  throw new Error(
+    refusalLine({
+      cause: `${path} is not UTF-8, so the test groups cannot read it`,
+      repair: "restore that file, then run the test groups again",
+      docs,
+    }),
+    { cause: decoded.cause },
   );
 }
 
@@ -54,12 +78,17 @@ function writeRunTimes(cwd: string, folder: string): void {
   );
 }
 
-function startGroup(cwd: string, folder: string, group: number) {
+function startGroup(
+  cwd: string,
+  folder: string,
+  group: number,
+  groups: number,
+) {
   const child = startChild(
     [
       process.execPath,
       testRun,
-      `--shard=${group}/${groupCount}`,
+      `--shard=${group}/${groups}`,
       `--timings=${join(folder, "run-times.json")}`,
       `--preload=${testEndWait}`,
       `--coverage-dir=${join(cwd, ".coverage", `group-${group}`)}`,
@@ -78,66 +107,76 @@ function startGroup(cwd: string, folder: string, group: number) {
   return { stop: child.stop, run: run() };
 }
 
-function groupOfEachFile(folder: string): ReadonlyMap<string, number> {
-  const ran = new Map<string, number>();
-  for (let group = 1; group <= groupCount; group += 1) {
-    const path = reportPath(folder, group);
-    const report = readTestRunReportAt(path);
-    if (report.kind === "unreadable")
-      throw new Error(
-        refusalLine({
-          cause: `Test group ${group} left no complete report at ${path}, so the tests it ran are unknown`,
-          repair:
-            "read that group's output, fix what ended it early, then run bun run test:groups",
-          docs,
-        }),
-      );
-    for (const { file } of report.files) {
-      const earlier = ran.get(file);
-      if (earlier !== undefined)
-        throw new Error(
-          refusalLine({
-            cause: `${file} ran in test groups ${earlier} and ${group}, so its tests would count twice`,
-            repair:
-              "check how this Bun version splits files with --shard, then run bun run test:groups",
-            docs,
-          }),
-        );
-      ran.set(file, group);
-    }
-  }
-  return ran;
-}
-
-function filesNoGroupRan(
+async function runPart(
   cwd: string,
-  ran: ReadonlyMap<string, number>,
-): readonly string[] {
-  return testFilesIn(cwd)
-    .filter((path) => !ran.has(path))
-    .toSorted();
-}
-
-function reportText(path: string): string {
-  const decoded = decodeStrict(readFileSync(path));
-  if (decoded.kind === "ok") return decoded.text;
-  throw new Error(
-    refusalLine({
-      cause: `${path} is not UTF-8, so the test groups' reports cannot be joined`,
-      repair:
-        "make sure no test writes to that path, then run bun run test:groups",
-      docs,
-    }),
-    { cause: decoded.cause },
+  part: number,
+  parts: number,
+): Promise<number> {
+  const folder = join(cwd, hostedCheckTestResultsFolder);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  writeRunTimes(cwd, folder);
+  const first = (part - 1) * groupsPerPart;
+  const groups = numbersTo(groupsPerPart).map((index) =>
+    startGroup(cwd, folder, first + index, parts * groupsPerPart),
   );
+  const stop = () => groups.forEach((group) => group.stop());
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  const runs = await Promise.all(groups.map((group) => group.run));
+  process.off("SIGINT", stop);
+  process.off("SIGTERM", stop);
+  for (const { group, output } of runs)
+    process.stderr.write(`Test group ${group}:\n${output}\n`);
+  const failed = runs.filter(({ passed }) => !passed);
+  if (failed.length === 0) return 0;
+  process.stderr.write(
+    `${refusalLine({
+      cause: `Test group(s) ${failed.map(({ group }) => group).join(", ")} failed`,
+      repair:
+        "fix each failure printed above, then run bun run test on its test file",
+      docs,
+    })}\n`,
+  );
+  return 1;
 }
 
-function mergedReport(folder: string): string {
+function groupProblem(
+  folder: string,
+  group: number,
+  ran: Map<string, number>,
+): string | undefined {
+  const path = reportPath(folder, group);
+  const report = readTestRunReportAt(path);
+  if (report.kind === "unreadable")
+    return refusalLine({
+      cause: `Test group ${group} left no complete report at ${path}, so the tests it ran are unknown`,
+      repair: "read that group's output, fix what ended it early, then rerun",
+      docs,
+    });
+  const twice = report.files.filter(({ file }) => ran.has(file));
+  for (const { file } of report.files) ran.set(file, group);
+  if (twice.length > 0)
+    return refusalLine({
+      cause: `Test group ${group} ran files another group ran too: ${twice.map(({ file }) => file).join(", ")}`,
+      repair:
+        "check how this Bun version splits files with --shard, then rerun",
+      docs,
+    });
+  if (report.failures === 0) return undefined;
+  return refusalLine({
+    cause: `Test group ${group} reports ${report.failures} failed test(s)`,
+    repair: "fix each failure that group's output names, then rerun",
+    docs,
+  });
+}
+
+function joinedReport(paths: readonly string[]): string {
   const sums = new Map<string, number>(totals.map((name) => [name, 0]));
   const bodies: string[] = [];
-  for (let group = 1; group <= groupCount; group += 1) {
+  for (const path of paths) {
     const [, attributes = "", body = ""] =
-      rootPattern.exec(reportText(reportPath(folder, group))) ?? [];
+      rootPattern.exec(reportText(path)) ?? [];
     for (const name of totals) {
       const found = new RegExp(`\\s${name}="([\\d.]+)"`).exec(attributes)?.[1];
       sums.set(name, (sums.get(name) ?? 0) + Number(found ?? 0));
@@ -148,53 +187,56 @@ function mergedReport(folder: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="bun test" ${root}>\n${bodies.join("\n")}\n</testsuites>\n`;
 }
 
-async function runTestGroups(): Promise<number> {
-  const cwd = process.cwd();
+function joinParts(cwd: string, parts: number): number {
   const folder = join(cwd, hostedCheckTestResultsFolder);
-  rmSync(folder, { recursive: true, force: true });
-  mkdirSync(folder, { recursive: true });
-  writeRunTimes(cwd, folder);
-  const groups = Array.from({ length: groupCount }, (_, index) =>
-    startGroup(cwd, folder, index + 1),
+  const groups = numbersTo(parts * groupsPerPart);
+  const ran = new Map<string, number>();
+  const problems = groups.flatMap(
+    (group) => groupProblem(folder, group, ran) ?? [],
   );
-  const stop = () => groups.forEach((group) => group.stop());
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  const runs = await Promise.all(groups.map((group) => group.run));
-  process.off("SIGINT", stop);
-  process.off("SIGTERM", stop);
-  for (const { group, output } of runs)
-    process.stderr.write(`Test group ${group} of ${groupCount}:\n${output}\n`);
-  const failed = runs.filter(({ passed }) => !passed);
-  if (failed.length > 0)
-    process.stderr.write(
-      `${refusalLine({
-        cause: `Test group(s) ${failed.map(({ group }) => group).join(", ")} of ${groupCount} failed`,
-        repair: "fix each failure printed above, then run bun run test:groups",
-        docs,
-      })}\n`,
-    );
-  const ran = groupOfEachFile(folder);
-  writeFileSync(join(folder, "junit.xml"), mergedReport(folder));
-  const missed = filesNoGroupRan(cwd, ran);
+  const present = new Set(readdirSync(folder));
+  const paths = groups
+    .filter((group) => present.has(`group-${group}.xml`))
+    .map((group) => reportPath(folder, group));
+  writeFileSync(join(folder, "junit.xml"), joinedReport(paths));
+  const missed = testFilesIn(cwd)
+    .filter((path) => !ran.has(path))
+    .toSorted();
   if (missed.length > 0)
-    process.stderr.write(
-      `${refusalLine({
+    problems.push(
+      refusalLine({
         cause: `${missed.length} test file(s) ran in no test group: ${missed.join(", ")}`,
         repair:
-          "give each file at least one test, or correct its name, then run bun run test:groups",
+          "give each file at least one test, or correct its name, then rerun",
         docs,
-      })}\n`,
+      }),
     );
-  return failed.length > 0 || missed.length > 0 ? 1 : 0;
+  for (const problem of problems) process.stderr.write(`${problem}\n`);
+  if (problems.length > 0) return 1;
+  process.stdout.write(
+    `Joined ${groups.length} test groups: ${ran.size} test files, each run once.\n`,
+  );
+  return 0;
+}
+
+async function runTestGroups(args: readonly string[]): Promise<number> {
+  const cwd = process.cwd();
+  const [, part, parts] =
+    /^--part=([1-9]\d?)\/([1-9]\d?)$/.exec(args.join(" ")) ?? [];
+  if (Number(part) <= Number(parts))
+    return await runPart(cwd, Number(part), Number(parts));
+  const joined = /^--join=([1-9]\d?)$/.exec(args.join(" "))?.[1];
+  if (joined !== undefined) return joinParts(cwd, Number(joined));
+  process.stderr.write(usage);
+  return 2;
 }
 
 if (import.meta.main)
   await runEntry(
     {
       check: "test-groups",
-      repair: "run bun run test:groups again from the repository root.",
+      repair: "run it again from the repository root.",
       docs,
     },
-    runTestGroups,
+    () => runTestGroups(process.argv.slice(2)),
   );

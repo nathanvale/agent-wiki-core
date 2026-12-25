@@ -63,12 +63,6 @@
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": [".coverage/**", ".test-results/**"]
-    },
-    "test:groups": {
-      "description": "Run this repository's tests through its test:groups script: the same files as the test task, split into groups that run side by side, with one JUnit report. The Hosted check runs this task; the test task serves local runs.",
-      "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": [".coverage/**", ".test-results/**"]
     }
   }
 }
