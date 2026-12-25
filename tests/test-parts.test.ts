@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { startChild } from "../scripts/process-runner.ts";
+import { exitCodeOf } from "./support/fixture-process.ts";
+import { runBunScriptAsync } from "./support/wiki.ts";
 
 const script = resolve(import.meta.dir, "../scripts/test-parts.ts");
 const testMilliseconds = 60_000;
@@ -49,8 +50,8 @@ async function runAgainst(
         : Response.json({ jobs: answer });
     },
   });
-  const run = await startChild([process.execPath, script, ...args], {
-    env: {
+  const run = await runBunScriptAsync(script, args, {
+    environment: {
       ...process.env,
       GITHUB_API_URL: `http://127.0.0.1:${server.port}`,
       GITHUB_REPOSITORY: "owner/name",
@@ -58,11 +59,11 @@ async function runAgainst(
       GITHUB_RUN_ATTEMPT: "2",
       GH_TOKEN: "fixture",
     },
-    graceMilliseconds: 1_000,
-  }).finished;
+    timeoutMilliseconds: testMilliseconds,
+  });
   return {
     reads,
-    exitCode: run.kind === "exited" ? run.exitCode : run.kind,
+    exitCode: exitCodeOf(run, "test-parts"),
     output: run.stdout + run.stderr,
   };
 }
