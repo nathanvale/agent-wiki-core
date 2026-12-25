@@ -44,6 +44,13 @@ jobs:
         run: |
           echo "D15: mise setup failed. Check the mise-install step output above; if mise.lock is out of date, run: mise lock bun --platform linux-x64,linux-arm64,macos-arm64" >&2
           exit 1
+      - name: Restore the Turborepo task cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .turbo/cache
+          key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
       - run: bun install --frozen-lockfile
       - name: Fail on high or critical advisories
         run: bun audit --audit-level=high
@@ -67,21 +74,10 @@ jobs:
             exit 1
           fi
           bun run check:branch
-      - name: Wait for the test jobs of this attempt
-        if: ${{ !cancelled() }}
+      - name: Build and test what this pull request can affect, or everything uncached on main and nightly
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: bun scripts/test-parts.ts wait 3
-      - name: Download each test job's reports
-        if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
-        with:
-          pattern: test-part-*
-          path: .test-results
-          merge-multiple: true
-      - name: Join the reports and check that every test file ran once
-        if: ${{ !cancelled() }}
-        run: bun scripts/test-groups.ts --join=3
+          TURBO_FLAG: ${{ github.event_name == 'pull_request' && '--affected' || '--force' }}
+        run: bunx turbo run build test "$TURBO_FLAG" --output-logs=errors-only
       - name: Upload JUnit test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,7 +85,9 @@ jobs:
           name: test-results
           path: .test-results/junit.xml
           include-hidden-files: true
-          if-no-files-found: error
+          # Warn, not error: `turbo run test --affected` can select no package,
+          # so no report is written. The test run in each package still refuses a run that ended early.
+          if-no-files-found: warn
       - name: Check that no changed test file lost tests against main
         if: github.event_name == 'pull_request'
         env:
@@ -120,52 +118,12 @@ jobs:
             done
           fi
           bun run check:test-counts
-
-  test:
-    # The job named check waits for these jobs and joins their reports, so a failure here fails check.
-    if: github.event_name != 'schedule' || vars.ENABLE_NIGHTLY == 'true'
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
+      - name: Save the Turborepo task cache from main only
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
         with:
-          fetch-depth: 0
-      - id: mise-install
-        uses: jdx/mise-action@v5
-        with:
-          version: "2026.12.4"
-          cache: false
-      - name: Report mise lock mismatch (D15)
-        if: failure() && steps.mise-install.outcome == 'failure'
-        run: |
-          echo "D15: mise setup failed. Check the mise-install step output above; if mise.lock is out of date, run: mise lock bun --platform linux-x64,linux-arm64,macos-arm64" >&2
-          exit 1
-      - run: bun install --frozen-lockfile
-      - name: Refuse a rerun of this job without check
-        if: github.run_attempt > 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bun scripts/test-parts.ts with-check
-      - name: Build
-        run: bunx turbo run build --force --output-logs=errors-only
-      - name: Run two test groups side by side
-        run: bun scripts/test-groups.ts --part=${{ matrix.part }}/3
-      - name: Upload the groups' reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-part-${{ matrix.part }}
-          path: .test-results/group-*.xml
-          include-hidden-files: true
-          if-no-files-found: warn
-          overwrite: true
+          path: .turbo/cache
+          key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
 
   scenarios:
     if: github.event_name != 'schedule' || vars.ENABLE_NIGHTLY == 'true'
