@@ -129,6 +129,10 @@ jobs:
     if: github.event_name != 'schedule' || vars.ENABLE_NIGHTLY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,15 +169,16 @@ jobs:
             0) echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::No verify-cli scenario input changed; scenarios skipped." ;;
             *) echo "::error::turbo query affected failed with exit $status. Repair: check out with fetch-depth: 0 and rerun the job."; exit 1 ;;
           esac
-      - name: Drive every committed verify-cli scenario
+      - name: Drive this job's half of the committed verify-cli scenarios
         if: steps.affected.outputs.run == 'true'
         env:
+          VERIFY_PART: ${{ matrix.part }}/${{ strategy.job-total }}
           VERIFY_RUNS_FOLDER: ${{ runner.temp }}/verify-runs
         run: bun run verify
       - name: Upload verify-cli evidence
         if: always() && steps.affected.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: verify-evidence
+          name: verify-evidence-${{ matrix.part }}
           path: ${{ runner.temp }}/verify-runs
           if-no-files-found: warn
