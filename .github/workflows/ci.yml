@@ -172,7 +172,7 @@ jobs:
       - name: Drive this job's half of the committed verify-cli scenarios
         if: steps.affected.outputs.run == 'true'
         env:
-          VERIFY_PART: ${{ matrix.part }}/2
+          VERIFY_PART: ${{ matrix.part }}/${{ strategy.job-total }}
           VERIFY_RUNS_FOLDER: ${{ runner.temp }}/verify-runs
         run: bun run verify
       - name: Upload verify-cli evidence
