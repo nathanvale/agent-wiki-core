@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { startChild } from "../scripts/process-runner.ts";
 
-const script = resolve(import.meta.dir, "../scripts/hosted-test-parts.ts");
+const script = resolve(import.meta.dir, "../scripts/test-parts.ts");
 const testMilliseconds = 60_000;
 const attemptBegan = "2026-01-02T00:00:00Z";
 const beforeAttempt = "2026-01-01T00:00:00Z";

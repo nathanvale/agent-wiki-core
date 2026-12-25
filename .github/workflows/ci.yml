@@ -71,7 +71,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/hosted-test-parts.ts wait 3
+        run: bun scripts/test-parts.ts wait 3
       - name: Download each test job's reports
         if: ${{ !cancelled() }}
         uses: actions/download-artifact@v4
@@ -152,7 +152,7 @@ jobs:
         if: github.run_attempt > 1
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/hosted-test-parts.ts with-check
+        run: bun scripts/test-parts.ts with-check
       - name: Build
         run: bunx turbo run build --force --output-logs=errors-only
       - name: Run two test groups side by side

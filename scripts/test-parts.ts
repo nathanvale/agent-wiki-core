@@ -6,10 +6,9 @@ const pollMilliseconds = 5_000;
 const waitMilliseconds = 20 * 60_000;
 const requestMilliseconds = 15_000;
 const failedReadsLimit = 5;
-const usage =
-  "Usage: bun scripts/hosted-test-parts.ts wait <parts> | with-check\n";
+const usage = "Usage: bun scripts/test-parts.ts wait <parts> | with-check\n";
 
-type HostedJob = {
+type WorkflowJob = {
   readonly name: string;
   readonly completed: boolean;
   readonly conclusion: string;
@@ -57,7 +56,7 @@ async function readAttempt(path: string): Promise<unknown> {
   return JSON.parse(body.text);
 }
 
-async function jobsOfThisAttempt(): Promise<readonly HostedJob[]> {
+async function jobsOfThisAttempt(): Promise<readonly WorkflowJob[]> {
   const jobs = field(await readAttempt("/jobs?per_page=100"), "jobs");
   if (!Array.isArray(jobs)) throw new Error("GitHub listed no jobs");
   return jobs.map((job: unknown) => ({
@@ -145,7 +144,7 @@ async function settled(read: () => Promise<Found>): Promise<number> {
   return 1;
 }
 
-async function runHostedTestParts(args: readonly string[]): Promise<number> {
+async function runTestParts(args: readonly string[]): Promise<number> {
   const parts = /^wait ([1-9]\d?)$/.exec(args.join(" "))?.[1];
   if (parts !== undefined)
     return await settled(() => everyPartPassed(Number(parts)));
@@ -157,10 +156,10 @@ async function runHostedTestParts(args: readonly string[]): Promise<number> {
 if (import.meta.main)
   await runEntry(
     {
-      check: "hosted-test-parts",
+      check: "test-parts",
       repair:
         "check that the workflow passes GH_TOKEN with actions: read, then rerun all jobs of this run.",
       docs,
     },
-    () => runHostedTestParts(process.argv.slice(2)),
+    () => runTestParts(process.argv.slice(2)),
   );
