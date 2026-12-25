@@ -54,10 +54,21 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Fail on high or critical advisories
         run: bun audit --audit-level=high
-      - name: Repository-wide checks
+      - name: Check the committed bundles before a build can rewrite them
+        run: bun run check:bundles
+      - id: static-checks
+        name: Start the repository-wide checks beside the tests
         env:
           RUMDL_OUTPUT_FORMAT: github
-        run: bun run check:static
+          STATIC_CHECKS: ${{ runner.temp }}/static-checks
+        run: |
+          mkdir -p "$STATIC_CHECKS/tmp"
+          (
+            status=0
+            TMPDIR="$STATIC_CHECKS/tmp" bun run check:static > "$STATIC_CHECKS/output.log" 2>&1 || status=$?
+            echo "$status" > "$STATIC_CHECKS/status.tmp"
+            mv "$STATIC_CHECKS/status.tmp" "$STATIC_CHECKS/status"
+          ) > /dev/null 2>&1 &
       - name: Check Fallow recorded hits did not grow
         if: github.event_name != 'schedule'
         env:
@@ -77,7 +88,22 @@ jobs:
       - name: Build and test what this pull request can affect, or everything uncached on main and nightly
         env:
           TURBO_FLAG: ${{ github.event_name == 'pull_request' && '--affected' || '--force' }}
-        run: bunx turbo run build test "$TURBO_FLAG" --output-logs=errors-only
+        run: bunx turbo run build test:groups "$TURBO_FLAG" --output-logs=errors-only
+      - name: Repository-wide checks
+        if: ${{ !cancelled() && steps.static-checks.outcome == 'success' }}
+        env:
+          STATIC_CHECKS: ${{ runner.temp }}/static-checks
+        run: |
+          for _ in $(seq 600); do
+            [ ! -f "$STATIC_CHECKS/status" ] || break
+            sleep 1
+          done
+          cat "$STATIC_CHECKS/output.log"
+          if [ ! -f "$STATIC_CHECKS/status" ]; then
+            echo "::error::The repository-wide checks left no result within 10 minutes of the tests ending. Repair: read their output above, then rerun the job."
+            exit 1
+          fi
+          exit "$(cat "$STATIC_CHECKS/status")"
       - name: Upload JUnit test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,7 +111,7 @@ jobs:
           name: test-results
           path: .test-results/junit.xml
           include-hidden-files: true
-          # Warn, not error: `turbo run test --affected` can select no package,
+          # Warn, not error: `turbo run test:groups --affected` can select no package,
           # so no report is written. The test run in each package still refuses a run that ended early.
           if-no-files-found: warn
       - name: Check that no changed test file lost tests against main
