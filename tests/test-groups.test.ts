@@ -52,6 +52,7 @@ test.concurrent(
     );
     if (first === undefined || second === undefined)
       throw new Error("Two group report paths were expected.");
+    const secondReport = readFileSync(second, "utf8");
     rmSync(second);
     rmSync(join(folder, ".test-results/junit.xml"));
     const lost = await runTestGroups(folder, "--join=1");
@@ -64,10 +65,22 @@ test.concurrent(
     expect(none.output).toContain("names no part to run");
     expect(none.exitCode, none.output).toBe(2);
 
+    writeFileSync(
+      second,
+      secondReport
+        .replace('tests="2"', 'tests="4"')
+        .replace(/(<testsuites[^>]*>)([^]*)(?=<\/testsuites>)/, "$1$2$2"),
+    );
+    const doubledInside = await runTestGroups(folder, "--join=1");
+    expect(doubledInside.output).toContain(
+      "Test group 2 reports files that had already run: filler-",
+    );
+    expect(doubledInside.exitCode, doubledInside.output).toBe(1);
+
     writeFileSync(second, report);
     const doubled = await runTestGroups(folder, "--join=1");
     expect(doubled.output).toContain(
-      "Test group 2 ran files another group ran too: filler-",
+      "Test group 2 reports files that had already run: filler-",
     );
     expect(doubled.exitCode, doubled.output).toBe(1);
     expect(existsSync(join(folder, ".test-results/junit.xml"))).toBe(false);

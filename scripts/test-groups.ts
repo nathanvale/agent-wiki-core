@@ -173,11 +173,14 @@ function groupProblem(
       repair: "read that group's output, fix what ended it early, then rerun",
       docs,
     });
-  const twice = report.files.filter(({ file }) => ran.has(file));
-  for (const { file } of report.files) ran.set(file, group);
+  const twice: string[] = [];
+  for (const { file } of report.files) {
+    if (ran.has(file)) twice.push(file);
+    ran.set(file, group);
+  }
   if (twice.length > 0)
     return refusalLine({
-      cause: `Test group ${group} ran files another group ran too: ${twice.map(({ file }) => file).join(", ")}`,
+      cause: `Test group ${group} reports files that had already run: ${twice.join(", ")}`,
       repair:
         "check how this Bun version splits files with --shard, then rerun",
       docs,
